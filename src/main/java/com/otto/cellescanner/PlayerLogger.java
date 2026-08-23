@@ -146,6 +146,19 @@ public class PlayerLogger {
         synchronized (INSTANCE.markers) {
             INSTANCE.markers.clear();
         }
+        // The queued vanishings too. Clearing the boxes and then having one
+        // appear a second later, from a check already in flight, would look
+        // like the button had not worked.
+        synchronized (INSTANCE.pendingChecks) {
+            INSTANCE.pendingChecks.clear();
+        }
+    }
+
+    /** How many logout boxes are showing. */
+    public static int markerCount() {
+        synchronized (INSTANCE.markers) {
+            return INSTANCE.markers.size();
+        }
     }
 
     @SubscribeEvent

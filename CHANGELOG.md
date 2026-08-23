@@ -2,6 +2,18 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.17.0
+
+- **Player Logger har fået sin egen skærm** med en **Ryd markeringer**-knap, så
+  alle logout-kasser kan fjernes på én gang i stedet for at man skal vente de
+  femten minutter ud. Knappen viser hvor mange der er, og viser bagefter at de
+  er væk.
+- Ryd fjerner også de tjek der er undervejs, så en kasse ikke dukker op et
+  sekund efter man har ryddet og får det til at se ud som om knappen ikke
+  virkede.
+- Player Logger åbner nu den skærm når man klikker på den i listen, i stedet
+  for bare at slå til og fra. Selve til/fra-knappen sidder øverst på skærmen.
+
 ## 4.16.5
 
 - Debug-loggen er fjernet igen. Den fandt det den skulle: at kassen faktisk

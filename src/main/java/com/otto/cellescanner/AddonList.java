@@ -1029,14 +1029,12 @@ public final class AddonList {
             }
 
             public boolean hasSettings() {
-                return false;
+                return true;
             }
 
             public void open() {
-                config.playerLoggerEnabled = !config.playerLoggerEnabled;
-                config.save();
                 net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                        new GuiAddonsHub("Tracking"));
+                        new GuiPlayerLogger());
             }
 
             public void toggle() {
