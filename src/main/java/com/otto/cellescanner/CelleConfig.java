@@ -84,14 +84,20 @@ public class CelleConfig {
     // for a friend group; rotate it (create a new webhook, update this
     // default, rebuild) if that jar ever spreads further than intended.
     /**
-     * The shared reporting webhook, bundled so the addon reports out of the box.
+     * Where reports are sent. A relay we run, not Discord.
      *
-     * This ships inside a public release jar, so treat it as public: anyone can
-     * read it out of the jar and post into the data channel. Rotate it by making
-     * a new webhook in Discord and shipping a build with the new value.
+     * The Discord webhook used to be written out in full here, which put it in
+     * the public repo, in the history, and inside every published jar. Anything
+     * shipped to a client is readable by whoever holds the client, so it was not
+     * a secret at all: anyone who downloaded the mod could post into the channel,
+     * or delete from it.
+     *
+     * The relay holds the Discord webhook and forwards to it, so nothing secret
+     * leaves the server. This URL is meant to be public. If it gets abused it can
+     * be rate limited or replaced server side, without a new build and without
+     * touching Discord.
      */
-    public static final String DEFAULT_REPORTS_WEBHOOK_URL =
-            "https://discord.com/api/webhooks/1533878453823213598/wEyDKzEWhB-6ztDV491Wcdvg7v_PbjwSyC9-pHN6iqTeBnisuEIs6fsjq6GD4yJEgtjU";
+    public static final String REPORTS_ENDPOINT = "https://klunkefar.com/api/report";
 
     /** Passive timing measurement for the sign countdown. Records only. */
     public boolean timingLogEnabled = true;
@@ -106,9 +112,9 @@ public class CelleConfig {
      */
     public int reportConfigVersion = 1;
 
-    /** The bundled webhook. Not a saved setting, so nothing can point it elsewhere. */
+    /** The relay endpoint. Not a saved setting, so nothing can point it elsewhere. */
     public static String reportsWebhookUrl() {
-        return DEFAULT_REPORTS_WEBHOOK_URL;
+        return REPORTS_ENDPOINT;
     }
 
     // Anti-AFK addon: periodically performs a tiny action so the server's
