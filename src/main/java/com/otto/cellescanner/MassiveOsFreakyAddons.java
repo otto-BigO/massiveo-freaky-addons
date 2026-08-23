@@ -20,7 +20,7 @@ public class MassiveOsFreakyAddons {
     // the display name is the new hub brand. See MassiveoAddons.
     public static final String MODID = "cellescanner";
     public static final String NAME = "Massiveo's Freaky Addons 4.2.3";
-    public static final String VERSION = "4.16.4";
+    public static final String VERSION = "4.16.5";
 
     public static CelleConfig config;
     public static CelleScanner scanner;
@@ -90,7 +90,6 @@ public class MassiveOsFreakyAddons {
         AddonList.applyFirstRunDefaults();
         CellePositions.init(event.getSuggestedConfigurationFile().getParentFile());
         CelleTimingLog.init(event.getSuggestedConfigurationFile().getParentFile());
-        LoggerDebug.init(event.getSuggestedConfigurationFile().getParentFile());
         ItemValues.init(event.getSuggestedConfigurationFile().getParentFile());
         ChestOrganizerPositions.init(event.getSuggestedConfigurationFile().getParentFile());
         ArmorSkins.registerVariants();

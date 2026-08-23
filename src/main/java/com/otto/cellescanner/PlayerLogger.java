@@ -276,9 +276,6 @@ public class PlayerLogger {
                 : mc.thePlayer.getDistance(snapshot.x, snapshot.y, snapshot.z);
         boolean settling = worldLoadedAt > 0L
                 && System.currentTimeMillis() - worldLoadedAt < WORLD_SETTLE_MS;
-        LoggerDebug.log("vanished", snapshot.name, snapshot.x, snapshot.y, snapshot.z,
-                "dist=" + String.format("%.1f", dist) + " real=" + isReal
-                        + " radius=" + LOGOUT_RADIUS + " settling=" + settling);
 
         if (!settling && isReal && mc.thePlayer != null
                 && dist <= LOGOUT_RADIUS) {
@@ -453,9 +450,6 @@ public class PlayerLogger {
             }
             boolean inTab = mc.getNetHandler().getPlayerInfo(c.uuid) != null;
             boolean backInWorld = findLivePlayer(c.name) != null;
-            LoggerDebug.log("confirm", c.name, c.x, c.y, c.z,
-                    "inTab=" + inTab + " backInWorld=" + backInWorld
-                            + " box=" + (c.boundingBox != null));
 
             // Listed means online. Nothing else needs checking.
             if (inTab || backInWorld) {
@@ -498,7 +492,6 @@ public class PlayerLogger {
         }
         // No chat line. The box in the world says it, and says where, which is
         // the part that was ever worth knowing.
-        LoggerDebug.log("marker", name, x, y, z, "placed");
     }
 
     @SubscribeEvent

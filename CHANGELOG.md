@@ -2,6 +2,13 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.16.5
+
+- Debug-loggen er fjernet igen. Den fandt det den skulle: at kassen faktisk
+  blev lavet, at tab-listen er til at stole på, og at grænsen på 32 blokke
+  skjulte logouts. Player Logger opfører sig præcis som i 4.16.4, den skriver
+  bare ikke længere en fil.
+
 ## 4.16.4
 
 - **Logouts længere væk end 32 blokke blev tavst overset.** Debug-loggen fra en
