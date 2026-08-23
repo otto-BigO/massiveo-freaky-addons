@@ -17,6 +17,19 @@ public final class AmbientParticleEngine {
     public static final AmbientParticleEngine INSTANCE = new AmbientParticleEngine();
 
     private static final int COUNT = 54;
+
+    /**
+     * Peak opacity of a mote, before depth, twinkle and the panel mask take
+     * their share.
+     *
+     * This was 0.42, which sounds reasonable and is not. The three factors
+     * below it are all fractions, so the figure that actually reached the
+     * screen was nearer 0.42 x 0.6 x 0.55, about 35 of 255, and the halo a
+     * third of that again. An accent coloured dot at fourteen percent over the
+     * menu's dark backdrop is a couple of values away from the background: it
+     * was drawing the whole time, just not visibly.
+     */
+    private static final float PEAK_ALPHA = 0.85f;
     /** How far past the card edge the motes are still hidden, giving a soft gap. */
     private static final int PANEL_FEATHER = 26;
     private static final float MAX_STEP_SECONDS = 0.05f;
@@ -122,8 +135,11 @@ public final class AmbientParticleEngine {
                 continue;
             }
 
-            float twinkle = 0.55f + 0.45f * (float) Math.sin(seconds * m.twinkleSpeed + m.twinklePhase);
-            float a = 0.42f * m.depth * twinkle * mask;
+            /* The twinkle used to swing from 0.10 to 1.00, so a mote spent much
+               of its cycle invisible and the field looked sparser than its count.
+               A floor of 0.40 keeps the shimmer and keeps the mote on screen. */
+            float twinkle = 0.70f + 0.30f * (float) Math.sin(seconds * m.twinkleSpeed + m.twinklePhase);
+            float a = PEAK_ALPHA * m.depth * twinkle * mask;
             int alpha = (int) (a * 255f);
             if (alpha <= 2) {
                 continue;
@@ -137,10 +153,15 @@ public final class AmbientParticleEngine {
             int s = Math.max(1, Math.round(m.size));
 
             // Dim halo, then a brighter core, which reads as a soft dot without textures.
-            int halo = ((alpha / 3) << 24) | accent;
+            // The halo was a third of an already faint value, which rounded away
+            // to nothing on most motes; half of a visible one actually reads.
+            int halo = ((alpha / 2) << 24) | accent;
             Gui.drawRect(cx - s, cy - s, cx + s, cy + s, halo);
+            // A single GUI pixel is a quarter of a physical one at scale 2, so the
+            // core gets the same weight as the mote's size rather than a fixed dot.
             int core = (alpha << 24) | accent;
-            Gui.drawRect(cx, cy, cx + 1, cy + 1, core);
+            int half = s > 1 ? 1 : 0;
+            Gui.drawRect(cx - half, cy - half, cx + half + 1, cy + half + 1, core);
         }
     }
 

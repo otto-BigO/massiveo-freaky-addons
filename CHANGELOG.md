@@ -15,6 +15,11 @@ Older releases are on the GitHub releases page.
 - Sikkerhedsgrænse: den giver op efter `celleBuyerMaxOverrunSeconds` (som
   standard 120) hvis skiltet aldrig skifter, så den ikke klikker på det samme
   felt resten af sessionen.
+- **Baggrundspartiklerne i menuen kunne ikke ses.** De blev faktisk tegnet hele
+  tiden, men gennemsigtigheden endte omkring 35 ud af 255 for en typisk partikel
+  og en tredjedel af det for glorien, altså et par RGB-værdier fra baggrunden.
+  Partiklerne er nu lysere, glimtet falder ikke længere ned i det usynlige, og
+  kernen fylder lige så meget som partiklens egen størrelse.
 
 ## 4.16.0
 
