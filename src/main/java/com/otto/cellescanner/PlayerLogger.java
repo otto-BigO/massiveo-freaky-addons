@@ -106,6 +106,9 @@ public class PlayerLogger {
      */
     private final Map<String, Long> announcedLeaves = new HashMap<String, Long>();
 
+    /** When this client last arrived in a world. See {@link #WORLD_SETTLE_MS}. */
+    private volatile long worldLoadedAt = 0L;
+
     /** How long an announced leave waits for its entity to disappear. */
     private static final long LEAVE_PAIRING_MS = 10000L;
 
@@ -117,6 +120,16 @@ public class PlayerLogger {
      * has not caught up yet.
      */
     private static final long CONFIRM_DELAY_MS = 1200L;
+
+    /**
+     * How long after arriving in a world to ignore players vanishing.
+     *
+     * Changing world drops every entity at once and positions have not synced
+     * yet, which in the debug log produced one marker at 0.5, 68, 0.5 with a
+     * distance of zero, followed by a crowd of players "vanishing" nine hundred
+     * blocks away. None of it was a logout.
+     */
+    private static final long WORLD_SETTLE_MS = 5000L;
 
     /**
      * How close a player has to be, when their entity vanishes, for it to count
@@ -138,6 +151,7 @@ public class PlayerLogger {
     @SubscribeEvent
     public void onWorldLoad(WorldEvent.Load event) {
         if (event.world.isRemote) {
+            worldLoadedAt = System.currentTimeMillis();
             synchronized (markers) {
                 markers.clear();
             }
@@ -260,11 +274,13 @@ public class PlayerLogger {
         Minecraft mc = Minecraft.getMinecraft();
         double dist = mc.thePlayer == null ? -1.0
                 : mc.thePlayer.getDistance(snapshot.x, snapshot.y, snapshot.z);
+        boolean settling = worldLoadedAt > 0L
+                && System.currentTimeMillis() - worldLoadedAt < WORLD_SETTLE_MS;
         LoggerDebug.log("vanished", snapshot.name, snapshot.x, snapshot.y, snapshot.z,
                 "dist=" + String.format("%.1f", dist) + " real=" + isReal
-                        + " radius=" + LOGOUT_RADIUS);
+                        + " radius=" + LOGOUT_RADIUS + " settling=" + settling);
 
-        if (isReal && mc.thePlayer != null
+        if (!settling && isReal && mc.thePlayer != null
                 && dist <= LOGOUT_RADIUS) {
             synchronized (pendingChecks) {
                 pendingChecks.add(new PendingCheck(snapshot.name, uuid,

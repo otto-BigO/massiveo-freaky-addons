@@ -2,6 +2,19 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.16.4
+
+- **Logouts længere væk end 32 blokke blev tavst overset.** Debug-loggen fra en
+  rigtig session viste at tab-listen klarer hele arbejdet selv: alle der gik ud
+  af rækkevidde kom tilbage som stadig online og blev afvist, og de rigtige
+  logouts kom tilbage som væk. Imens blev alt mellem 33 og 46 blokke aldrig
+  engang kigget på. Grænsen er nu 64 blokke, så den dækker hele rækkevidden i
+  stedet for at gemme sig under den.
+- **Ingen falske kasser når man skifter verden.** Alle entities forsvinder på én
+  gang og positionerne er ikke synkroniseret endnu. I loggen gav det en
+  markering på 0.5, 68, 0.5 med afstand nul, efterfulgt af en flok spillere der
+  "forsvandt" ni hundrede blokke væk. Der ventes nu fem sekunder efter ankomst.
+
 ## 4.16.3
 
 - **Logout-markeringen er nu en hvid 3D-kasse** med svage flader og en klar
