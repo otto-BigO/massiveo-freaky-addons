@@ -46,7 +46,15 @@ public class CelleBuyer {
     public static final float MAX_REACH = 6.0f;
 
     private long nextClickAllowedMs = 0L;
-    private int boughtCount = 0;
+
+    /**
+     * Celler bought since the game started.
+     *
+     * Static because the buyer is registered on the event bus and the reference
+     * thrown away, so there is no instance for the scanner to call. That is also
+     * why this counter never moved: nothing could reach noteBought.
+     */
+    private static int boughtCount = 0;
 
     /** What the settings screen shows. Null id means nothing is armed. */
     public static String currentTargetId = null;
@@ -395,11 +403,11 @@ public class CelleBuyer {
     }
 
     /** Called by the scanner when a celle we were clicking at turns up as ours. */
-    public void noteBought() {
+    public static void noteBought() {
         boughtCount++;
     }
 
-    public int getBoughtCount() {
+    public static int getBoughtCount() {
         return boughtCount;
     }
 }

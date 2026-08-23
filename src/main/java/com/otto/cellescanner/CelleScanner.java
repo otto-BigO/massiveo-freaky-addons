@@ -448,6 +448,14 @@ public class CelleScanner {
                 } else if (celle.status == CelleStatus.TIL_SALG) {
                     CelleTimingLog.wasBought(celleId, owner, celle.freeSince);
                     celle.freeSince = 0L;
+                    // A celle that was for sale and now has our name on it is one
+                    // Celle Buyer won. Somebody else's name is somebody else's.
+                    net.minecraft.entity.player.EntityPlayer self =
+                            Minecraft.getMinecraft().thePlayer;
+                    if (owner != null && self != null
+                            && owner.equalsIgnoreCase(self.getName())) {
+                        CelleBuyer.noteBought();
+                    }
                 }
             }
 

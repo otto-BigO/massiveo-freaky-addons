@@ -293,6 +293,14 @@ public class GuiCelleBuyer extends GuiScreen {
                     + String.format("  (%.1f blokke)", CelleBuyer.currentTargetDistance);
         }
         drawCenteredString(this.fontRendererObj, line, cx, cy + 128, 0xFFFFFF);
+
+        int bought = CelleBuyer.getBoughtCount();
+        if (bought > 0) {
+            drawCenteredString(this.fontRendererObj,
+                    EnumChatFormatting.DARK_GRAY + "Købt denne session: "
+                            + EnumChatFormatting.GRAY + bought,
+                    cx, cy + 139, 0xFFFFFF);
+        }
     }
 
     private static String formatShort(long ms) {

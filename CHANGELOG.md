@@ -2,6 +2,29 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.16.2
+
+- **Player Logger opdagede aldrig at nogen loggede ud.** Den eneste ting der
+  kunne lave en markering var en besked i chatten fra serveren om at nogen
+  forlod spillet, og den besked er slået fra på serveren. Så uanset hvad der
+  skete, blev der aldrig sat en kasse.
+- Den bruger nu det klienten selv kan se. **Afstand:** serveren holder op med
+  at sende en spillers entity omkring 48 blokke ude, så en der går sin vej
+  forsvinder ude ved kanten, aldrig ti blokke foran næsen af dig. Forsvinder
+  nogen inden for 32 blokke, er det ikke gåen. **Tab-listen:** en der stadig
+  står på listen er stadig online, så det er et sikkert nej.
+- Der ventes 1,2 sekund før der dømmes, fordi entityen og tab-listen kommer i
+  hver sin pakke og ikke rammer samtidig.
+- NPC'er laver ikke længere falske markeringer, og en spiller der ikke nåede at
+  stå på tab-listen da han dukkede op, bliver ikke længere behandlet som en NPC
+  resten af tiden han er i syne.
+- Chat-beskeder virker stadig hvis serveren slår dem til igen, og de virker nu
+  uanset om beskeden kommer før eller efter entityen forsvinder. Før tabte den
+  altid det kapløb. Rang-præfikser som `[VIP] Navn forlod spillet` genkendes nu.
+- **Celle Buyer tæller nu de celler den køber**, og tallet vises i menuen.
+  Tælleren kunne aldrig komme i gang før: intet kaldte den, og der var ingen
+  reference til at kalde den med.
+
 ## 4.16.1
 
 - **Celle Buyer klikker nu indtil skiltet skifter, ikke indtil den selv tror
