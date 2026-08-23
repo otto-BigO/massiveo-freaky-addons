@@ -2,6 +2,20 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.16.1
+
+- **Celle Buyer klikker nu indtil skiltet skifter, ikke indtil den selv tror
+  tiden er gået.** Forudsigelsen siger kun hvornår den skal *begynde*. Kun
+  skiltet kan sige at cellen er ledig, så den bliver ved indtil status faktisk
+  skifter: enten til TIL SALG (og så køber den), eller tilbage op i tid fordi
+  ejeren har forlænget eller en anden nåede først.
+- Konkret fejl: når nedtællingen ramte nul mens skiltet stadig sagde SOLGT,
+  blev målet droppet i stedet for at blive spammet. Det er præcis det øjeblik
+  der betyder noget.
+- Sikkerhedsgrænse: den giver op efter `celleBuyerMaxOverrunSeconds` (som
+  standard 120) hvis skiltet aldrig skifter, så den ikke klikker på det samme
+  felt resten af sessionen.
+
 ## 4.16.0
 
 - **Timeren var forkert, og den blev mere forkert jo længere ude cellen var.**

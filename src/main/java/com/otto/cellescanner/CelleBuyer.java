@@ -123,6 +123,18 @@ public class CelleBuyer {
                 if (freeIn > cfg.celleBuyerArmSeconds * 1000L) {
                     continue;
                 }
+                /* Overdue is not a reason to stop. The prediction only ever says
+                   when to start; the sign says when to stop, by changing. So a
+                   negative figure here keeps the celle targeted and keeps the
+                   clicks going.
+
+                   The floor is a backstop, not a deadline. It catches the sign
+                   whose anchor is stale and the celle that is simply never going
+                   to flip, so the addon does not sit clicking one square for the
+                   rest of the session. */
+                if (freeIn < -(cfg.celleBuyerMaxOverrunSeconds * 1000L)) {
+                    continue;
+                }
             }
 
             // Buyable beats armed, then soonest, then nearest.
@@ -164,6 +176,8 @@ public class CelleBuyer {
            sign that is still sold costs nothing, so the answer is to start
            earlier on the vague ones rather than to trust them. */
         long lead = cfg.celleBuyerPreClickMs + CelleGrid.uncertaintyMs(best.remainingSeconds);
+        // bestFreeIn goes negative once the predicted moment has passed, so this
+        // stays true and the clicking continues until the sign itself changes.
         boolean fire = bestBuyable || bestFreeIn <= lead;
 
         // Aim just before the click, not for the whole arm window. Arming can be
@@ -299,7 +313,13 @@ public class CelleBuyer {
         if (cfg != null && cfg.celleBuyerOnlyConfirmed && !celle.timerConfirmed) {
             return -1L;
         }
-        if (celle.remainingSeconds <= 0L) {
+        /* A sign reading zero that still says SOLGT is not a celle to give up
+           on, it is the one moment worth clicking hardest: the countdown has
+           run out and the server has not released it yet. This used to return
+           -1 here and the caller dropped the target, so the buyer stopped
+           exactly when it should have been spamming. Zero is allowed through
+           and lands in the past, which is what marks it overdue. */
+        if (celle.remainingSeconds < 0L) {
             return -1L;
         }
         return CelleGrid.freeAt(celle.remainingSeconds, celle.valueUpdatedAt);

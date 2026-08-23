@@ -409,6 +409,15 @@ public class CelleConfig {
      */
     public long gridPeriodMs = CelleGrid.DEFAULT_PERIOD_MS;
 
+    /**
+     * How long Celle Buyer keeps clicking a sign that is overdue, in seconds.
+     *
+     * The predicted moment is when to *start*, never when to stop: only the
+     * sign itself can say the celle is free. This is the backstop for a sign
+     * that never flips at all, so the addon does not click one square forever.
+     */
+    public int celleBuyerMaxOverrunSeconds = 120;
+
     // Custom ESP Colors
     public int espColorBande = 0x00A2FF; // Blue
     public int espColorVagt = 0x00FF88;  // Green
@@ -783,6 +792,8 @@ public class CelleConfig {
                 this.themeTitleStyle = loaded.themeTitleStyle;
                 this.alertSound = loaded.alertSound != null && !loaded.alertSound.isEmpty() ? loaded.alertSound : "note.pling";
                 this.gridPeriodMs = loaded.gridPeriodMs;
+                this.celleBuyerMaxOverrunSeconds = loaded.celleBuyerMaxOverrunSeconds > 0
+                        ? loaded.celleBuyerMaxOverrunSeconds : 120;
                 CelleGrid.load(this.gridPeriodMs);
                 this.espColorBande = loaded.espColorBande != 0 ? loaded.espColorBande : 0x00A2FF;
                 this.espColorVagt = loaded.espColorVagt != 0 ? loaded.espColorVagt : 0x00FF88;
