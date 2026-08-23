@@ -2,6 +2,19 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.16.3
+
+- **Logout-markeringen er nu en hvid 3D-kasse** med svage flader og en klar
+  kant, i stedet for en rød trådramme.
+- **Ingen chatbesked mere når nogen logger ud.** Kassen i verden siger det, og
+  siger hvor, hvilket var det der betød noget.
+- Manglede en bounding box, blev der før ikke tegnet noget som helst. Nu bygges
+  der en på spillerstørrelse omkring positionen i stedet.
+- Skriver nu `cellescanner_logger_debug.jsonl` i config-mappen med hvad
+  klienten faktisk så ved hver beslutning: afstand, om spilleren talte som
+  rigtig, og om tab-listen stadig havde ham. Det er til at finde ud af hvor det
+  går galt, hvis kassen stadig udebliver.
+
 ## 4.16.2
 
 - **Player Logger opdagede aldrig at nogen loggede ud.** Den eneste ting der

@@ -258,8 +258,14 @@ public class PlayerLogger {
         // Close enough that walking cannot explain it. Hold it for a moment and
         // let the tab list have the final say.
         Minecraft mc = Minecraft.getMinecraft();
+        double dist = mc.thePlayer == null ? -1.0
+                : mc.thePlayer.getDistance(snapshot.x, snapshot.y, snapshot.z);
+        LoggerDebug.log("vanished", snapshot.name, snapshot.x, snapshot.y, snapshot.z,
+                "dist=" + String.format("%.1f", dist) + " real=" + isReal
+                        + " radius=" + LOGOUT_RADIUS);
+
         if (isReal && mc.thePlayer != null
-                && mc.thePlayer.getDistance(snapshot.x, snapshot.y, snapshot.z) <= LOGOUT_RADIUS) {
+                && dist <= LOGOUT_RADIUS) {
             synchronized (pendingChecks) {
                 pendingChecks.add(new PendingCheck(snapshot.name, uuid,
                         snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox));
@@ -429,12 +435,14 @@ public class PlayerLogger {
             if (mc.getNetHandler() == null) {
                 continue;
             }
+            boolean inTab = mc.getNetHandler().getPlayerInfo(c.uuid) != null;
+            boolean backInWorld = findLivePlayer(c.name) != null;
+            LoggerDebug.log("confirm", c.name, c.x, c.y, c.z,
+                    "inTab=" + inTab + " backInWorld=" + backInWorld
+                            + " box=" + (c.boundingBox != null));
+
             // Listed means online. Nothing else needs checking.
-            if (mc.getNetHandler().getPlayerInfo(c.uuid) != null) {
-                continue;
-            }
-            // Their entity is back, so it was a reload rather than a logout.
-            if (findLivePlayer(c.name) != null) {
+            if (inTab || backInWorld) {
                 continue;
             }
             addMarker(c.name, c.uuid, c.x, c.y, c.z, c.boundingBox);
@@ -472,14 +480,9 @@ public class PlayerLogger {
         synchronized (realPlayers) {
             realPlayers.remove(uuid);
         }
-        String where = String.format("%.1f, %.1f, %.1f", x, y, z);
-        // thePlayer can be gone by the time a leave lands during a disconnect of
-        // our own, and a crash here would cost the marker that was just made.
-        net.minecraft.entity.player.EntityPlayer self = Minecraft.getMinecraft().thePlayer;
-        if (self != null) {
-            where += " (Afstand: " + String.format("%.1fm", self.getDistance(x, y, z)) + ")";
-        }
-        CelleActions.message(net.minecraft.util.EnumChatFormatting.RED + name + " loggede ud ved " + where);
+        // No chat line. The box in the world says it, and says where, which is
+        // the part that was ever worth knowing.
+        LoggerDebug.log("marker", name, x, y, z, "placed");
     }
 
     @SubscribeEvent
@@ -652,16 +655,27 @@ public class PlayerLogger {
         long now = System.currentTimeMillis();
 
         for (LogoutMarker marker : activeMarkers) {
+            /* A missing bounding box used to mean nothing was drawn at all, which
+               is the wrong way round: the whole point of the marker is to show
+               the spot. One the size of a player is built around the position
+               instead. */
             AxisAlignedBB box = marker.boundingBox;
-            if (box != null) {
-                drawOutlinedBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, 1.0F, 0.2F, 0.2F, 0.7F);
+            if (box == null) {
+                box = new AxisAlignedBB(marker.x - 0.3, marker.y, marker.z - 0.3,
+                        marker.x + 0.3, marker.y + 1.8, marker.z + 0.3);
             }
+
+            // White, and solid enough to read as a box rather than a wireframe:
+            // faint faces for the volume, a bright edge for the shape.
+            drawFilledBox(box, 1.0F, 1.0F, 1.0F, 0.16F);
+            drawOutlinedBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
+                    1.0F, 1.0F, 1.0F, 0.95F);
 
             long elapsedMin = (now - marker.timestamp) / 60000;
             String elapsedStr = elapsedMin == 0 ? "lige nu" : elapsedMin + "m siden";
             String label = marker.name + " (" + elapsedStr + ")";
-            
-            drawLabel(fr, rm, label, marker.x, (box != null ? box.maxY : marker.y + 1.8) + 0.4, marker.z, 0xFF5555);
+
+            drawLabel(fr, rm, label, marker.x, box.maxY + 0.4, marker.z, 0xFFFFFF);
         }
 
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -671,6 +685,27 @@ public class PlayerLogger {
         GlStateManager.enableTexture2D();
         GlStateManager.enableLighting();
         GlStateManager.popMatrix();
+    }
+
+    /** The six faces, faint, so the marker reads as a solid volume. */
+    private void drawFilledBox(AxisAlignedBB b, float r, float g, float bl, float a) {
+        GlStateManager.color(r, g, bl, a);
+        GL11.glBegin(GL11.GL_QUADS);
+        // bottom and top
+        GL11.glVertex3d(b.minX, b.minY, b.minZ); GL11.glVertex3d(b.maxX, b.minY, b.minZ);
+        GL11.glVertex3d(b.maxX, b.minY, b.maxZ); GL11.glVertex3d(b.minX, b.minY, b.maxZ);
+        GL11.glVertex3d(b.minX, b.maxY, b.minZ); GL11.glVertex3d(b.minX, b.maxY, b.maxZ);
+        GL11.glVertex3d(b.maxX, b.maxY, b.maxZ); GL11.glVertex3d(b.maxX, b.maxY, b.minZ);
+        // the four sides
+        GL11.glVertex3d(b.minX, b.minY, b.minZ); GL11.glVertex3d(b.minX, b.maxY, b.minZ);
+        GL11.glVertex3d(b.maxX, b.maxY, b.minZ); GL11.glVertex3d(b.maxX, b.minY, b.minZ);
+        GL11.glVertex3d(b.minX, b.minY, b.maxZ); GL11.glVertex3d(b.maxX, b.minY, b.maxZ);
+        GL11.glVertex3d(b.maxX, b.maxY, b.maxZ); GL11.glVertex3d(b.minX, b.maxY, b.maxZ);
+        GL11.glVertex3d(b.minX, b.minY, b.minZ); GL11.glVertex3d(b.minX, b.minY, b.maxZ);
+        GL11.glVertex3d(b.minX, b.maxY, b.maxZ); GL11.glVertex3d(b.minX, b.maxY, b.minZ);
+        GL11.glVertex3d(b.maxX, b.minY, b.minZ); GL11.glVertex3d(b.maxX, b.maxY, b.minZ);
+        GL11.glVertex3d(b.maxX, b.maxY, b.maxZ); GL11.glVertex3d(b.maxX, b.minY, b.maxZ);
+        GL11.glEnd();
     }
 
     private void drawOutlinedBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, float r, float g, float b, float a) {
