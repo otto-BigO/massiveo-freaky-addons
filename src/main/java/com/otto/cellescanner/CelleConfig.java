@@ -491,12 +491,15 @@ public class CelleConfig {
     // Farm Bot Addon
     public boolean farmBotEnabled = false;
 
-    // Mod License/Access Key
-    public String accessKey = "";
-    // Last key + HWID that verified successfully, used to fail open (keep working)
-    // if the licence server is briefly unreachable later.
-    public String verifiedKey = "";
-    public String verifiedHwid = "";
+    /* The licence key, and the machine fingerprint it was tied to, used to live
+       here. The fingerprint was an MD5 of the OS name, the OS architecture, the
+       account name and the MAC address of the first non-loopback interface, and
+       it was sent to the licence server on every check.
+
+       The licence gate is gone, so none of it is collected any more, and these
+       fields are not merely unused: they are deleted from the config file on the
+       next load, so a fingerprint written by an older build does not sit on
+       somebody's disk forever. See purgeLicenceFields(). */
 
     // Smart Trash Filter for AutoMine bot
     public List<String> trashItems = new ArrayList<String>(java.util.Arrays.asList("Cobblestone", "Sandstone", "Lapis Blok", "Lapis Lazuli"));
@@ -585,6 +588,7 @@ public class CelleConfig {
             // propagate out of preInit and hard-crash the client at startup.
             CelleConfig loaded = gson.fromJson(reader, CelleConfig.class);
             if (loaded != null) {
+                licenceFieldsFound = hasLicenceFields();
                 this.enabled = loaded.enabled;
                 this.minHours = loaded.minHours;
                 this.maxHours = loaded.maxHours;
@@ -830,9 +834,6 @@ public class CelleConfig {
                 this.fastMineEnabled = loaded.fastMineEnabled;
                 this.friendEspEnabled = loaded.friendEspEnabled;
                 this.friendsList = loaded.friendsList != null ? loaded.friendsList : new HashSet<String>();
-                this.accessKey = loaded.accessKey != null ? loaded.accessKey : "";
-                this.verifiedKey = loaded.verifiedKey != null ? loaded.verifiedKey : "";
-                this.verifiedHwid = loaded.verifiedHwid != null ? loaded.verifiedHwid : "";
                 this.trashItems = loaded.trashItems != null ? loaded.trashItems : new ArrayList<String>(java.util.Arrays.asList("Cobblestone", "Sandstone", "Lapis Blok", "Lapis Lazuli"));
             }
         } catch (Exception e) {
@@ -875,6 +876,46 @@ public class CelleConfig {
     public MineProfile activeMineProfile() {
         migrateMineProfiles();
         return mineProfiles.get(mineProfileIndex);
+    }
+
+    /**
+     * Whether the config on disk still carries the old licence fields.
+     *
+     * Gson drops keys with no matching field on load, so they would vanish on
+     * the next save anyway. That is not good enough for a machine fingerprint:
+     * a save only happens when something changes, and a user who never touches
+     * a setting would keep it on disk indefinitely. So this triggers one.
+     */
+    private transient boolean licenceFieldsFound = false;
+
+    private boolean hasLicenceFields() {
+        FileReader r = null;
+        try {
+            r = new FileReader(file);
+            com.google.gson.JsonElement root = new com.google.gson.JsonParser().parse(r);
+            if (root == null || !root.isJsonObject()) {
+                return false;
+            }
+            com.google.gson.JsonObject o = root.getAsJsonObject();
+            return o.has("accessKey") || o.has("verifiedKey") || o.has("verifiedHwid");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (r != null) {
+                try {
+                    r.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    /** Rewrites the file without the licence fields, if it still has them. */
+    public void purgeLicenceFields() {
+        if (licenceFieldsFound) {
+            licenceFieldsFound = false;
+            save();
+        }
     }
 
     public void save() {

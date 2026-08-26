@@ -84,6 +84,9 @@ public class MassiveOsFreakyAddons {
     public void preInit(FMLPreInitializationEvent event) {
         config = new CelleConfig(event.getSuggestedConfigurationFile());
         config.load();
+        // Deletes the machine fingerprint an older build may have written into
+        // the config, rather than waiting for some unrelated setting to change.
+        config.purgeLicenceFields();
         // Only touches anything on a genuinely fresh install, where it turns
         // every addon off. Registration is normally deferred to the first hub
         // open to keep startup light, so this pays that cost exactly once.
