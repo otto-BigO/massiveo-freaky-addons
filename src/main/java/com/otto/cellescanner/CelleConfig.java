@@ -102,7 +102,15 @@ public class CelleConfig {
     /** Passive timing measurement for the sign countdown. Records only. */
     public boolean timingLogEnabled = true;
 
-    public boolean botReportEnabled = true;
+    /**
+     * Off until the relay is live.
+     *
+     * Reports no longer go to Discord directly, they go to an endpoint we run,
+     * and that endpoint does not exist yet. Leaving this on would have every
+     * client posting into a 404 and retrying. It goes back on in the build that
+     * follows the relay being deployed.
+     */
+    public boolean botReportEnabled = false;
 
     /**
      * Bumped when the reporting defaults change. A config written before the
@@ -110,7 +118,7 @@ public class CelleConfig {
      * meant "never set up" rather than "turned off on purpose", so it gets
      * switched on once. After that the saved choice is respected.
      */
-    public int reportConfigVersion = 1;
+    public int reportConfigVersion = 2;
 
     /** The relay endpoint. Not a saved setting, so nothing can point it elsewhere. */
     public static String reportsWebhookUrl() {
@@ -608,9 +616,14 @@ public class CelleConfig {
                 // which meant "never set up" rather than "turned off on purpose".
                 this.timingLogEnabled = loaded.timingLogEnabled;
                 this.reportConfigVersion = loaded.reportConfigVersion;
-                if (loaded.reportConfigVersion < 1) {
-                    this.botReportEnabled = true;      // one time migration
-                    this.reportConfigVersion = 1;
+                if (loaded.reportConfigVersion < 2) {
+                    /* Version 1 switched reporting on for everybody, because the
+                       webhook shipped with the mod. It no longer does, and the
+                       relay that replaces it is not up yet, so this switches it
+                       back off once. Anyone who had it on gets it off; the build
+                       after the relay goes live turns it back on the same way. */
+                    this.botReportEnabled = false;
+                    this.reportConfigVersion = 2;
                 } else {
                     this.botReportEnabled = loaded.botReportEnabled;
                 }

@@ -2,6 +2,29 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.18.0
+
+- **Modet samler ikke længere et maskin-fingeraftryk.** Licens-tjekket lavede en
+  MD5 af OS-navn, arkitektur, brugernavn og MAC-adressen på det første rigtige
+  netkort, sendte den til licensserveren i URL'en ved hvert tjek, og gemte den i
+  config'en som `verifiedHwid`. Licens-låsen er væk, og det er koden der lavede
+  fingeraftrykket også.
+- **Fingeraftrykket bliver også slettet fra config-filer der allerede har et.**
+  Filen skrives om uden det næste gang modet starter, i stedet for at det ligger
+  og venter på at en tilfældig indstilling bliver ændret.
+- Intet i modet læser en MAC-adresse eller nogen hardware-oplysning længere.
+  Teksten `verifiedHwid` findes stadig i jar-filen: det er navnet på det felt der
+  bliver **slettet**, ikke noget der bliver indsamlet.
+- **Discord-webhooken er ikke længere bygget ind i modet.** Alt der sendes til en
+  klient kan læses af den der har klienten, så den var reelt offentlig: den lå i
+  det offentlige repo, i historikken, og inde i hver eneste udgivne jar.
+  Rapporter går fremover til en relay vi selv kører.
+- **Rapportering er slået fra indtil den relay er oppe.** Ellers ville hver klient
+  sende til en adresse der ikke svarer. Den bliver slået til igen i den version
+  der følger efter relayen.
+- Fjernet 651 linjer kode ingenting brugte: licens-låsen, en ubrugt toggle-knap
+  og et notifikationssystem der aldrig blev koblet til noget.
+
 ## 4.17.0
 
 - **Player Logger har fået sin egen skærm** med en **Ryd markeringer**-knap, så
