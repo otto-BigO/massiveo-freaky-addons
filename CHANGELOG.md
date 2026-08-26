@@ -2,6 +2,14 @@
 
 Older releases are on the GitHub releases page.
 
+## 4.18.1
+
+- **Rapportering er slået til igen.** Relayen er oppe, så rapporter går til
+  `klunkefar.com/api/report`, som ligger inde med Discord-webhooken og sender
+  videre. Der følger ikke længere noget hemmeligt med i jar-filen.
+- Slået til én gang for alle, på samme måde som den blev slået fra i 4.18.0.
+  Derefter bliver dit eget valg respekteret igen.
+
 ## 4.18.0
 
 - **Modet samler ikke længere et maskin-fingeraftryk.** Licens-tjekket lavede en
