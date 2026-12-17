@@ -54,6 +54,9 @@ public class AntiAfk {
         }
 
         if (mc.theWorld == null || mc.thePlayer == null) {
+            if (strafePhase != 0) {
+                cancelStrafe(mc); // left mid-step: the key was still down on the next server
+            }
             return;
         }
 
@@ -61,6 +64,10 @@ public class AntiAfk {
         // ticks (independent of the interval gate below) so the step out and
         // the step back are one smooth motion.
         if (strafePhase != 0) {
+            if (mc.currentScreen != null) {
+                cancelStrafe(mc); // typing in chat should not be done walking sideways
+                return;
+            }
             tickStrafe(mc);
             return;
         }

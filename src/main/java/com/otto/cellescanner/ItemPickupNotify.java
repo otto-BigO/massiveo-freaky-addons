@@ -34,6 +34,7 @@ public class ItemPickupNotify {
     private static final int MAX_LINES = 6;
 
     private final Map<String, Integer> prev = new HashMap<String, Integer>();
+    private static long shownAt;
     private boolean primed = false;
     private int tick = 0;
     private final List<Entry> entries = new ArrayList<Entry>();
@@ -108,19 +109,19 @@ public class ItemPickupNotify {
             Item item = stack.getItem();
             if (item == net.minecraft.init.Items.skull
                     || item instanceof net.minecraft.item.ItemRecord) {
-                return 0xFFBB00;
+                return 0xD9B36C;
             }
             if (item == net.minecraft.init.Items.diamond
                     || item == net.minecraft.init.Items.emerald
                     || item == Item.getItemFromBlock(net.minecraft.init.Blocks.diamond_block)
                     || item == Item.getItemFromBlock(net.minecraft.init.Blocks.emerald_block)) {
-                return 0x55AAFF;
+                return 0x8FB2D9;
             }
         }
 
         String lower = displayName.toLowerCase();
 
-        // 1. Legendary (Gold: 0xFFBB00) - Player heads, key music discs
+        // 1. Legendary (Gold: 0xD9B36C) - Player heads, key music discs
         if (lower.contains("hoved")
                 || lower.contains("head")
                 || lower.contains("skalle")
@@ -128,18 +129,18 @@ public class ItemPickupNotify {
                 || lower.contains("nøgle")
                 || lower.contains("key")
                 || lower.contains("crate")) {
-            return 0xFFBB00;
+            return 0xD9B36C;
         }
 
-        // 2. Rare (Blue: 0x55AAFF) - Diamonds, emeralds, and diamond items
+        // 2. Rare (Blue: 0x8FB2D9) - Diamonds, emeralds, and diamond items
         if (lower.contains("diamond")
                 || lower.contains("diamant")
                 || lower.contains("emerald")
                 || lower.contains("smaragd")) {
-            return 0x55AAFF;
+            return 0x8FB2D9;
         }
 
-        // 3. Uncommon (Green: 0x55FF55) - Iron, gold, coal blocks, redstone, lapis, tools/armor
+        // 3. Uncommon (Green: 0xC4C8D2) - Iron, gold, coal blocks, redstone, lapis, tools/armor
         if (lower.contains("jern")
                 || lower.contains("iron")
                 || lower.contains("guld")
@@ -164,11 +165,11 @@ public class ItemPickupNotify {
                 || lower.contains("leggings")
                 || lower.contains("støvler")
                 || lower.contains("boots")) {
-            return 0x55FF55;
+            return 0xC4C8D2;
         }
 
-        // 4. Common (Grey: 0x888888) - Blocks (Cobble, Sandstone, etc.)
-        return 0x888888;
+        // 4. Common (Grey: 0x9096A3) - Blocks (Cobble, Sandstone, etc.)
+        return 0x9096A3;
     }
 
     private void addTransaction(String key, ItemStack stack, int delta) {
@@ -190,7 +191,7 @@ public class ItemPickupNotify {
 
         e.count = delta;
         e.time = now;
-        e.color = (delta > 0) ? getRarityColor(displayName, stack) : 0xFF5555; // Red if negative, else rarity color
+        e.color = (delta > 0) ? getRarityColor(displayName, stack) : 0xC97B72; // Red if negative, else rarity color
         entries.add(e);
         while (entries.size() > MAX_LINES) {
             entries.remove(0);
@@ -207,6 +208,17 @@ public class ItemPickupNotify {
             render();
         } catch (Throwable ignored) {
         }
+    }
+
+    /** How much of the bottom right corner the log takes up, so the messages there go above it. */
+    static int space(ScaledResolution sr) {
+        CelleConfig c = MassiveOsFreakyAddons.config;
+        if (shownAt + LIFETIME_MS < System.currentTimeMillis() || !Boolean.TRUE.equals(c.itemPickupEnabled)) {
+            return 0;
+        }
+        boolean corner = c.itemPickupX == null || (c.itemPickupX + lastWidth > sr.getScaledWidth() - 160
+                && c.itemPickupY != null && c.itemPickupY + lastHeight > sr.getScaledHeight() - 60);
+        return corner ? Math.round(lastHeight * c.itemPickupScale) + 12 : 0;
     }
 
     private void render() {
@@ -233,13 +245,30 @@ public class ItemPickupNotify {
             maxW = Math.max(maxW, fr.getStringWidth(sign + e.count + " " + e.name));
         }
         int boxH = entries.size() * lineH;
+        for (Entry e : entries) {
+            shownAt = Math.max(shownAt, e.time);
+        }
         lastWidth = Math.max(96, maxW);
         lastHeight = Math.max(20, boxH);
+        float scale = MassiveOsFreakyAddons.config.itemPickupScale;
         int sw = sr.getScaledWidth();
         int sh = sr.getScaledHeight();
-        int x = MassiveOsFreakyAddons.config.itemPickupX != null ? MassiveOsFreakyAddons.config.itemPickupX : sw - maxW - 4;
-        int y = MassiveOsFreakyAddons.config.itemPickupY != null ? MassiveOsFreakyAddons.config.itemPickupY : sh - boxH - 4;
+        int x = MassiveOsFreakyAddons.config.itemPickupX != null ? MassiveOsFreakyAddons.config.itemPickupX : Math.round(sw - maxW * scale - 8);
+        int y = MassiveOsFreakyAddons.config.itemPickupY != null ? MassiveOsFreakyAddons.config.itemPickupY : Math.round(sh - boxH * scale - 8);
 
+        HudSpots.seen("Item-log", Math.round(x - 4 * scale), Math.round(y - 3 * scale), Math.round(x + (maxW + 4) * scale),
+                Math.round(y + (boxH + 2) * scale), (l, t) -> {
+                    float s = MassiveOsFreakyAddons.config.itemPickupScale;
+                    MassiveOsFreakyAddons.config.itemPickupX = Math.round(l + 4 * s);
+                    MassiveOsFreakyAddons.config.itemPickupY = Math.round(t + 3 * s);
+                });
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0f);
+        GlStateManager.scale(scale, scale, 1f);
+        GlStateManager.translate((float) -x, (float) -y, 0f);
+        if (entries.get(entries.size() - 1).time > now - LIFETIME_MS + FADE_MS) {
+            Style.hudBox(x - 4, y - 3, x + maxW + 4, y + boxH + 2);
+        }
         // Newest first, from the anchor downward.
         for (int i = entries.size() - 1; i >= 0; i--) {
             Entry e = entries.get(i);
@@ -255,6 +284,7 @@ public class ItemPickupNotify {
             }
             y += lineH;
         }
+        GlStateManager.popMatrix();
         GlStateManager.color(1f, 1f, 1f, 1f);
         // Blend was switched on above and has to be switched off again. Left
         // on, it is inherited by whatever the game draws next, which is how a

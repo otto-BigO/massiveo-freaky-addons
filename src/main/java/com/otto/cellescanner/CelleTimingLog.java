@@ -52,45 +52,6 @@ public final class CelleTimingLog {
      */
     private static final Map<String, long[]> LIVE_ANCHORS = new HashMap<String, long[]>();
 
-    /**
-     * Events waiting to be reported to the bot, so the measurement pools across
-     * everyone running the mod instead of each client waiting alone. Bounded,
-     * because a client that cannot reach the webhook must not grow this forever.
-     */
-    private static final List<String> PENDING = new ArrayList<String>();
-    private static final int MAX_PENDING = 200;
-
-    /** Takes the queued events, leaving the queue empty. */
-    public static synchronized List<String> drainPending() {
-        if (PENDING.isEmpty()) {
-            return java.util.Collections.emptyList();
-        }
-        List<String> out = new ArrayList<String>(PENDING);
-        PENDING.clear();
-        return out;
-    }
-
-    /** Puts events back after a failed send, so a rate limit does not lose them. */
-    public static synchronized void requeue(List<String> events) {
-        if (events == null || events.isEmpty()) {
-            return;
-        }
-        PENDING.addAll(0, events);
-        while (PENDING.size() > MAX_PENDING) {
-            PENDING.remove(PENDING.size() - 1);
-        }
-    }
-
-    private static synchronized void queue(String json) {
-        if (MassiveOsFreakyAddons.config == null || !MassiveOsFreakyAddons.config.timingLogEnabled) {
-            return;
-        }
-        PENDING.add(json);
-        while (PENDING.size() > MAX_PENDING) {
-            PENDING.remove(0);
-        }
-    }
-
     private CelleTimingLog() {
     }
 
@@ -99,6 +60,14 @@ public final class CelleTimingLog {
             return;
         }
         file = new File(configDir, FILE_NAME);
+    }
+
+    static synchronized void forget() {
+        ANCHORS.clear();
+        LIVE_ANCHORS.clear();
+        if (file != null) {
+            file.delete();
+        }
     }
 
     private static boolean enabled() {
@@ -143,7 +112,6 @@ public final class CelleTimingLog {
         sb.setLength(sb.length() - 1);
         sb.append('}');
         String json = sb.toString();
-        queue(json);
         append(json);
     }
 
@@ -188,7 +156,6 @@ public final class CelleTimingLog {
         sb.setLength(sb.length() - 1);
         sb.append('}');
         String json = sb.toString();
-        queue(json);
         append(json);
     }
 
@@ -210,7 +177,6 @@ public final class CelleTimingLog {
         sb.setLength(sb.length() - 1);
         sb.append('}');
         String json = sb.toString();
-        queue(json);
         append(json);
     }
 
@@ -289,16 +255,16 @@ public final class CelleTimingLog {
         }
 
         out.add("Timing-log: " + ticks + " tick, " + renewals.size() + " fornyet, "
-                + frees + " frigivet, " + boughts + " koebt");
+                + frees + " frigivet, " + boughts + " købt");
 
         if (!drops.isEmpty()) {
             out.add("Skiltet falder " + median(drops) + "s pr. opdatering"
                     + " (min " + Collections.min(drops) + "s, max " + Collections.max(drops) + "s)");
             if (unquantised == 0 && quantised > 0) {
-                out.add("Alle vaerdier er praecise multipla af faldet, saa skiltet"
+                out.add("Alle værdier er præcise multipla af faldet, så skiltet"
                         + " taeller i faste spring.");
             } else if (unquantised > 0) {
-                out.add(unquantised + " vaerdier passede ikke i faste spring.");
+                out.add(unquantised + " værdier passede ikke i faste spring.");
             }
         }
         if (cadences.size() >= 2) {
@@ -306,12 +272,12 @@ public final class CelleTimingLog {
                     + " (min " + (Collections.min(cadences) / 1000L) + "s, max "
                     + (Collections.max(cadences) / 1000L) + "s)");
         } else {
-            out.add("Endnu ikke to tick i traek paa samme celle, saa kadencen er ukendt.");
+            out.add("Endnu ikke to tick i træk på samme celle, så kadencen er ukendt.");
         }
         if (!renewals.isEmpty()) {
-            out.add("Ejere koeber tid: median +" + (median(renewals) / 3600L) + "t"
+            out.add("Ejere køber tid: median +" + (median(renewals) / 3600L) + "t"
                     + " over " + renewals.size() + " gange. En celle du venter paa"
-                    + " kan altsaa bare blive fornyet.");
+                    + " kan altså bare blive fornyet.");
         }
 
         if (offsets.isEmpty()) {
@@ -321,16 +287,16 @@ public final class CelleTimingLog {
             }
         } else {
             long med = median(offsets);
-            out.add("OFFSET: median " + med + " ms over " + offsets.size() + " maalinger"
+            out.add("OFFSET: median " + med + " ms over " + offsets.size() + " målinger"
                     + " (min " + Collections.min(offsets) + ", max " + Collections.max(offsets) + ")");
             long spread = Collections.max(offsets) - Collections.min(offsets);
             if (offsets.size() < 5) {
-                out.add("For faa maalinger til at stole paa endnu. Sigt efter mindst 5.");
+                out.add("For få målinger til at stole på endnu. Sigt efter mindst 5.");
             } else if (spread > 5000L) {
-                out.add("Spredningen er " + (spread / 1000L) + "s, saa skiltet skifter ikke praecist."
-                        + " Et koeb kan ikke times paa det her alene.");
+                out.add("Spredningen er " + (spread / 1000L) + "s, så skiltet skifter ikke præcist."
+                        + " Et køb kan ikke times på det her alene.");
             } else {
-                out.add("Spredningen er " + spread + " ms, saa forudsigelsen er brugbar.");
+                out.add("Spredningen er " + spread + " ms, så forudsigelsen er brugbar.");
             }
         }
         return out;

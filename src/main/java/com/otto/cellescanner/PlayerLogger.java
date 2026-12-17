@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.item.ItemStack;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -41,6 +42,10 @@ public class PlayerLogger {
         public final double x, y, z;
         public final AxisAlignedBB boundingBox;
         public final long timestamp;
+        /** Seen gone from the tab list, so being in it again means they are back. */
+        boolean goneFromTab;
+        /** The player as last seen, kept still: skin, armour and what they held. Null when never seen. */
+        EntityPlayer body;
 
         public LogoutMarker(String name, UUID uuid, double x, double y, double z, AxisAlignedBB boundingBox) {
             this.name = name;
@@ -59,6 +64,7 @@ public class PlayerLogger {
         public final double x, y, z;
         public final AxisAlignedBB boundingBox;
         public final long timestamp;
+        EntityPlayer body;
 
         public PendingCheck(String name, UUID uuid, double x, double y, double z, AxisAlignedBB boundingBox) {
             this.name = name;
@@ -75,6 +81,7 @@ public class PlayerLogger {
         public final String name;
         public final double x, y, z;
         public final AxisAlignedBB boundingBox;
+        EntityPlayer body;
 
         public PlayerSnapshot(String name, double x, double y, double z, AxisAlignedBB boundingBox) {
             this.name = name;
@@ -90,6 +97,89 @@ public class PlayerLogger {
     private final Set<UUID> realPlayers = new HashSet<UUID>();
     private final Set<UUID> lastPlayers = new HashSet<UUID>();
     private final Map<UUID, PlayerSnapshot> playerSnapshots = new HashMap<UUID, PlayerSnapshot>();
+    /** What each player has on and in hand, and their skin, kept while they are in sight. */
+    private final Map<UUID, Gear> gear = new HashMap<UUID, Gear>();
+
+    /** Held item (0) and armour (1 to 4), as copies, and the skin: all that a logout marker shows. */
+    static final class Gear {
+        final ItemStack[] stacks = new ItemStack[5];
+        long dressedAt;
+        net.minecraft.util.ResourceLocation skin;
+        boolean slim;
+    }
+
+    /**
+     * Keep a player's gear and skin up to date. Empty-handed and bare for a
+     * moment just before they go is kept out: a server that takes the gear off
+     * somebody who logs out would otherwise leave them bare on the marker.
+     */
+    private void dress(EntityPlayer p) {
+        Gear g = gear.get(p.getUniqueID());
+        if (g == null) {
+            g = new Gear();
+            gear.put(p.getUniqueID(), g);
+        }
+        long now = System.currentTimeMillis();
+        boolean any = false;
+        for (int i = 0; i < 5; i++) {
+            any |= p.getEquipmentInSlot(i) != null;
+        }
+        if (any || now - g.dressedAt > 5000L) {
+            for (int i = 0; i < 5; i++) {
+                ItemStack on = p.getEquipmentInSlot(i);
+                if (!ItemStack.areItemStacksEqual(on, g.stacks[i])) {
+                    g.stacks[i] = ItemStack.copyItemStack(on);
+                }
+            }
+            if (any) {
+                g.dressedAt = now;
+            }
+        }
+        if (p instanceof net.minecraft.client.entity.AbstractClientPlayer
+                && ((net.minecraft.client.entity.AbstractClientPlayer) p).hasSkin()) {
+            g.skin = ((net.minecraft.client.entity.AbstractClientPlayer) p).getLocationSkin();
+            g.slim = "slim".equals(((net.minecraft.client.entity.AbstractClientPlayer) p).getSkinType());
+        }
+    }
+
+    /**
+     * The player as the marker shows them: a copy that stands still where they
+     * left, in their skin, gear and pose. The copy, not the player, because the
+     * player is gone from the tab list and with that from their own skin.
+     */
+    private EntityPlayer still(EntityPlayer body, String name, UUID uuid, double x, double y, double z) {
+        Minecraft mc = Minecraft.getMinecraft();
+        Gear g = gear.get(uuid);
+        if (mc.theWorld == null || (g == null && body == null)) {
+            return body;
+        }
+        try {
+            net.minecraft.util.ResourceLocation skin = g != null && g.skin != null ? g.skin
+                    : body instanceof net.minecraft.client.entity.AbstractClientPlayer
+                    ? ((net.minecraft.client.entity.AbstractClientPlayer) body).getLocationSkin()
+                    : net.minecraft.client.resources.DefaultPlayerSkin.getDefaultSkin(uuid);
+            PlayerModelRenderer.FakeSkinPlayer copy = new PlayerModelRenderer.FakeSkinPlayer(mc.theWorld,
+                    new com.mojang.authlib.GameProfile(uuid, name), skin, g != null && g.slim);
+            copy.setPosition(x, y, z);
+            copy.lastTickPosX = copy.prevPosX = x;
+            copy.lastTickPosY = copy.prevPosY = y;
+            copy.lastTickPosZ = copy.prevPosZ = z;
+            if (body != null) {
+                copy.rotationYaw = copy.prevRotationYaw = body.rotationYaw;
+                copy.renderYawOffset = copy.prevRenderYawOffset = body.renderYawOffset;
+                copy.rotationYawHead = copy.prevRotationYawHead = body.rotationYawHead;
+                copy.rotationPitch = copy.prevRotationPitch = body.rotationPitch;
+                copy.setSneaking(body.isSneaking());
+            }
+            for (int i = 0; i < 5; i++) {
+                ItemStack on = g != null ? g.stacks[i] : body.getEquipmentInSlot(i);
+                copy.setCurrentItemOrArmor(i, ItemStack.copyItemStack(on));
+            }
+            return copy;
+        } catch (RuntimeException e) {
+            return body;
+        }
+    }
 
     /**
      * Leaves the server announced before this client noticed the entity go.
@@ -179,6 +269,9 @@ public class PlayerLogger {
             }
             synchronized (playerSnapshots) {
                 playerSnapshots.clear();
+                synchronized (gear) {
+                    gear.clear();
+                }
             }
             synchronized (announcedLeaves) {
                 announcedLeaves.clear();
@@ -203,6 +296,9 @@ public class PlayerLogger {
             }
             synchronized (playerSnapshots) {
                 playerSnapshots.clear();
+                synchronized (gear) {
+                    gear.clear();
+                }
             }
             synchronized (announcedLeaves) {
                 announcedLeaves.clear();
@@ -224,7 +320,7 @@ public class PlayerLogger {
             while (it.hasNext()) {
                 LogoutMarker marker = it.next();
                 if (marker.uuid.equals(uuid)) {
-                    CelleActions.message(net.minecraft.util.EnumChatFormatting.GREEN + marker.name + " loggede ind igen!");
+                    back(marker);
                     it.remove();
                     break;
                 }
@@ -270,7 +366,7 @@ public class PlayerLogger {
         }
         if (announced != null
                 && System.currentTimeMillis() - announced.longValue() <= LEAVE_PAIRING_MS) {
-            addMarker(snapshot.name, uuid, snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox);
+            addMarker(snapshot.name, uuid, snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox, snapshot.body);
             return;
         }
 
@@ -293,8 +389,10 @@ public class PlayerLogger {
         if (!settling && isReal && mc.thePlayer != null
                 && dist <= LOGOUT_RADIUS) {
             synchronized (pendingChecks) {
-                pendingChecks.add(new PendingCheck(snapshot.name, uuid,
-                        snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox));
+                PendingCheck check = new PendingCheck(snapshot.name, uuid,
+                        snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox);
+                check.body = snapshot.body;
+                pendingChecks.add(check);
             }
             return;
         }
@@ -302,8 +400,10 @@ public class PlayerLogger {
         /* Far enough out that they were probably just leaving tracking range.
            Remember where they were, in case a leave message ever does arrive. */
         synchronized (lastKnown) {
-            lastKnown.put(snapshot.name.toLowerCase(), new PendingCheck(
-                    snapshot.name, uuid, snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox));
+            PendingCheck seen = new PendingCheck(
+                    snapshot.name, uuid, snapshot.x, snapshot.y, snapshot.z, snapshot.boundingBox);
+            seen.body = snapshot.body;
+            lastKnown.put(snapshot.name.toLowerCase(), seen);
             while (lastKnown.size() > MAX_LAST_KNOWN) {
                 lastKnown.remove(lastKnown.keySet().iterator().next());
             }
@@ -393,7 +493,7 @@ public class PlayerLogger {
             EntityPlayer live = findLivePlayer(left);
             if (live != null) {
                 addMarker(live.getName(), live.getUniqueID(), live.posX, live.posY, live.posZ,
-                        live.getEntityBoundingBox());
+                        live.getEntityBoundingBox(), live);
                 return;
             }
 
@@ -404,7 +504,7 @@ public class PlayerLogger {
             if (seen != null) {
                 // They had already walked out of render distance. Older position,
                 // but still worth a marker.
-                addMarker(seen.name, seen.uuid, seen.x, seen.y, seen.z, seen.boundingBox);
+                addMarker(seen.name, seen.uuid, seen.x, seen.y, seen.z, seen.boundingBox, seen.body);
                 return;
             }
 
@@ -423,6 +523,7 @@ public class PlayerLogger {
                 while (it.hasNext()) {
                     LogoutMarker marker = it.next();
                     if (marker.name.equalsIgnoreCase(joined)) {
+                        back(marker);
                         it.remove();
                         break;
                     }
@@ -468,7 +569,7 @@ public class PlayerLogger {
             if (inTab || backInWorld) {
                 continue;
             }
-            addMarker(c.name, c.uuid, c.x, c.y, c.z, c.boundingBox);
+            addMarker(c.name, c.uuid, c.x, c.y, c.z, c.boundingBox, c.body);
         }
     }
 
@@ -490,21 +591,77 @@ public class PlayerLogger {
         return null;
     }
 
-    private void addMarker(String name, UUID uuid, double x, double y, double z, AxisAlignedBB box) {
+    private void addMarker(String name, UUID uuid, double x, double y, double z, AxisAlignedBB box, EntityPlayer body) {
         synchronized (markers) {
             for (LogoutMarker marker : markers) {
                 if (marker.uuid.equals(uuid)) {
                     return;
                 }
             }
-            markers.add(new LogoutMarker(name, uuid, x, y, z, box));
+            LogoutMarker made = new LogoutMarker(name, uuid, x, y, z, box);
+            synchronized (gear) {
+                made.body = still(body, name, uuid, x, y, z);
+            }
+            markers.add(made);
         }
         // Remove from realPlayers list as they have officially logged out
         synchronized (realPlayers) {
             realPlayers.remove(uuid);
         }
-        // No chat line. The box in the world says it, and says where, which is
-        // the part that was ever worth knowing.
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (cfg != null && cfg.loggerLeft && mc.thePlayer != null) {
+            Toasts.show("Logget af", name + "  " + Math.round(mc.thePlayer.getDistance(x, y, z)) + " m");
+        }
+    }
+
+    /** Somebody with a box is on the server again. */
+    private static void back(LogoutMarker marker) {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        if (cfg != null && cfg.loggerBack) {
+            Toasts.show("Online igen", marker.name + "  væk i " + since(System.currentTimeMillis() - marker.timestamp));
+        }
+    }
+
+    /** "4m", "1t 20m". */
+    static String since(long ms) {
+        long m = Math.max(0L, ms) / 60000L;
+        return m < 60L ? m + "m" : m / 60L + "t " + m % 60L + "m";
+    }
+
+    /** The names with a box, newest first. */
+    static List<String> names() {
+        List<String> out = new ArrayList<String>();
+        synchronized (INSTANCE.markers) {
+            for (int i = INSTANCE.markers.size() - 1; i >= 0; i--) {
+                out.add(INSTANCE.markers.get(i).name);
+            }
+        }
+        return out;
+    }
+
+    static String note(String name) {
+        Minecraft mc = Minecraft.getMinecraft();
+        synchronized (INSTANCE.markers) {
+            for (LogoutMarker m : INSTANCE.markers) {
+                if (m.name.equals(name)) {
+                    String far = mc.thePlayer == null ? "" : ", " + Math.round(mc.thePlayer.getDistance(m.x, m.y, m.z)) + " m";
+                    return since(System.currentTimeMillis() - m.timestamp) + " siden" + far;
+                }
+            }
+        }
+        return "";
+    }
+
+    static void forget(String name) {
+        synchronized (INSTANCE.markers) {
+            Iterator<LogoutMarker> it = INSTANCE.markers.iterator();
+            while (it.hasNext()) {
+                if (it.next().name.equals(name)) {
+                    it.remove();
+                }
+            }
+        }
     }
 
     @SubscribeEvent
@@ -520,6 +677,9 @@ public class PlayerLogger {
             }
             synchronized (playerSnapshots) {
                 playerSnapshots.clear();
+                synchronized (gear) {
+                    gear.clear();
+                }
             }
             return;
         }
@@ -537,7 +697,12 @@ public class PlayerLogger {
 
                 // Update snapshot
                 synchronized (playerSnapshots) {
-                    playerSnapshots.put(uuid, new PlayerSnapshot(p.getName(), p.posX, p.posY, p.posZ, p.getEntityBoundingBox()));
+                    PlayerSnapshot shot = new PlayerSnapshot(p.getName(), p.posX, p.posY, p.posZ, p.getEntityBoundingBox());
+                    shot.body = p;
+                    playerSnapshots.put(uuid, shot);
+                }
+                synchronized (gear) {
+                    dress(p);
                 }
 
                 /* Kept up to date rather than decided once when the entity
@@ -631,11 +796,21 @@ public class PlayerLogger {
             }
         }
 
+        long keep = Math.max(5, MassiveOsFreakyAddons.config.loggerKeepMinutes) * 60000L;
         synchronized (markers) {
             Iterator<LogoutMarker> it = markers.iterator();
             while (it.hasNext()) {
                 LogoutMarker marker = it.next();
-                if (now - marker.timestamp > EXPIRATION_TIME) {
+                // Out of the tab list and then in it again: back on the server, wherever they are.
+                boolean listed = mc.getNetHandler().getPlayerInfo(marker.uuid) != null;
+                if (!listed) {
+                    marker.goneFromTab = true;
+                } else if (marker.goneFromTab) {
+                    back(marker);
+                    it.remove();
+                    continue;
+                }
+                if (now - marker.timestamp > keep) {
                     it.remove();
                 }
             }
@@ -687,14 +862,18 @@ public class PlayerLogger {
                         marker.x + 0.3, marker.y + 1.8, marker.z + 0.3);
             }
 
-            // White, and solid enough to read as a box rather than a wireframe:
-            // faint faces for the volume, a bright edge for the shape.
-            drawFilledBox(box, 1.0F, 1.0F, 1.0F, 0.16F);
-            drawOutlinedBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                    1.0F, 1.0F, 1.0F, 0.95F);
+            // The player as they stood, like the figure ESP: skin, armour and what
+            // they held, seen through walls. A box only when they were never seen.
+            if (marker.body == null || !EspModels.drawStill(mc, marker.body, marker.x, marker.y, marker.z, pt)) {
+                // White, and solid enough to read as a box rather than a wireframe:
+                // faint faces for the volume, a bright edge for the shape.
+                drawFilledBox(box, 1.0F, 1.0F, 1.0F, 0.16F);
+                drawOutlinedBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
+                        1.0F, 1.0F, 1.0F, 0.95F);
+            }
 
             long elapsedMin = (now - marker.timestamp) / 60000;
-            String elapsedStr = elapsedMin == 0 ? "lige nu" : elapsedMin + "m siden";
+            String elapsedStr = elapsedMin == 0 ? Lang.t("lige nu") : Lang.t(since(now - marker.timestamp) + " siden");
             String label = marker.name + " (" + elapsedStr + ")";
 
             drawLabel(fr, rm, label, marker.x, box.maxY + 0.4, marker.z, 0xFFFFFF);

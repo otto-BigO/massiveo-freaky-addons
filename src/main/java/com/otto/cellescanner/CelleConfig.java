@@ -59,69 +59,8 @@ public class CelleConfig {
     public boolean espLabels = true;
     public double espMaxDistance = 64.0;
 
-    // Reports this client's full local celle cache into a Discord webhook
-    // pointed at a dedicated "reports" channel, instead of posting a
-    // dashboard directly (see the CelleScannerBot project). The companion
-    // bot reads that channel, merges sightings from every connected client
-    // into one shared dashboard, and handles special-celle alerts centrally
-    // - a plain webhook alone can't combine what multiple players' clients
-    // each individually know, which is why the bot exists at all.
-    //
-    // Using a webhook as the transport (instead of the mod POSTing straight
-    // to a server the bot runs) means the bot never needs an open inbound
-    // port or a reachable hostname - a Discord webhook URL always works
-    // from anywhere with no networking setup on the bot's end.
-    //
-    // Baked in as a default so the mod "ships ready to go" - anyone who
-    // installs it gets this value the first time config.json is created,
-    // with nothing to configure by hand. Still "" until the reports channel
-    // + its webhook exist for real; flip botReportEnabled to true and fill
-    // this in once that's set up, then rebuild and redistribute the jar.
-    //
-    // NOTE: baking a secret into the jar only keeps out casual snooping -
-    // anyone who decompiles it (trivial for a Java mod) can read this URL
-    // straight out, same as any Discord webhook shared with a group. Fine
-    // for a friend group; rotate it (create a new webhook, update this
-    // default, rebuild) if that jar ever spreads further than intended.
-    /**
-     * Where reports are sent. A relay we run, not Discord.
-     *
-     * The Discord webhook used to be written out in full here, which put it in
-     * the public repo, in the history, and inside every published jar. Anything
-     * shipped to a client is readable by whoever holds the client, so it was not
-     * a secret at all: anyone who downloaded the mod could post into the channel,
-     * or delete from it.
-     *
-     * The relay holds the Discord webhook and forwards to it, so nothing secret
-     * leaves the server. This URL is meant to be public. If it gets abused it can
-     * be rate limited or replaced server side, without a new build and without
-     * touching Discord.
-     */
-    public static final String REPORTS_ENDPOINT = "https://klunkefar.com/api/report";
-
     /** Passive timing measurement for the sign countdown. Records only. */
     public boolean timingLogEnabled = true;
-
-    /**
-     * On again. The relay is up and answering.
-     *
-     * Reports go to klunkefar.com/api/report, which holds the Discord webhook
-     * and forwards. Nothing secret ships with the mod any more.
-     */
-    public boolean botReportEnabled = true;
-
-    /**
-     * Bumped when the reporting defaults change. A config written before the
-     * webhook shipped with the mod has this at 0 and has reporting off, which
-     * meant "never set up" rather than "turned off on purpose", so it gets
-     * switched on once. After that the saved choice is respected.
-     */
-    public int reportConfigVersion = 3;
-
-    /** The relay endpoint. Not a saved setting, so nothing can point it elsewhere. */
-    public static String reportsWebhookUrl() {
-        return REPORTS_ENDPOINT;
-    }
 
     // Anti-AFK addon: periodically performs a tiny action so the server's
     // idle-timer never trips. Off by default. (Kept in this shared config file
@@ -144,7 +83,7 @@ public class CelleConfig {
     // When on, the ESP boxes EVERY player - bande members green, everyone else
     // red - so you can see all players through walls, not just your bande.
     public boolean espAllPlayers = false;
-    public String espMode = "2D"; // "2D", "Corners", "3D", "Outline"
+    public String espMode = "2D"; // "2D", "Corners", "3D", "Outline", "Glow", "Figure"
 
     /**
      * The keys this addon used before it was renamed from Bande ESP to ESP.
@@ -189,6 +128,18 @@ public class CelleConfig {
     // you can find your celler among everything else.
     public boolean mineCellerEspEnabled = true;
     public List<String> myCelleIds = new ArrayList<String>();
+    /** Say so a day and three hours before one of your own celler runs out. */
+    public boolean myCelleWarn = true;
+    /** How far that has been said, for each of your celler. See MyCelleWatch. */
+    public java.util.Map<String, Integer> myCelleWarned = new java.util.HashMap<String, Integer>();
+    /** The profile in use, or empty. */
+    public String profile = "";
+    /** Logout boxes: how long they stay, in minutes. */
+    public int loggerKeepMinutes = 15;
+    /** A bubble when somebody with a box comes back. */
+    public boolean loggerBack = true;
+    /** A bubble when somebody logs out near you. */
+    public boolean loggerLeft = false;
 
     // Gange screen: quietly run "/ce info <id>" for scanned celler we don't yet
     // know the gang (corridor) of, learn it from the reply, and group every
@@ -197,11 +148,6 @@ public class CelleConfig {
     // filling in new gange on its own. Boxed Boolean so a config written before
     // this field existed loads as null (-> default on) rather than false.
     public Boolean gangAutoQuery = Boolean.TRUE;
-
-    // Item Value addon: shows an item's worth (from the FreakyVille price list)
-    // as a line in its tooltip. Prices live in a separate editable file
-    // (config/massiveo_prices.json) so they can be updated without a rebuild.
-    public boolean itemValueEnabled = true;
 
     // Auto-update: on launch, check the GitHub repo's latest release and, if
     // newer, download the jar into the mods folder so a restart applies it.
@@ -217,16 +163,8 @@ public class CelleConfig {
     // Boxed Boolean so a config written before this field existed loads as null
     // (-> default on) rather than false.
     public Boolean playerInfoEnabled = Boolean.TRUE;
-
-    // Troll Sounds addon: plays goofy sound effects (client-side, only you hear
-    // them) reacting to your gameplay - death, kill, first hit, jump, AFK. Off by
-    // default; each event can be toggled individually.
-    public boolean trollEnabled = false;
-    public Boolean trollDeath = Boolean.TRUE;
-    public Boolean trollKill = Boolean.TRUE;
-    public Boolean trollFirstHit = Boolean.TRUE;
-    public Boolean trollJump = Boolean.TRUE;
-    public Boolean trollAfk = Boolean.TRUE;
+    /** Only the bubble in the corner, and not the window. */
+    public boolean playerInfoBubble = false;
 
     // Item pickup log: a small "+N Item" notification that fades out when items
     // enter your inventory (SkyHanni style). Position is boxed so null = "use the
@@ -307,7 +245,25 @@ public class CelleConfig {
     public Boolean autoMineStaffAlert = Boolean.TRUE;
     public Boolean autoMineStaffDisconnect = Boolean.FALSE;
     public Boolean autoMineSmartScaffold = Boolean.TRUE;
+    /**
+     * Also fetch iron ore lying in the mine with nobody near it, not only what
+     * the bot mined itself. Off unless asked for: the bot was built to leave
+     * other players' iron alone, and iron somebody has walked away from may
+     * still be iron they are coming back for.
+     */
+    public Boolean autoMineCollectLoose = Boolean.FALSE;
+    /** The bag is full of iron and there is nowhere to put it: leave the server (true) or only stop. */
+    public Boolean autoMineFullLogOff = Boolean.TRUE;
+    /** What Auto Mine draws in the world: 0 everything, 1 only the block and the iron, 2 nothing. */
+    public Integer autoMineOutline = Integer.valueOf(0);
+    /** The colours it is drawn in: an index into MineOverlay.THEMES. */
+    public Integer autoMineOutlineTheme = Integer.valueOf(0);
+    /** Only who to begin with. The list itself is StaffList, in a file of its own. */
     public List<String> staffList = new ArrayList<String>();
+    /** Find new staff, and those who stop, by the ranks in the chat. */
+    public boolean staffAuto = true;
+    /** Say so when it does. */
+    public boolean staffTell = true;
     /**
      * Guess at staff from rank words when the roster has no match. Off, because
      * it used to test the username for "vagt", "mod" and "admin" as plain
@@ -316,22 +272,6 @@ public class CelleConfig {
      */
     public Boolean vagtGuessByRank = Boolean.FALSE;
 
-    // VK Stealer (vagt kill). Off by default, this only runs when switched on.
-    public boolean vkStealerEnabled = false;
-    /** Hold fire until the guard is low, so the finishing hit is the one that lands. */
-    public boolean vkStealOnly = true;
-    /** Attack once health drops to this fraction or below. */
-    public float vkHealthThreshold = 0.30f;
-    /** When health cannot be read at all, attack anyway rather than never firing. */
-    public boolean vkAttackWhenHealthUnknown = true;
-    /** Rotation is sent with the packet only, the camera does not move. */
-    public boolean vkSilentAim = true;
-    /** Only used when silent aim is off: ease onto the target instead of snapping. */
-    public boolean vkSmoothAim = true;
-    public float vkReach = 3.0f;
-    public int vkAttackDelayMs = 100;
-    public boolean vkRequireLineOfSight = true;
-    public boolean vkTargetInvisible = false;
     // Celle Buyer. Off by default, this only runs when switched on.
     public boolean celleBuyerEnabled = false;
     /** Rotation goes in the packet only, the camera does not move. */
@@ -363,10 +303,13 @@ public class CelleConfig {
     public String majesticaSelectedWeaponId = "";
     public Boolean freecamEnabled = Boolean.TRUE;
     public double freecamSpeed = 1.5;
+    /** 0 stops dead, 1 glides a little, 2 a lot. */
+    public int freecamGlide = 1;
+    /** Forwards is where you look, up and down too. */
+    public boolean freecamFollowLook = true;
+    /** The small movements in the window. */
+    public boolean hubMotion = true;
 
-    // Mod-user badge: a small icon before the name of players who also run the
-    // mod (like Lunar/LabyMod). Testing: a purple circle before every player.
-    public Boolean modIconEnabled = Boolean.TRUE;
 
     // Debug: dumps the contents of the "Flip!" GUI to chat (for building the flip
     // case-opening addon). Off by default.
@@ -378,9 +321,6 @@ public class CelleConfig {
     public int debugX = 6;
     public int debugY = 6;
 
-    // Flip Case Opening: replaces the vanilla "Flip!" chest with a CS:GO-style
-    // case-opening animation. On by default.
-    public boolean flipCaseEnabled = true;
 
     // Granular HUD and Timer Alert Settings
     public float hudFontScale = 1.0f;
@@ -395,21 +335,77 @@ public class CelleConfig {
     public int ironPerDbRatio = 64;
 
     public boolean autoTrashEnabled = true;
-    public boolean trashWoodTools = true;
-    public boolean trashStoneTools = true;
     public boolean trashBlocks = true;
-    public float hudBgAlpha = 0.6f;
-    public boolean alert10mEnabled = true;
-    public boolean alert5mEnabled = true;
     public boolean alert2mEnabled = true;
     public boolean alert1mEnabled = true;
     public boolean alert30sEnabled = true;
     public boolean alert10sEnabled = true;
 
-    // Custom Theme & Personalization Settings
-    public int themeAccentColor = 0x00FF88; // Default Emerald Matrix (#00FF88)
-    public float themeBgAlpha = 0.65f;
-    public int themeTitleStyle = 0; // 0 = Rainbow HSB, 1 = Pulsing Glow, 2 = Static Accent
+    /** The one line about playing for you has been read. Shown once, the first time the window opens. */
+    public boolean riskSeen = false;
+
+    /** Cards in the corner of the screen when something happens. */
+    public boolean toastsEnabled = true;
+
+    // Aim Assist: pulls the crosshair towards a player while you fight. Off by
+    // default, and it takes a setting of its own to make it stronger.
+    public boolean aimAssistEnabled = false;
+    /** How wide a cone in front of you counts, in degrees. */
+    public int aimAssistFov = 70;
+    /** Blocks. */
+    public double aimAssistRange = 4.0;
+    /** 1 to 100. */
+    public int aimAssistStrength = 35;
+    public boolean aimAssistVertical = true;
+    public boolean aimAssistOnlyClicking = true;
+    public boolean aimAssistWeaponOnly = true;
+    public boolean aimAssistPlayers = true;
+    public boolean aimAssistMobs = false;
+    public boolean aimAssistIgnoreFriends = true;
+    /** Click assist: clicks along with you while the crosshair is on them. */
+    public boolean aimAssistClicks = false;
+    /** Clicks a second, yours and its own together. */
+    public int aimAssistCps = 12;
+    /** A short let-go of W after a hit, so the next hit has sprint knockback again. */
+    public boolean aimAssistWTap = false;
+    /** Locks on to somebody behind a wall too, not only who can be seen. */
+    public boolean aimAssistThroughWalls = false;
+    /** How who it is locked on to is shown: 0 not, 1 figure, 2 outline, 3 pulsing outline. */
+    public int aimAssistMark = 1;
+    /** A ring on the ground at the reach it locks on at. */
+    public boolean aimAssistRing = true;
+
+    /** Gå til celle and Auto Følg stop when a menu is opened, instead of waiting. */
+    public boolean pathStopOnMenu = true;
+    /** ...and when another player hits you. */
+    public boolean pathStopOnHit = true;
+
+    // Kill effects: drawn on your own screen only, nothing is sent.
+    public boolean killFxEnabled = false;
+    /** Index into KillEffects.MODES. */
+    public int killFxMode = 0;
+    /** How many particles, in percent of normal. */
+    public int killFxAmount = 100;
+    public boolean killFxSound = true;
+    public boolean killFxBanner = true;
+    public boolean killFxShake = false;
+
+    // Theme: one colour, used for what is switched on.
+    public int themeAccentColor = Style.PRESETS[0];
+    /** How solid windows and HUD boxes are. */
+    public float themeBgAlpha = 0.80f;
+    /** Set once the window has had the newer look: 80% background and small. */
+    public boolean lookV2 = false;
+    /** The window lists what is switched on, beside itself. */
+    public boolean hubShowActive = true;
+    /** The window hides the chat and the scoreboard while it is open. */
+    public boolean hubFocus = true;
+    /** A bubble for a private message, which can be clicked to answer. */
+    public boolean privateMessages = true;
+    /** How big the window and its text are: 0 small, 1 normal, 2 large. */
+    public int hubSize = 0;
+    /** "da" or "en". */
+    public String language = "da";
     public String alertSound = "note.pling"; // note.pling, random.levelup, random.orb, random.click
 
     /**
@@ -420,6 +416,14 @@ public class CelleConfig {
      * CelleGrid.
      */
     public long gridPeriodMs = CelleGrid.DEFAULT_PERIOD_MS;
+    /** How far past each twenty minutes the signs step, when that is not what it was when this was written. */
+    public long gridPhaseMs = CelleGrid.PHASE_MS;
+    /** What the list says: 0 how long there is left, 1 what time it is then, 2 both. */
+    public int celleTime = 2;
+    /** Only celler from this block, "BPRE", or all of them when it is empty. */
+    public String celleBlock = "";
+    /** The alarm is for everything on the list, not only the celler the player follows. */
+    public boolean celleAlarmAll = true;
 
     /**
      * How long Celle Buyer keeps clicking a sign that is overdue, in seconds.
@@ -435,7 +439,44 @@ public class CelleConfig {
     public int espColorVagt = 0x00FF88;  // Green
     public int espColorOther = 0xFF3366; // Red
 
-    public boolean autoArmorEnabled = true;
+    // What the player ESP draws besides the box. Off until chosen.
+    public boolean espChams = false;
+    /** Hearts over other players' heads. */
+    public boolean heartsEnabled = true;
+    public boolean heartsThroughWalls = false;
+    /** The amount as a number beside the hearts. */
+    public boolean heartsNumber = false;
+    public int heartsRange = 32;
+    /** Auto Follow stops this many blocks from who it follows. */
+    public int followDistance = 2;
+    /** Gå til celle: a line on the ground along the route. */
+    public boolean pathLine = true;
+    /** Mod-brugere: blink a skin layer so others with the mod see you (off until chosen). */
+    public boolean modSignalSend = false;
+    /** Mod-brugere: watch the others for it. */
+    public boolean modSignalFind = true;
+    /** Mod-brugere: a small mark over their name. */
+    public boolean modSignalTag = true;
+    public boolean espTracers = false;
+    public boolean espArrows = false;
+    public boolean espArmor = false;
+    public boolean espFill = false;
+    public int espGlowColor = -1; // -1 is the colour of the player
+    public boolean espHurtFlash = false;
+    public boolean espMobs = false;
+    public boolean espAnimals = false;
+    public boolean espItems = false;
+    public boolean espOtherNames = true;
+    public int espOtherRange = 48;
+
+    // Blok ESP. The blocks are written like the entries on the drop list.
+    public boolean blockEspEnabled = false;
+    public List<String> blockEspBlocks = new ArrayList<String>(BlockEsp.DEFAULTS);
+    public boolean blockEspItems = false;
+    public boolean blockEspLabels = true;
+    public boolean blockEspTracers = false;
+    public int blockEspRadius = 48;
+
 
     // Armor HUD: shows your equipped armor pieces + durability on screen, with a
     // red warning when a piece drops below armorHudWarnPercent.
@@ -484,12 +525,13 @@ public class CelleConfig {
      * keeps a far-off name readable instead of collapsing into a smudge.
      */
     public int nameEspScaleDivisor = 8;
+    /** Every player's name shown, sneaking or not, also with the ESP tags off. */
+    public boolean nameEspAlways = false;
+    /** Names on a solid dark card with a coloured line under, so they never sink into the world. */
+    public boolean nameEspSolid = true;
 
     // Chest Organizer Addon
     public boolean chestOrganizerEnabled = true;
-
-    // Iron Door Sounds Addon
-    public boolean ironDoorSoundsEnabled = true;
 
     // Player Logger Addon
     public boolean playerLoggerEnabled = true;
@@ -507,25 +549,17 @@ public class CelleConfig {
        next load, so a fingerprint written by an older build does not sit on
        somebody's disk forever. See purgeLicenceFields(). */
 
-    // Smart Trash Filter for AutoMine bot
-    public List<String> trashItems = new ArrayList<String>(java.util.Arrays.asList("Cobblestone", "Sandstone", "Lapis Blok", "Lapis Lazuli"));
+    /**
+     * What may be thrown away, as DropList entries. Null until load() has run,
+     * which is how a config from before it is told from an empty list.
+     */
+    public List<String> dropList = null;
+
+    /** Before dropList: four Danish names. Only read, to carry a choice across. */
+    private List<String> trashItems = null;
 
     public boolean isTrash(net.minecraft.item.ItemStack s) {
-        if (s == null) return false;
-        net.minecraft.item.Item it = s.getItem();
-        if (it == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.cobblestone)) {
-            return trashItems.contains("Cobblestone");
-        }
-        if (it == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.sandstone)) {
-            return trashItems.contains("Sandstone");
-        }
-        if (it == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.lapis_block)) {
-            return trashItems.contains("Lapis Blok");
-        }
-        if (it == net.minecraft.init.Items.dye && s.getMetadata() == 4) {
-            return trashItems.contains("Lapis Lazuli");
-        }
-        return false;
+        return DropList.wants(dropList, s);
     }
 
     public boolean isSpecial(String celleId) {
@@ -579,7 +613,50 @@ public class CelleConfig {
         this.file = null;
     }
 
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    /**
+     * A fresh install starts with everything off, so nothing plays for you that
+     * you have not asked for. Two stay on: sharing celler is what feeds the
+     * common list, and auto-update is how a new install stops being an old one.
+     */
+    void applyFirstRun() {
+        if (!firstRun) {
+            return;
+        }
+        enabled = false;
+        celleExpiryAlertsEnabled = false;
+        mineCellerEspEnabled = false;
+        celleBuyerEnabled = false;
+        chestOrganizerEnabled = false;
+        autoMineEnabled = false;
+        fastMineEnabled = false;
+        autoFishEnabled = false;
+        autoCrateEnabled = false;
+        farmBotEnabled = false;
+        autoTrashEnabled = false;
+        antiAfkEnabled = false;
+        espAddonEnabled = false;
+        playerEspEnabled = false;
+        playerInfoEnabled = Boolean.FALSE;
+        playerLoggerEnabled = false;
+        pvpMineEnabled = false;
+        aimAssistEnabled = false;
+        killFxEnabled = false;
+        blockEspEnabled = false;
+        chestAlarmEnabled = false;
+        itemPickupEnabled = Boolean.FALSE;
+        armorSkinsEnabled = false;
+        armorHudEnabled = false;
+        autoUpdateEnabled = true;
+        firstRun = false;
+        save();
+    }
+
     public void load() {
+        dropList = new ArrayList<String>(DropList.DEFAULTS);
         if (file == null || !file.exists()) {
             save();
             return;
@@ -609,22 +686,7 @@ public class CelleConfig {
                 this.showDistance = loaded.showDistance;
                 this.espLabels = loaded.espLabels;
                 this.espMaxDistance = loaded.espMaxDistance;
-                // Reporting is on by default now that the webhook ships with the mod.
-                // An older config written before that has the flag off with no url,
-                // which meant "never set up" rather than "turned off on purpose".
                 this.timingLogEnabled = loaded.timingLogEnabled;
-                this.reportConfigVersion = loaded.reportConfigVersion;
-                if (loaded.reportConfigVersion < 3) {
-                    /* Version 2 switched reporting off for everybody, because
-                       the bundled webhook had been removed and the relay that
-                       replaces it was not up yet. It is up now, so this switches
-                       it back on once, the same way it was switched off. After
-                       this the saved choice is respected again. */
-                    this.botReportEnabled = true;
-                    this.reportConfigVersion = 3;
-                } else {
-                    this.botReportEnabled = loaded.botReportEnabled;
-                }
                 this.hideBuyableCeller = loaded.hideBuyableCeller;
 
                 this.antiAfkEnabled = loaded.antiAfkEnabled;
@@ -663,14 +725,14 @@ public class CelleConfig {
                 this.armorSkinPack = "hypixel".equals(loaded.armorSkinPack) ? "hypixel" : "mesterholm";
                 this.mineCellerEspEnabled = loaded.mineCellerEspEnabled;
                 this.myCelleIds = loaded.myCelleIds != null ? loaded.myCelleIds : new ArrayList<String>();
+                this.myCelleWarn = loaded.myCelleWarn;
+                this.myCelleWarned = loaded.myCelleWarned != null ? loaded.myCelleWarned : new java.util.HashMap<String, Integer>();
+                this.profile = loaded.profile == null ? "" : loaded.profile;
+                this.loggerKeepMinutes = Math.max(5, Math.min(24 * 60, loaded.loggerKeepMinutes));
+                this.loggerBack = loaded.loggerBack;
+                this.loggerLeft = loaded.loggerLeft;
                 this.gangAutoQuery = loaded.gangAutoQuery == null ? Boolean.TRUE : loaded.gangAutoQuery;
                 this.playerInfoEnabled = loaded.playerInfoEnabled == null ? Boolean.TRUE : loaded.playerInfoEnabled;
-                this.trollEnabled = loaded.trollEnabled;
-                this.trollDeath = loaded.trollDeath == null ? Boolean.TRUE : loaded.trollDeath;
-                this.trollKill = loaded.trollKill == null ? Boolean.TRUE : loaded.trollKill;
-                this.trollFirstHit = loaded.trollFirstHit == null ? Boolean.TRUE : loaded.trollFirstHit;
-                this.trollJump = loaded.trollJump == null ? Boolean.TRUE : loaded.trollJump;
-                this.trollAfk = loaded.trollAfk == null ? Boolean.TRUE : loaded.trollAfk;
                 this.itemPickupEnabled = loaded.itemPickupEnabled == null ? Boolean.TRUE : loaded.itemPickupEnabled;
                 this.itemPickupX = loaded.itemPickupX;
                 this.itemPickupY = loaded.itemPickupY;
@@ -721,19 +783,16 @@ public class CelleConfig {
                 this.autoMineStaffAlert = loaded.autoMineStaffAlert != null ? loaded.autoMineStaffAlert : Boolean.TRUE;
                 this.autoMineStaffDisconnect = loaded.autoMineStaffDisconnect != null ? loaded.autoMineStaffDisconnect : Boolean.FALSE;
                 this.autoMineSmartScaffold = loaded.autoMineSmartScaffold != null ? loaded.autoMineSmartScaffold : Boolean.TRUE;
+                this.autoMineCollectLoose = loaded.autoMineCollectLoose != null ? loaded.autoMineCollectLoose : Boolean.FALSE;
+                this.autoMineFullLogOff = loaded.autoMineFullLogOff != null ? loaded.autoMineFullLogOff : Boolean.TRUE;
+                this.autoMineOutline = loaded.autoMineOutline != null
+                        ? Integer.valueOf(Math.max(0, Math.min(2, loaded.autoMineOutline.intValue()))) : Integer.valueOf(0);
+                this.autoMineOutlineTheme = loaded.autoMineOutlineTheme != null
+                        ? Integer.valueOf(Math.max(0, loaded.autoMineOutlineTheme.intValue())) : Integer.valueOf(0);
                 this.staffList = loaded.staffList != null ? loaded.staffList : new ArrayList<String>();
+                this.staffAuto = loaded.staffAuto;
+                this.staffTell = loaded.staffTell;
                 this.vagtGuessByRank = loaded.vagtGuessByRank != null ? loaded.vagtGuessByRank : Boolean.FALSE;
-                this.vkStealerEnabled = loaded.vkStealerEnabled;
-                this.vkStealOnly = loaded.vkStealOnly;
-                this.vkHealthThreshold = Math.max(0.05f, Math.min(1.0f,
-                        loaded.vkHealthThreshold <= 0f ? 0.30f : loaded.vkHealthThreshold));
-                this.vkAttackWhenHealthUnknown = loaded.vkAttackWhenHealthUnknown;
-                this.vkSilentAim = loaded.vkSilentAim;
-                this.vkSmoothAim = loaded.vkSmoothAim;
-                this.vkReach = Math.max(1.0f, Math.min(3.0f, loaded.vkReach <= 0f ? 3.0f : loaded.vkReach));
-                this.vkAttackDelayMs = Math.max(50, loaded.vkAttackDelayMs <= 0 ? 100 : loaded.vkAttackDelayMs);
-                this.vkRequireLineOfSight = loaded.vkRequireLineOfSight;
-                this.vkTargetInvisible = loaded.vkTargetInvisible;
                 this.celleBuyerEnabled = loaded.celleBuyerEnabled;
                 this.celleBuyerSilentAim = loaded.celleBuyerSilentAim;
                 this.celleBuyerExtendedReach = loaded.celleBuyerExtendedReach;
@@ -777,13 +836,15 @@ public class CelleConfig {
                 this.majesticaSelectedWeaponId = loaded.majesticaSelectedWeaponId != null ? loaded.majesticaSelectedWeaponId : "";
                 this.freecamEnabled = loaded.freecamEnabled == null ? Boolean.TRUE : loaded.freecamEnabled;
                 this.freecamSpeed = loaded.freecamSpeed > 0 ? loaded.freecamSpeed : 1.5;
-                this.modIconEnabled = loaded.modIconEnabled == null ? Boolean.TRUE : loaded.modIconEnabled;
+                this.freecamGlide = Math.max(0, Math.min(2, loaded.freecamGlide));
+                this.freecamFollowLook = loaded.freecamFollowLook;
+                this.hubMotion = loaded.hubMotion;
+                this.playerInfoBubble = loaded.playerInfoBubble;
                 this.debugEnabled = loaded.debugEnabled == null ? Boolean.FALSE : loaded.debugEnabled;
                 this.debugLogEnabled = loaded.debugLogEnabled == null ? Boolean.FALSE : loaded.debugLogEnabled;
                 this.debugOverlayEnabled = loaded.debugOverlayEnabled;
                 this.debugX = loaded.debugX;
                 this.debugY = loaded.debugY;
-                this.flipCaseEnabled = loaded.flipCaseEnabled;
                 this.hudFontScale = loaded.hudFontScale > 0.1f ? loaded.hudFontScale : 1.0f;
                 this.debugScale = loaded.debugScale > 0.1f ? loaded.debugScale : 1.0f;
                 this.armorHudScale = loaded.armorHudScale > 0.1f ? loaded.armorHudScale : 1.0f;
@@ -795,32 +856,103 @@ public class CelleConfig {
                 this.mineTrackerY = loaded.mineTrackerY;
                 this.ironPerDbRatio = loaded.ironPerDbRatio > 0 ? loaded.ironPerDbRatio : 64;
                 this.autoTrashEnabled = loaded.autoTrashEnabled;
-                this.trashWoodTools = loaded.trashWoodTools;
-                this.trashStoneTools = loaded.trashStoneTools;
                 this.trashBlocks = loaded.trashBlocks;
-                this.hudBgAlpha = loaded.hudBgAlpha;
-                this.alert10mEnabled = loaded.alert10mEnabled;
-                this.alert5mEnabled = loaded.alert5mEnabled;
                 this.alert2mEnabled = loaded.alert2mEnabled;
                 this.alert1mEnabled = loaded.alert1mEnabled;
                 this.alert30sEnabled = loaded.alert30sEnabled;
                 this.alert10sEnabled = loaded.alert10sEnabled;
-                this.themeAccentColor = loaded.themeAccentColor != 0 ? loaded.themeAccentColor : 0x00FF88;
+                // Any colour that is not one of the ready-made ones is from the old
+                // colour picker, or the neon green it started on.
+                this.themeAccentColor = Style.preset(loaded.themeAccentColor);
+                this.riskSeen = loaded.riskSeen;
+                this.toastsEnabled = loaded.toastsEnabled;
+                this.aimAssistEnabled = loaded.aimAssistEnabled;
+                this.aimAssistFov = clamp(loaded.aimAssistFov, 20, 180);
+                this.aimAssistRange = Math.max(3.0, Math.min(6.0, loaded.aimAssistRange));
+                this.aimAssistStrength = clamp(loaded.aimAssistStrength, 5, 100);
+                this.aimAssistVertical = loaded.aimAssistVertical;
+                this.aimAssistOnlyClicking = loaded.aimAssistOnlyClicking;
+                this.aimAssistWeaponOnly = loaded.aimAssistWeaponOnly;
+                this.aimAssistPlayers = loaded.aimAssistPlayers;
+                this.aimAssistMobs = loaded.aimAssistMobs;
+                this.aimAssistIgnoreFriends = loaded.aimAssistIgnoreFriends;
+                this.aimAssistClicks = loaded.aimAssistClicks;
+                this.aimAssistCps = clamp(loaded.aimAssistCps == 0 ? 12 : loaded.aimAssistCps, 6, 16);
+                this.aimAssistWTap = loaded.aimAssistWTap;
+                this.aimAssistThroughWalls = loaded.aimAssistThroughWalls;
+                this.aimAssistMark = clamp(loaded.aimAssistMark, 0, 3);
+                this.aimAssistRing = loaded.aimAssistRing;
+                this.pathStopOnMenu = loaded.pathStopOnMenu;
+                this.pathStopOnHit = loaded.pathStopOnHit;
+                this.killFxEnabled = loaded.killFxEnabled;
+                this.killFxMode = clamp(loaded.killFxMode, 0, KillEffects.MODES.length - 1);
+                this.killFxAmount = clamp(loaded.killFxAmount, 25, 150);
+                this.killFxSound = loaded.killFxSound;
+                this.killFxBanner = loaded.killFxBanner;
+                this.killFxShake = loaded.killFxShake;
                 // Clamp into the usable range instead of treating any non-positive
                 // value as "unset", which silently threw away a saved setting.
-                this.themeBgAlpha = loaded.themeBgAlpha <= 0f ? 0.65f
+                this.themeBgAlpha = loaded.themeBgAlpha <= 0f || loaded.themeBgAlpha == 0.65f ? 0.95f
                         : Math.max(0.20f, Math.min(1.0f, loaded.themeBgAlpha));
-                this.themeTitleStyle = loaded.themeTitleStyle;
+                this.hubSize = Math.max(0, Math.min(2, loaded.hubSize));
+                this.lookV2 = loaded.lookV2;
+                if (!this.lookV2) {
+                    // Once: whoever still had the old look gets the new one.
+                    if (Math.abs(this.themeBgAlpha - 0.95f) < 0.01f) {
+                        this.themeBgAlpha = 0.80f;
+                    }
+                    if (this.hubSize == 1) {
+                        this.hubSize = 0;
+                    }
+                    this.lookV2 = true;
+                }
+                this.hubShowActive = loaded.hubShowActive;
+                this.hubFocus = loaded.hubFocus;
+                this.privateMessages = loaded.privateMessages;
+                this.language = "en".equals(loaded.language) ? "en" : "da";
                 this.alertSound = loaded.alertSound != null && !loaded.alertSound.isEmpty() ? loaded.alertSound : "note.pling";
                 this.gridPeriodMs = loaded.gridPeriodMs;
                 this.celleBuyerMaxOverrunSeconds = loaded.celleBuyerMaxOverrunSeconds > 0
                         ? loaded.celleBuyerMaxOverrunSeconds : 120;
                 CelleGrid.load(this.gridPeriodMs);
+                this.gridPeriodMs = CelleGrid.periodMs();
+                this.gridPhaseMs = loaded.gridPhaseMs;
+                CelleGrid.loadPhase(this.gridPhaseMs);
+                this.celleTime = Math.max(0, Math.min(2, loaded.celleTime));
+                this.celleBlock = loaded.celleBlock == null ? "" : loaded.celleBlock;
+                this.celleAlarmAll = loaded.celleAlarmAll;
                 this.espColorBande = loaded.espColorBande != 0 ? loaded.espColorBande : 0x00A2FF;
                 this.espColorVagt = loaded.espColorVagt != 0 ? loaded.espColorVagt : 0x00FF88;
                 this.espColorOther = loaded.espColorOther != 0 ? loaded.espColorOther : 0xFF3366;
-                this.autoArmorEnabled = loaded.autoArmorEnabled;
-                this.itemValueEnabled = loaded.itemValueEnabled;
+                this.espChams = loaded.espChams;
+                this.heartsEnabled = loaded.heartsEnabled;
+                this.heartsThroughWalls = loaded.heartsThroughWalls;
+                this.heartsNumber = loaded.heartsNumber;
+                this.heartsRange = clamp(loaded.heartsRange == 0 ? 32 : loaded.heartsRange, 8, 64);
+                this.followDistance = clamp(loaded.followDistance == 0 ? 2 : loaded.followDistance, 1, 6);
+                this.pathLine = loaded.pathLine;
+                this.modSignalSend = loaded.modSignalSend;
+                this.modSignalFind = loaded.modSignalFind;
+                this.modSignalTag = loaded.modSignalTag;
+                this.espTracers = loaded.espTracers;
+                this.espArrows = loaded.espArrows;
+                this.espArmor = loaded.espArmor;
+                this.espFill = loaded.espFill;
+                this.espGlowColor = loaded.espGlowColor;
+                this.espHurtFlash = loaded.espHurtFlash;
+                this.espMobs = loaded.espMobs;
+                this.espAnimals = loaded.espAnimals;
+                this.espItems = loaded.espItems;
+                this.espOtherNames = loaded.espOtherNames;
+                this.espOtherRange = loaded.espOtherRange;
+                this.blockEspEnabled = loaded.blockEspEnabled;
+                if (loaded.blockEspBlocks != null) {
+                    this.blockEspBlocks = loaded.blockEspBlocks;
+                }
+                this.blockEspItems = loaded.blockEspItems;
+                this.blockEspLabels = loaded.blockEspLabels;
+                this.blockEspTracers = loaded.blockEspTracers;
+                this.blockEspRadius = loaded.blockEspRadius <= 0 ? 48 : Math.min(128, Math.max(16, loaded.blockEspRadius));
                 this.autoUpdateEnabled = loaded.autoUpdateEnabled;
                 this.autoUpdatePreRelease = loaded.autoUpdatePreRelease;
                 this.armorHudEnabled = loaded.armorHudEnabled;
@@ -836,19 +968,22 @@ public class CelleConfig {
                 this.nameEspColorByRelation = loaded.nameEspColorByRelation != null ? loaded.nameEspColorByRelation : Boolean.TRUE;
                 this.nameEspOnlyKnown = loaded.nameEspOnlyKnown != null ? loaded.nameEspOnlyKnown : Boolean.FALSE;
                 this.nameEspMaxDistance = Math.max(0, Math.min(256, loaded.nameEspMaxDistance));
+                this.nameEspAlways = loaded.nameEspAlways;
+                this.nameEspSolid = loaded.nameEspSolid;
                 this.nameEspScaleDivisor = Math.max(2, Math.min(40,
                         loaded.nameEspScaleDivisor <= 0 ? 8 : loaded.nameEspScaleDivisor));
                 this.chestOrganizerEnabled = loaded.chestOrganizerEnabled;
-                this.ironDoorSoundsEnabled = loaded.ironDoorSoundsEnabled;
                 this.playerLoggerEnabled = loaded.playerLoggerEnabled;
                 this.farmBotEnabled = loaded.farmBotEnabled;
                 this.fastMineEnabled = loaded.fastMineEnabled;
                 this.friendEspEnabled = loaded.friendEspEnabled;
                 this.friendsList = loaded.friendsList != null ? loaded.friendsList : new HashSet<String>();
-                this.trashItems = loaded.trashItems != null ? loaded.trashItems : new ArrayList<String>(java.util.Arrays.asList("Cobblestone", "Sandstone", "Lapis Blok", "Lapis Lazuli"));
+                this.dropList = loaded.dropList != null ? loaded.dropList
+                        : DropList.migrate(loaded.trashItems, loaded.trashBlocks);
             }
         } catch (Exception e) {
             System.err.println("[CelleScanner] Kunne ikke læse config, bruger standardværdier: " + e);
+            keepUnreadable();
         } finally {
             if (reader != null) {
                 try {
@@ -937,14 +1072,29 @@ public class CelleConfig {
             if (file.getParentFile() != null) {
                 file.getParentFile().mkdirs();
             }
-            FileWriter writer = new FileWriter(file);
+            // Written beside the real file and moved over it once it is whole. A
+            // game that dies halfway through a save used to leave half a file,
+            // and the next start then threw every setting away.
+            File tmp = new File(file.getPath() + ".tmp");
+            FileWriter writer = new FileWriter(tmp);
             try {
                 gson.toJson(this, writer);
             } finally {
                 writer.close();
             }
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             e.printStackTrace();
+        }
+    }
+
+    /** Puts a config that cannot be read aside, before the defaults are saved over it. */
+    private void keepUnreadable() {
+        try {
+            java.nio.file.Files.copy(file.toPath(), new File(file.getPath() + ".broken").toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ignored) {
         }
     }
 }

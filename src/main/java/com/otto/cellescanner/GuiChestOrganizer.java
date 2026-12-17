@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * GUI for searching and assigning an item icon to a chest - Apple Motion Physics.
+ * GUI for searching and assigning an item icon to a chest.
  */
 public class GuiChestOrganizer extends GuiScreen {
 
@@ -171,7 +171,6 @@ public class GuiChestOrganizer extends GuiScreen {
             if (mouseX >= slotX && mouseX <= slotX + 18 && mouseY >= slotY && mouseY <= slotY + 18) {
                 this.selectedStack = this.searchResults.get(i);
                 this.saveButton.enabled = true;
-                ClickParticleEngine.INSTANCE.spawnBurst(mouseX, mouseY, Style.getAccentColor());
                 break;
             }
         }
@@ -187,16 +186,12 @@ public class GuiChestOrganizer extends GuiScreen {
             if (loc != null) {
                 String val = loc.toString() + ";" + PLACEMENTS[selectedPlacementIdx];
                 ChestOrganizerPositions.setIcon(targetPos, dimension, val);
-                mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                        EnumChatFormatting.GREEN + "[Kiste-Organisering] Ikon gemt!"
-                ));
+                Toasts.say(EnumChatFormatting.GRAY + "[Kister] Ikon gemt.");
             }
             this.mc.displayGuiScreen(null);
         } else if (button.id == 2) {
             ChestOrganizerPositions.removeIcon(targetPos, dimension);
-            mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                    EnumChatFormatting.RED + "[Kiste-Organisering] Ikon slettet!"
-            ));
+            Toasts.say(EnumChatFormatting.GRAY + "[Kister] Ikon slettet.");
             this.mc.displayGuiScreen(null);
         } else if (button.id == 3) {
             this.mc.displayGuiScreen(null);
@@ -216,12 +211,10 @@ public class GuiChestOrganizer extends GuiScreen {
         GL11.glPushMatrix();
         GL11.glTranslatef(0.0f, -offsetY, 0.0f);
 
-        int accent = Style.getAccentColor();
-        Style.roundedRect(startX - 1, startY - 1, startX + guiWidth + 1, startY + guiHeight + 1, (0x66 << 24) | (accent & 0xFFFFFF));
-        drawRect(startX, startY, startX + guiWidth, startY + guiHeight, 0xCC0C0C12);
+        Style.panel(startX, startY, startX + guiWidth, startY + guiHeight);
 
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.BOLD + "Kiste-Organisering", startX + guiWidth / 2, startY + 15, accent);
-        drawString(this.fontRendererObj, "Søg efter genstand:", startX + 15, startY + 25, 0x888888);
+        drawCenteredString(this.fontRendererObj, Lang.t("Ikon på kisten"), startX + guiWidth / 2, startY + 10, Style.TEXT);
+        drawString(this.fontRendererObj, Lang.t("Søg"), startX + 15, startY + 24, Style.TEXT_DIM);
 
         this.searchField.drawTextBox();
 
@@ -241,9 +234,9 @@ public class GuiChestOrganizer extends GuiScreen {
             boolean isSelected = selectedStack != null && selectedStack.getItem() == this.searchResults.get(i).getItem();
 
             if (isSelected) {
-                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0xCC55FF55);
+                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, Style.getAccentColor());
             } else if (isHovered) {
-                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0x554BE08C);
+                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0x55FFFFFF);
             }
 
             drawRect(slotX, slotY, slotX + 16, slotY + 16, 0x55000000);
@@ -255,11 +248,11 @@ public class GuiChestOrganizer extends GuiScreen {
         }
 
         if (selectedStack != null) {
-            drawString(this.fontRendererObj, "Valgt:", startX + 15, startY + 150, 0x888888);
+            drawString(this.fontRendererObj, Lang.t("Valgt:"), startX + 15, startY + 150, 0x888888);
             this.itemRender.renderItemIntoGUI(selectedStack, startX + 50, startY + 147);
             drawString(this.fontRendererObj, selectedStack.getDisplayName(), startX + 72, startY + 151, 0xFFFFFF);
         } else {
-            drawString(this.fontRendererObj, "Intet ikon valgt", startX + 15, startY + 150, 0x888888);
+            drawString(this.fontRendererObj, Lang.t("Intet ikon valgt"), startX + 15, startY + 150, 0x888888);
         }
 
         RenderHelper.disableStandardItemLighting();
@@ -271,8 +264,6 @@ public class GuiChestOrganizer extends GuiScreen {
         }
 
         GL11.glPopMatrix();
-
-        ClickParticleEngine.INSTANCE.renderAndUpdate();
     }
 
     @Override

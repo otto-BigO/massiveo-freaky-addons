@@ -36,30 +36,18 @@ public final class VagtTargets {
         }
         String name = p.getName() != null ? p.getName().toLowerCase() : "";
 
-        // The roster is the authority. These are real accounts, so an exact
+        // The staff list is the authority. These are real accounts, so an exact
         // username match beats every guess made from tags or display names.
-        if (VagtRoster.contains(name)) {
+        if (StaffList.INSTANCE.contains(name)) {
             return true;
         }
 
         CelleConfig cfg = MassiveOsFreakyAddons.config;
 
-        // Your own staff list, matched on the whole username. It used to also
-        // accept the name appearing anywhere inside a display name, which turned
-        // one short entry into a match on half the server.
-        if (cfg != null && cfg.staffList != null) {
-            for (String staff : cfg.staffList) {
-                if (staff != null && !staff.isEmpty() && name.equals(staff.toLowerCase())) {
-                    return true;
-                }
-            }
-        }
-
         // Everything below is guesswork from words like "vagt". It is off by
         // default, because a plain substring test on a username marks anyone
         // called something like Vagtel or Nomad as staff, and "mod" and "admin"
-        // are worse still. The roster holds every real account, so the guessing
-        // has nothing left to add.
+        // are worse still. The list finds the real accounts by itself.
         if (cfg == null || !Boolean.TRUE.equals(cfg.vagtGuessByRank)) {
             return false;
         }

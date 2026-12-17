@@ -5,7 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The FreakyVille staff roster, by exact Minecraft username.
+ * The FreakyVille staff roster as it was in the summer of 2026, by exact
+ * Minecraft username. Only what StaffList starts out with: it finds out about
+ * those who have come and gone since by itself.
  *
  * These are real players, so matching is on the username itself. The older
  * heuristic looked for the word "vagt" in a name or tag, which matches none of
@@ -159,21 +161,11 @@ public final class VagtRoster {
     private VagtRoster() {
     }
 
-    /** True when this exact username is on the staff roster. */
-    public static boolean contains(String username) {
-        return rankOf(username) != null;
-    }
-
     /** The staff rank for this username, or null when they are not staff. */
     public static Rank rankOf(String username) {
         if (username == null || username.isEmpty()) {
             return null;
         }
         return ROSTER.get(username.toLowerCase());
-    }
-
-    /** How many accounts are on the roster. */
-    public static int size() {
-        return ROSTER.size();
     }
 }

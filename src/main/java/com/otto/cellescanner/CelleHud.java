@@ -45,7 +45,8 @@ public class CelleHud {
             return;
         }
 
-        if (MassiveOsFreakyAddons.config != null && MassiveOsFreakyAddons.config.debugOverlayEnabled) {
+        // Not in Lite: it has no key to switch the overlay off again with.
+        if (!Edition.LITE && MassiveOsFreakyAddons.config != null && MassiveOsFreakyAddons.config.debugOverlayEnabled) {
             drawDebugOverlay(mc, mc.fontRendererObj);
         }
 
@@ -56,59 +57,24 @@ public class CelleHud {
 
         // Always draw the box (with a placeholder line if nothing currently
         // qualifies) so it's never ambiguous whether the mod is running.
-        List<Celle> entries = CelleFilter.collectUpcoming();
-
         FontRenderer fr = mc.fontRendererObj;
         int x = MassiveOsFreakyAddons.config.hudX;
         int y = MassiveOsFreakyAddons.config.hudY;
         int lineHeight = fr.FONT_HEIGHT + 2;
 
-        int shown = Math.min(entries.size(), Math.max(MassiveOsFreakyAddons.config.maxHudEntries, 0));
-
-        // Build the text for each row first so the box can size itself to
-        // whatever optional info is currently turned on, instead of using
-        // a fixed width that clips longer lines (owner names especially).
-        List<String> nameLines = new ArrayList<String>();
-        List<String> timeLines = new ArrayList<String>();
-        for (int i = 0; i < shown; i++) {
-            Celle c = entries.get(i);
-
-            StringBuilder nameLine = new StringBuilder(c.celleId);
-            if (MassiveOsFreakyAddons.config.showStatusTag) {
-                nameLine.append(c.status == CelleStatus.TIL_SALG ? " (til salg)" : " (solgt)");
-            }
-            if (MassiveOsFreakyAddons.config.showOwner && c.owner != null && !c.owner.isEmpty()) {
-                nameLine.append(" - ").append(c.owner);
-            }
-            nameLines.add(nameLine.toString());
-
-            StringBuilder timeLine = new StringBuilder(formatDuration(c));
-            if (MassiveOsFreakyAddons.config.showDistance) {
-                timeLine.append("  ").append(String.format("%.0fm", distanceTo(mc.thePlayer, c)));
-            }
-            timeLines.add(timeLine.toString());
+        long now = System.currentTimeMillis();
+        if (now - writtenAt >= WRITE_MS || now < writtenAt) {
+            writtenAt = now;
+            write(mc, fr, now);
         }
-
-        // Celle Finder status line - shown whenever a finder target is
-        // active, regardless of the hour window, so you keep seeing it
-        // while walking around with the GUI closed.
-        String finderLine = CelleFinder.hasTarget() ? CelleFinder.describeTarget(mc) : null;
-
-        int textWidth = fr.getStringWidth("Celle Scanner");
-        textWidth = Math.max(textWidth, fr.getStringWidth("KOMMER SNART"));
-        textWidth = Math.max(textWidth, fr.getStringWidth("(ingen lige nu)"));
-        for (String s : nameLines) {
-            textWidth = Math.max(textWidth, fr.getStringWidth(s));
-        }
-        for (String s : timeLines) {
-            textWidth = Math.max(textWidth, fr.getStringWidth(s));
-        }
-        if (finderLine != null) {
-            textWidth = Math.max(textWidth, fr.getStringWidth(finderLine));
-        }
+        List<String> nameLines = names;
+        List<String> timeLines = times;
+        int shown = nameLines.size();
         int boxWidth = Math.max(MIN_WIDTH, textWidth + 6);
 
-        int lines = 2 + shown * 2 + (finderLine != null ? 1 : 0);
+        // (In Lite the line that says there is nothing gets room of its own: on
+        // paper, writing that runs over the edge of the box shows.)
+        int lines = 2 + (Edition.LITE && shown == 0 ? 1 : shown * 2) + (finderLine != null ? 1 : 0);
         int boxHeight = lines * lineHeight + 6;
 
         float scale = MassiveOsFreakyAddons.config != null ? MassiveOsFreakyAddons.config.hudFontScale : 1.0f;
@@ -119,6 +85,10 @@ public class CelleHud {
         lastBoxTop = y - 4;
         lastBoxRight = x - 4 + (int) (unscaledWidth * scale);
         lastBoxBottom = y - 4 + (int) (unscaledHeight * scale);
+        HudSpots.seen("Celle Scanner", lastBoxLeft, lastBoxTop, lastBoxRight, lastBoxBottom, (l, t) -> {
+            MassiveOsFreakyAddons.config.hudX = l + 4;
+            MassiveOsFreakyAddons.config.hudY = t + 4;
+        });
 
         org.lwjgl.opengl.GL11.glPushMatrix();
         org.lwjgl.opengl.GL11.glScalef(scale, scale, 1.0f);
@@ -128,23 +98,24 @@ public class CelleHud {
         int sw = unscaledWidth;
         int sh = unscaledHeight;
 
-        int accent = Style.getAccentColor();
-        float alpha = MassiveOsFreakyAddons.config != null ? MassiveOsFreakyAddons.config.themeBgAlpha : 0.65f;
-        int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
+        if (Edition.LITE) {
+            // The same box, on paper.
+            LiteHud.list(fr, sx, sy, sw, sh, nameLines, timeLines, finderLine, lineHeight);
+            org.lwjgl.opengl.GL11.glPopMatrix();
+            return;
+        }
 
-        Style.roundedRect(sx, sy, sx + sw, sy + sh, 0xFF14151E);
-        Style.roundedRect(sx + 1, sy + 1, sx + sw - 1, sy + sh - 1, (0x66 << 24) | (accent & 0xFFFFFF));
-        Style.roundedRect(sx + 2, sy + 2, sx + sw - 2, sy + sh - 2, (alphaInt << 24) | 0x0A0A0F);
+        Style.hudBox(sx, sy, sx + sw, sy + sh);
 
         int drawX = sx + 4;
         int drawY = sy + 4;
-        fr.drawStringWithShadow("§lCelle Scanner", drawX, drawY, accent);
+        fr.drawStringWithShadow(Lang.t("Celle Scanner"), drawX, drawY, Style.TEXT);
         drawY += lineHeight + 2;
-        fr.drawStringWithShadow("KOMMER SNART", drawX, drawY, 0xFFAA00);
+        fr.drawStringWithShadow(Lang.t("Snart ledige"), drawX, drawY, Style.TEXT_DIM);
         drawY += lineHeight;
 
         if (shown == 0) {
-            fr.drawStringWithShadow("(ingen lige nu)", drawX, drawY, 0xAAAAAA);
+            fr.drawStringWithShadow(Lang.t("(ingen lige nu)"), drawX, drawY, 0xAAAAAA);
         } else {
             for (int i = 0; i < shown; i++) {
                 fr.drawStringWithShadow(nameLines.get(i), drawX, drawY, 0xFFFFFF);
@@ -155,10 +126,100 @@ public class CelleHud {
         }
 
         if (finderLine != null) {
-            fr.drawStringWithShadow(finderLine, drawX, drawY, 0x55FFFF);
+            fr.drawStringWithShadow(finderLine, drawX, drawY, Style.TEXT);
         }
 
         org.lwjgl.opengl.GL11.glPopMatrix();
+    }
+
+    /** The lines are written ten times a second, not once for every frame. */
+    private static final long WRITE_MS = 100L;
+    private long writtenAt;
+    private List<String> names = new ArrayList<String>(), times = new ArrayList<String>();
+    private String finderLine;
+    private int textWidth;
+
+    private void write(Minecraft mc, FontRenderer fr, long now) {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        List<Celle> entries = CelleFilter.collectUpcoming();
+        int shown = Math.min(entries.size(), Math.max(cfg.maxHudEntries, 0));
+        names = new ArrayList<String>();
+        times = new ArrayList<String>();
+        for (int i = 0; i < shown; i++) {
+            Celle c = entries.get(i);
+            StringBuilder name = new StringBuilder(c.celleId);
+            if (cfg.showStatusTag) {
+                name.append(Lang.t(c.status == CelleStatus.TIL_SALG ? " (til salg)" : " (solgt)"));
+            }
+            if (cfg.showOwner && c.owner != null && !c.owner.isEmpty()) {
+                name.append(" - ").append(c.owner);
+            }
+            names.add(name.toString());
+            String time = Lang.t(time(c, now));
+            times.add(cfg.showDistance ? time + "  " + Math.round(distanceTo(mc.thePlayer, c)) + "m" : time);
+        }
+
+        // Shown whenever there is a finder target, whatever the hours say.
+        finderLine = CelleFinder.hasTarget() ? CelleFinder.describeTarget(mc) : null;
+
+        textWidth = Math.max(fr.getStringWidth(Lang.t("Celle Scanner")),
+                Math.max(fr.getStringWidth(Lang.t("Snart ledige")), fr.getStringWidth(Lang.t("(ingen lige nu)"))));
+        for (int i = 0; i < shown; i++) {
+            textWidth = Math.max(textWidth, Math.max(fr.getStringWidth(names.get(i)), fr.getStringWidth(times.get(i))));
+        }
+        if (finderLine != null) {
+            textWidth = Math.max(textWidth, fr.getStringWidth(finderLine));
+        }
+    }
+
+    /** What the list says about when it is free. Never "0 seconds": then it is free, or the sign decides. */
+    static String time(Celle c, long now) {
+        if (c.status == CelleStatus.TIL_SALG) {
+            return c.inSight(now) ? "Ledig nu" : "Var ledig for " + (now - c.lastSeen) / 1000L + " s siden";
+        }
+        if (c.latest() <= now) {
+            return "Hvert øjeblik";
+        }
+        int how = MassiveOsFreakyAddons.config == null || Edition.LITE ? 0 : MassiveOsFreakyAddons.config.celleTime;
+        String text = how == 1 ? "kl. " + clock(c, now) : left(c, now);
+        if (how == 2) {
+            text += "  kl. " + clock(c, now);
+        }
+        return now - c.lastSeen > 3600000L ? text + "  set for " + age((now - c.lastSeen) / 1000L) + " siden" : text;
+    }
+
+    /** No more than is known: seconds only when the step was seen, and no minutes when the sign has left them out. */
+    private static String left(Celle c, long now) {
+        long seconds = Math.max(0L, c.freeAt() - now) / 1000L;
+        if (!c.toTheMinute()) {
+            return seconds >= 7200L ? "~" + Math.round(seconds / 3600.0) + "h" : "~" + seconds / 60L + "m";
+        }
+        return c.timerConfirmed ? formatDuration(seconds) : String.format("~%dh %02dm", seconds / 3600L, seconds % 3600L / 60L);
+    }
+
+    private static final String[] DAYS = {"søn", "man", "tir", "ons", "tor", "fre", "lør"};
+    private static final String[] DAYS_EN = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+
+    /** The time on the clock when it is free, "21:31" or "ons 21:31", and from and to when the minutes are not known. */
+    static String clock(Celle c, long now) {
+        java.util.Calendar at = java.util.Calendar.getInstance(), today = java.util.Calendar.getInstance();
+        today.setTimeInMillis(now);
+        at.setTimeInMillis(Math.max(now, c.soonest()));
+        boolean same = at.get(java.util.Calendar.DAY_OF_YEAR) == today.get(java.util.Calendar.DAY_OF_YEAR) && c.latest() - now < 2L * 86400000L;
+        String text = same ? "" : (Lang.english() ? DAYS_EN : DAYS)[at.get(java.util.Calendar.DAY_OF_WEEK) - 1] + " ";
+        if (c.latest() - now > 6L * 86400000L) {
+            text += at.get(java.util.Calendar.DAY_OF_MONTH) + "/" + (at.get(java.util.Calendar.MONTH) + 1) + " ";
+        }
+        text += String.format("%02d:%02d", at.get(java.util.Calendar.HOUR_OF_DAY), at.get(java.util.Calendar.MINUTE));
+        if (!c.toTheMinute()) {
+            at.setTimeInMillis(c.latest());
+            text += String.format("-%02d:%02d", at.get(java.util.Calendar.HOUR_OF_DAY), at.get(java.util.Calendar.MINUTE));
+        }
+        return text;
+    }
+
+    private static String age(long seconds) {
+        return seconds < 172800L ? seconds / 3600L + "h" : seconds / 86400L + "d";
     }
 
     private static double distanceTo(EntityPlayer player, Celle celle) {
@@ -178,14 +239,8 @@ public class CelleHud {
         return String.format("%dh %02dm", h, m);
     }
 
-    /**
-     * Formats a celle's live countdown, prefixed with "~" if we haven't yet
-     * personally witnessed a real refresh of its sign (see Celle.timerConfirmed) -
-     * meaning the value is our best guess, not a confirmed-accurate reading.
-     */
     public static String formatDuration(Celle c) {
-        String base = formatDuration(c.liveRemainingSeconds());
-        return c.timerConfirmed ? base : "~" + base;
+        return time(c, System.currentTimeMillis());
     }
 
     private void drawDebugOverlay(Minecraft mc, FontRenderer fr) {
@@ -199,7 +254,7 @@ public class CelleHud {
         int x = (int) (rawX / dScale);
         int y = (int) (rawY / dScale);
         int w = 175;
-        int h = 66;
+        int h = 52;
 
         long totalMem = Runtime.getRuntime().totalMemory() / (1024 * 1024);
         long freeMem = Runtime.getRuntime().freeMemory() / (1024 * 1024);
@@ -208,17 +263,12 @@ public class CelleHud {
         int fps = Minecraft.getDebugFPS();
         float renderMs = fps > 0 ? (1000.0f / fps) : 0f;
         int entities = mc.theWorld != null ? mc.theWorld.loadedEntityList.size() : 0;
-        int activeAddons = MassiveoAddons.all().size();
-        int accent = Style.getAccentColor();
 
-        Style.roundedRect(x, y, x + w, y + h, 0xEE0A0A0F);
-        Style.roundedRect(x + 1, y + 1, x + w - 1, y + h - 1, (0x66 << 24) | (accent & 0xFFFFFF));
-
-        fr.drawStringWithShadow("§lMassiveo Debug (F12)", x + 6, y + 4, accent);
-        fr.drawStringWithShadow(String.format("FPS: %d  (%.1f ms)", fps, renderMs), x + 6, y + 16, 0xFFFFFF);
-        fr.drawStringWithShadow("Hukommelse: " + usedMem + "MB / " + totalMem + "MB", x + 6, y + 28, 0xAAAAAA);
-        fr.drawStringWithShadow("Entiteter: " + entities + "  |  Addons: " + activeAddons, x + 6, y + 40, 0xAAAAAA);
-        fr.drawStringWithShadow("Tema Farve: #" + Integer.toHexString(accent & 0xFFFFFF).toUpperCase(), x + 6, y + 52, accent);
+        Style.hudBox(x, y, x + w, y + h);
+        fr.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, Style.TEXT);
+        fr.drawStringWithShadow(String.format("FPS: %d (%.1f ms)", fps, renderMs), x + 6, y + 17, Style.TEXT);
+        fr.drawStringWithShadow(Lang.t("Hukommelse: " + usedMem + " / " + totalMem + " MB"), x + 6, y + 28, Style.TEXT_DIM);
+        fr.drawStringWithShadow(Lang.t("Ting i verden: " + entities), x + 6, y + 39, Style.TEXT_DIM);
 
         org.lwjgl.opengl.GL11.glPopMatrix();
     }

@@ -92,46 +92,12 @@ public class GuiHudEditor extends GuiScreen {
             int defY(int sh) { return 10; }
 
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
-                float alpha = cfg.themeBgAlpha;
-                int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
+                Style.hudBox(x, y, x + 140, y + 64);
 
-                Style.roundedRect(x, y, x + 140, y + 64, 0xFF14151E);
-                Style.roundedRect(x + 1, y + 1, x + 139, y + 63, (0x66 << 24) | (accent & 0xFFFFFF));
-                Style.roundedRect(x + 2, y + 2, x + 138, y + 62, (alphaInt << 24) | 0x0A0A0F);
-
-                gui.fontRendererObj.drawStringWithShadow("§lCelle Scanner", x + 6, y + 6, accent);
-                gui.fontRendererObj.drawStringWithShadow("KOMMER SNART", x + 6, y + 18, 0xFFAA00);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Celle Scanner"), x + 6, y + 6, Style.TEXT);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Snart ledige"), x + 6, y + 18, Style.TEXT_DIM);
                 gui.fontRendererObj.drawStringWithShadow("A-12 (0h 14m)", x + 6, y + 30, 0xFFFFFF);
                 gui.fontRendererObj.drawStringWithShadow("B-04 (1h 05m)", x + 6, y + 44, 0xAAAAAA);
-            }
-        });
-
-        // 2. Mine Tracker
-        huds.add(new Hud("Mine Tracker") {
-            int baseW() { return 140; }
-            int baseH() { return 48; }
-            float getScale() { return cfg.mineTrackerScale; }
-            void setScale(float s) { cfg.mineTrackerScale = s; }
-            int cfgX() { return cfg.mineTrackerX; }
-            int cfgY() { return cfg.mineTrackerY; }
-            void setPos(int x, int y) { cfg.mineTrackerX = x; cfg.mineTrackerY = y; }
-            void resetPosAndScale() { cfg.mineTrackerX = 10; cfg.mineTrackerY = 120; cfg.mineTrackerScale = 1.0f; }
-            int defX(int sw) { return 10; }
-            int defY(int sh) { return 120; }
-
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
-                float alpha = cfg.themeBgAlpha;
-                int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
-
-                Style.roundedRect(x, y, x + 140, y + 48, 0xFF14151E);
-                Style.roundedRect(x + 1, y + 1, x + 139, y + 47, (0x66 << 24) | (accent & 0xFFFFFF));
-                Style.roundedRect(x + 2, y + 2, x + 138, y + 46, (alphaInt << 24) | 0x0A0A0F);
-
-                gui.fontRendererObj.drawStringWithShadow("§lMine Tracker", x + 6, y + 6, accent);
-                gui.fontRendererObj.drawStringWithShadow("Iron Ore: 128 (64/m)", x + 6, y + 18, 0xFFFFFF);
-                gui.fontRendererObj.drawStringWithShadow("DB Estimat: 2 DBs", x + 6, y + 30, 0x55FFFF);
             }
         });
 
@@ -149,13 +115,7 @@ public class GuiHudEditor extends GuiScreen {
             int defY(int sh) { return 180; }
 
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
-                float alpha = cfg.themeBgAlpha;
-                int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
-
-                Style.roundedRect(x, y, x + 100, y + 68, 0xFF14151E);
-                Style.roundedRect(x + 1, y + 1, x + 99, y + 67, (0x66 << 24) | (accent & 0xFFFFFF));
-                Style.roundedRect(x + 2, y + 2, x + 98, y + 66, (alphaInt << 24) | 0x0A0A0F);
+                Style.hudBox(x, y, x + 100, y + 68);
 
                 // Render real item previews: Helmet, Chest, Legs, Boots
                 ItemStack[] sampleArmor = new ItemStack[]{
@@ -187,16 +147,10 @@ public class GuiHudEditor extends GuiScreen {
             int defY(int sh) { return sh - h() - 4; }
 
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
-                float alpha = cfg.themeBgAlpha;
-                int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
+                Style.hudBox(x, y, x + 120, y + 36);
 
-                Style.roundedRect(x, y, x + 120, y + 36, 0xFF14151E);
-                Style.roundedRect(x + 1, y + 1, x + 119, y + 35, (0x66 << 24) | (accent & 0xFFFFFF));
-                Style.roundedRect(x + 2, y + 2, x + 118, y + 34, (alphaInt << 24) | 0x0A0A0F);
-
-                gui.fontRendererObj.drawStringWithShadow("+64 Iron Ore", x + 6, y + 6, 0x55FF55);
-                gui.fontRendererObj.drawStringWithShadow("+1 Diamond Block", x + 6, y + 20, 0x55FFFF);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("+64 Iron Ore"), x + 6, y + 6, 0x55FF55);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("+1 Diamond Block"), x + 6, y + 20, 0x55FFFF);
             }
         });
 
@@ -214,24 +168,18 @@ public class GuiHudEditor extends GuiScreen {
             int defY(int sh) { return sh - h() - 4; }
 
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
-                float alpha = cfg.themeBgAlpha;
-                int alphaInt = Math.max(20, Math.min(255, (int) (alpha * 255)));
+                Style.hudBox(x, y, x + 130, y + 46);
 
-                Style.roundedRect(x, y, x + 130, y + 46, 0xFF14151E);
-                Style.roundedRect(x + 1, y + 1, x + 129, y + 45, (0x66 << 24) | (accent & 0xFFFFFF));
-                Style.roundedRect(x + 2, y + 2, x + 128, y + 44, (alphaInt << 24) | 0x0A0A0F);
-
-                gui.fontRendererObj.drawStringWithShadow("§lPvP Mine", x + 6, y + 6, accent);
-                gui.fontRendererObj.drawStringWithShadow("Spillere: 2 (Zone Rød)", x + 6, y + 18, 0xFF5555);
-                gui.fontRendererObj.drawStringWithShadow("Drop: 04m 20s", x + 6, y + 30, 0xFFFF55);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("PvP Mine"), x + 6, y + 6, Style.TEXT);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Spillere: 2 (Zone Rød)"), x + 6, y + 18, 0xFF5555);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Drop: 04m 20s"), x + 6, y + 30, 0xFFFF55);
             }
         });
 
         // 6. Debug Overlay (F12)
         huds.add(new Hud("Debug Overlay (F12)") {
             int baseW() { return 175; }
-            int baseH() { return 66; }
+            int baseH() { return 52; }
             float getScale() { return cfg.debugScale; }
             void setScale(float s) { cfg.debugScale = s; }
             int cfgX() { return cfg.debugX; }
@@ -242,16 +190,12 @@ public class GuiHudEditor extends GuiScreen {
             int defY(int sh) { return 6; }
 
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                int accent = Style.getAccentColor();
+                Style.hudBox(x, y, x + 175, y + 52);
 
-                Style.roundedRect(x, y, x + 175, y + 66, 0xEE0A0A0F);
-                Style.roundedRect(x + 1, y + 1, x + 174, y + 65, (0x66 << 24) | (accent & 0xFFFFFF));
-
-                gui.fontRendererObj.drawStringWithShadow("§lMassiveo Debug (F12)", x + 6, y + 4, accent);
-                gui.fontRendererObj.drawStringWithShadow("FPS: 144  (6.9 ms)", x + 6, y + 16, 0xFFFFFF);
-                gui.fontRendererObj.drawStringWithShadow("Hukommelse: 1024MB / 4096MB", x + 6, y + 28, 0xAAAAAA);
-                gui.fontRendererObj.drawStringWithShadow("Entiteter: 42  |  Addons: 15", x + 6, y + 40, 0xAAAAAA);
-                gui.fontRendererObj.drawStringWithShadow("Tema Farve: #" + Integer.toHexString(accent & 0xFFFFFF).toUpperCase(), x + 6, y + 52, accent);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, Style.TEXT);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("FPS: 144 (6.9 ms)"), x + 6, y + 17, Style.TEXT);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Hukommelse: 1024 / 4096 MB"), x + 6, y + 28, Style.TEXT_DIM);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Ting i verden: 42"), x + 6, y + 39, Style.TEXT_DIM);
             }
         });
 
@@ -316,7 +260,7 @@ public class GuiHudEditor extends GuiScreen {
             }
             MassiveOsFreakyAddons.config.save();
         } else if (button.id == ID_BACK) {
-            CelleActions.openThemeEditor();
+            CelleActions.openHub();
         }
     }
 
@@ -363,7 +307,6 @@ public class GuiHudEditor extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawDefaultBackground();
-        screenIntro.backdropOnly(this.width, this.height, mouseX, mouseY);
 
         // Handle active corner resizing drag (Corrected scale direction for all 4 corners)
         if (resizingHud >= 0 && Mouse.isButtonDown(0)) {
@@ -417,11 +360,10 @@ public class GuiHudEditor extends GuiScreen {
         }
 
         // Draw guide lines
-        if (guideX >= 0) drawRect(guideX, 0, guideX + 1, this.height, 0x554BE08C);
-        if (guideY >= 0) drawRect(0, guideY, this.width, guideY + 1, 0x554BE08C);
+        if (guideX >= 0) drawRect(guideX, 0, guideX + 1, this.height, 0x66FFFFFF);
+        if (guideY >= 0) drawRect(0, guideY, this.width, guideY + 1, 0x66FFFFFF);
 
-        drawCenteredString(this.fontRendererObj, "Flyt & Skaler HUD'er", this.width / 2, 6, Style.getAccentColor());
-        drawCenteredString(this.fontRendererObj, "Træk for at flytte. Træk i et hjørne (⌜ ⌝ ⌞ ⌟) for at ændre størrelse.", this.width / 2, 18, 0xAAAAAA);
+        drawCenteredString(this.fontRendererObj, Lang.t("Træk en boks for at flytte den, og i et hjørne for at gøre den større."), this.width / 2, 8, Style.TEXT);
 
         int accent = Style.getAccentColor();
 
@@ -445,10 +387,10 @@ public class GuiHudEditor extends GuiScreen {
             hud.drawContent(this, sx, sy, scale);
             GL11.glPopMatrix();
 
-            // Draw glowing 4 Corner Handles & selection outline on top
+            // The frame and its four corners, on top
             int hw = hud.w();
             int hh = hud.h();
-            Style.roundedRect(hx, hy, hx + hw, hy + hh, active ? accent : 0x55FFFFFF);
+            Style.drawOutline(hx, hy, hx + hw, hy + hh, active ? accent : 0x55FFFFFF);
             drawCornerBracket(hx, hy, hx + hw, hy + hh, active ? 0xFFFFFFFF : 0xDDFFFFFF, hoveredCorner);
 
             // Small scale badge at top-right

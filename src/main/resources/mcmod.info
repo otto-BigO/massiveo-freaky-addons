@@ -1,8 +1,8 @@
 [
 {
   "modid": "cellescanner",
-  "name": "Massiveo's Freaky Addons",
-  "description": "Fejlrettelser og optimeringer i knap-kanter, Armour Skins og celle skanning",
+  "name": "${modname}",
+  "description": "Celler, automatik og ESP til FreakyVille. Tryk B.",
   "version": "${version}",
   "mcversion": "${mcversion}",
   "url": "",

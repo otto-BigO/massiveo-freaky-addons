@@ -1,415 +1,521 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GLAllocation;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.entity.RenderItem;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.Vec3;
-import net.minecraftforge.client.event.RenderPlayerEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.vector.Matrix4f;
-import org.lwjgl.util.vector.Vector4f;
 
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Meteor-Style Player ESP addon.
+ * Player ESP: who is where, in the colour of what they are to you (bande and
+ * friends, vagter, everybody else).
  *
- * Supports 4 Modes:
- * 1. 2D Box (Clean 2D screen overlay box projected from entity bounds)
- * 2. Corners (Meteor-style bracket corners ┌ ┐ └ ┘)
- * 3. 3D Box (3D wireframe bounding box through walls)
- * 4. Outline (3D Player Model wireframe contour outline via RenderPlayerEvent)
+ * One of six shapes for each player:
+ * 1. 2D       a box on the screen
+ * 2. Corners  only the corners of it
+ * 3. 3D       the box the game itself uses for the player
+ * 4. Outline  a line round the player's own shape
+ * 5. Glow     a glow round it, and the skin as it is, through walls too
+ * 6. Figure   only the skin through walls, and nothing round it
  *
- * Custom ESP Colors from CelleConfig:
- * - Blue  : Bande Members & Friends
- * - Green : Vagter (Prison Guards)
- * - Red   : Other Players
+ * The first four can be filled in with colour. On top of that, each with its own
+ * switch: the skin through walls, a life bar, lines, arrows towards those off
+ * the screen, and what they are wearing. Monsters, animals and things on the
+ * ground have a box of their own (OtherEsp).
+ *
+ * The shape and the skin are drawn after the world (EspModels), by putting the
+ * player's model through once more. They used to ride along on the game's own drawing of
+ * the player, and there is nothing to ride on when LabyMod or a culling mod has
+ * decided that someone behind a wall need not be drawn at all. That is why the
+ * outline went missing exactly when it was wanted. Came from FastPlace, where it
+ * has been running on the same client.
  */
 public class Esp {
 
-    private static final FloatBuffer MODEL_MATRIX = BufferUtils.createFloatBuffer(16);
-    private static final FloatBuffer PROJ_MATRIX = BufferUtils.createFloatBuffer(16);
-    private static final int[] VIEWPORT = new int[4];
+    private static final int MAX_ARMOR = 8;
+    private static final double ARMOR_RANGE = 48;
 
-    /**
-     * Whether the Pre handler actually changed GL state for the player currently
-     * being drawn.
-     *
-     * Pre bails out before pushing anything for a player who is not highlighted,
-     * but Post used to pop regardless. Popping a matrix that was never pushed
-     * underflows the stack, and from that point the whole world renders against
-     * the wrong matrix. With outline mode on and one unhighlighted player in
-     * sight, that was every frame.
-     */
-    private boolean outlineStatePushed = false;
-
-    @SubscribeEvent
-    public void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
-        CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (cfg == null || !cfg.espAddonEnabled) return;
-
-        String mode = cfg.espMode != null ? cfg.espMode : "2D";
-        if (!mode.equalsIgnoreCase("Outline")) return;
-
-        EntityPlayer p = event.entityPlayer;
-        Minecraft mc = Minecraft.getMinecraft();
-        if (p == null || p == mc.thePlayer) return;
-
-        boolean friend = isFriend(mc, p);
-        boolean bande = isBande(mc, p);
-        boolean vagt = isVagt(mc, p);
-
-        if (!friend && !bande && !vagt && !cfg.espAllPlayers) return;
-
-        float r, g, b;
-        if (friend || bande) {
-            r = ((cfg.espColorBande >> 16) & 0xFF) / 255f;
-            g = ((cfg.espColorBande >> 8) & 0xFF) / 255f;
-            b = (cfg.espColorBande & 0xFF) / 255f;
-        } else if (vagt) {
-            r = ((cfg.espColorVagt >> 16) & 0xFF) / 255f;
-            g = ((cfg.espColorVagt >> 8) & 0xFF) / 255f;
-            b = (cfg.espColorVagt & 0xFF) / 255f;
-        } else {
-            r = ((cfg.espColorOther >> 16) & 0xFF) / 255f;
-            g = ((cfg.espColorOther >> 8) & 0xFF) / 255f;
-            b = (cfg.espColorOther & 0xFF) / 255f;
-        }
-
-        GlStateManager.pushMatrix();
-        // Turning the depth test off is not enough on its own: the model
-        // renderer sets up its own state between here and the actual draw and
-        // switches it straight back on, so the outline ended up hidden behind
-        // walls anyway. Forcing the comparison to always pass survives that,
-        // because it is the test itself that is neutered rather than a flag
-        // somebody else is free to flip back.
-        GlStateManager.disableDepth();
-        GlStateManager.depthFunc(GL11.GL_ALWAYS);
-        GlStateManager.depthMask(false);
-        GlStateManager.disableLighting();
-        GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_LINE);
-        GL11.glLineWidth(2.5f);
-        GlStateManager.color(r, g, b, 1.0f);
-        outlineStatePushed = true;
+    /** Someone to draw this frame. Reused from frame to frame. */
+    static final class Seen {
+        EntityPlayer p;
+        int color;
+        double dist;
+        double x, y, z;                     // feet, seen from the camera
+        boolean onScreen;                   // any of the box is in the picture
+        float minX, minY, maxX, maxY;       // the box in real pixels, y downwards
     }
 
-    @SubscribeEvent
-    public void onRenderPlayerPost(RenderPlayerEvent.Post event) {
+    private final List<Seen> seen = new ArrayList<Seen>();
+    private final List<Seen> pool = new ArrayList<Seen>();
+
+    private final FloatBuffer buffer = BufferUtils.createFloatBuffer(16);
+    private final float[] model = new float[16];
+    private final float[] proj = new float[16];
+    private final double[][] clip = new double[8][4];
+
+    private boolean modelsBroken = false;
+
+    // ------------------------------------------------------------- who is who
+
+    /** Whether someone is a vagt, remembered for a second: it can mean reading every name tag around. */
+    private static final Map<UUID, long[]> VAGT = new HashMap<UUID, long[]>();
+
+    private static boolean isVagt(EntityPlayer p) {
+        long now = System.currentTimeMillis();
+        long[] known = VAGT.get(p.getUniqueID());
+        if (known == null || now - known[1] > 1000) {
+            if (VAGT.size() > 500) {
+                VAGT.clear();
+            }
+            known = new long[] {VagtTargets.isVagt(p) ? 1 : 0, now};
+            VAGT.put(p.getUniqueID(), known);
+        }
+        return known[0] == 1;
+    }
+
+    /** The colour to draw a player in, or -1 for someone who is not being drawn. */
+    static int colorOf(CelleConfig cfg, EntityPlayer p) {
+        if (isFriend(cfg, p) || cfg.isBandeMember(p.getName())) {
+            return cfg.espColorBande & 0xFFFFFF;
+        }
+        if (isVagt(p)) {
+            return cfg.espColorVagt & 0xFFFFFF;
+        }
+        return cfg.espAllPlayers ? cfg.espColorOther & 0xFFFFFF : -1;
+    }
+
+    private static boolean isFriend(CelleConfig cfg, EntityPlayer p) {
+        if (!cfg.friendEspEnabled || p.getName() == null) {
+            return false;
+        }
+        for (String friend : cfg.friendsList) {
+            if (friend != null && friend.equalsIgnoreCase(p.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------- the world
+
+    /** Last of all, because the outline uses the depth buffer for itself and leaves it like that. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onRenderWorldLast(RenderWorldLastEvent event) {
+        seen.clear();
         CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (cfg == null || !cfg.espAddonEnabled) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (cfg == null || !cfg.espAddonEnabled || mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+        float pt = event.partialTicks;
+        // The camera, which is not the player when Freecam is out.
+        Entity view = MassiveOsFreakyAddons.renderViewer();
+        double cx = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
+        double cy = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
+        double cz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
+        readMatrix(GL11.GL_MODELVIEW_MATRIX, model);
+        readMatrix(GL11.GL_PROJECTION_MATRIX, proj);
+
+        for (EntityPlayer p : mc.theWorld.playerEntities) {
+            if (p == mc.thePlayer || p == view || p.isDead || p.deathTime > 0) {
+                continue;
+            }
+            int color = colorOf(cfg, p);
+            if (color < 0) {
+                continue;
+            }
+            Seen s = obtain();
+            s.p = p;
+            // FastPlace's hit flash: red for the half second after a blow.
+            s.color = cfg.espHurtFlash && p.hurtTime > 0
+                    ? Style.mix(color, 0xFF2A2A, Math.min(1f, p.hurtTime / 8f)) & 0xFFFFFF : color;
+            s.x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - cx;
+            s.y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - cy;
+            s.z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz;
+            s.dist = Math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+            s.onScreen = bounds(s, mc.displayWidth, mc.displayHeight);
+            seen.add(s);
+        }
+        if (seen.isEmpty()) {
+            return;
+        }
 
         String mode = cfg.espMode != null ? cfg.espMode : "2D";
-        if (!mode.equalsIgnoreCase("Outline")) return;
+        boolean outline = mode.equalsIgnoreCase("Outline"), glow = mode.equalsIgnoreCase("Glow");
+        boolean cube = mode.equalsIgnoreCase("3D"), figure = mode.equalsIgnoreCase("Figure");
+        boolean skin = cfg.espChams || glow || figure;
+        if ((outline || skin) && !modelsBroken) {
+            try {
+                EspModels.draw(mc, seen, pt, skin, outline, cfg.espFill, glow, cfg.espGlowColor);
+            } catch (Throwable t) {
+                // Some clients swap the player model for one that will not be drawn
+                // like this. Say so once and leave it, rather than failing every frame.
+                modelsBroken = true;
+                System.err.println("[CelleScanner] ESP models switched off: " + t);
+                CelleActions.message("ESP: din klient vil ikke tegne figurer gennem vægge. Vælg Firkant, Hjørner eller Kasse.");
+            }
+        }
+        if (cube || cfg.espTracers) {
+            drawLines(view, pt, cube, cfg.espFill, cfg.espTracers);
+        }
+        boolean box = !outline && !glow && !figure && !cube;
+        if (box) {
+            drawFlat(mc, box, mode.equalsIgnoreCase("Corners"), cfg.espFill, false);
+        }
+    }
 
-        EntityPlayer p = event.entityPlayer;
-        Minecraft mc = Minecraft.getMinecraft();
-        if (p == null || p == mc.thePlayer) return;
+    private Seen obtain() {
+        if (pool.size() <= seen.size()) {
+            pool.add(new Seen());
+        }
+        return pool.get(seen.size());
+    }
 
-        // Only undo what Pre actually did. Restoring state that was never
-        // changed pops a matrix nobody pushed, which corrupts every draw after it.
-        if (!outlineStatePushed) return;
-        outlineStatePushed = false;
+    private void readMatrix(int which, float[] into) {
+        buffer.clear();
+        GL11.glGetFloat(which, buffer);
+        buffer.get(into);
+    }
 
-        GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL);
-        GlStateManager.enableLighting();
-        GlStateManager.enableDepth();
-        // Back to the normal comparison, or everything drawn afterwards ignores
-        // depth too and the world renders inside out.
-        GlStateManager.depthFunc(GL11.GL_LEQUAL);
-        GlStateManager.depthMask(true);
+    // ------------------------------------------------------- box on the screen
+
+    private static final int[][] EDGES = {
+            {0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    private static final double NEAR = 0.05;
+
+    /**
+     * Where a player's box lands on the screen. Edges that go behind the camera
+     * are cut off there: leaving their corners out, as this used to, made the box
+     * shrink and jump when someone walked past close by.
+     */
+    private boolean bounds(Seen s, int w, int h) {
+        double half = s.p.width / 2.0, top = s.p.height;
+        for (int i = 0; i < 8; i++) {
+            double x = s.x + (i % 4 == 0 || i % 4 == 3 ? -half : half);
+            double y = s.y + (i < 4 ? 0 : top);
+            double z = s.z + (i % 4 < 2 ? -half : half);
+            toClip(model, proj, x, y, z, clip[i]);
+        }
+        s.minX = s.minY = Float.MAX_VALUE;
+        s.maxX = s.maxY = -Float.MAX_VALUE;
+        for (int[] e : EDGES) {
+            double[] a = clip[e[0]], b = clip[e[1]];
+            if (a[3] < NEAR && b[3] < NEAR) {
+                continue;
+            }
+            include(s, a, b, a[3] < NEAR ? (NEAR - a[3]) / (b[3] - a[3]) : 0, w, h);
+            include(s, b, a, b[3] < NEAR ? (NEAR - b[3]) / (a[3] - b[3]) : 0, w, h);
+        }
+        return s.maxX > s.minX && s.maxY > s.minY && s.maxX > 0 && s.maxY > 0 && s.minX < w && s.minY < h;
+    }
+
+    private static void include(Seen s, double[] a, double[] b, double t, int w, int h) {
+        double cw = a[3] + (b[3] - a[3]) * t;
+        float x = (float) (((a[0] + (b[0] - a[0]) * t) / cw + 1) / 2 * w);
+        float y = (float) ((1 - (a[1] + (b[1] - a[1]) * t) / cw) / 2 * h);
+        s.minX = Math.min(s.minX, x);
+        s.minY = Math.min(s.minY, y);
+        s.maxX = Math.max(s.maxX, x);
+        s.maxY = Math.max(s.maxY, y);
+    }
+
+    /** A point seen from the camera, put through both matrices (column by column, as GL has them). */
+    static void toClip(float[] m, float[] p, double x, double y, double z, double[] out) {
+        double ex = m[0] * x + m[4] * y + m[8] * z + m[12];
+        double ey = m[1] * x + m[5] * y + m[9] * z + m[13];
+        double ez = m[2] * x + m[6] * y + m[10] * z + m[14];
+        double ew = m[3] * x + m[7] * y + m[11] * z + m[15];
+        for (int i = 0; i < 4; i++) {
+            out[i] = p[i] * ex + p[4 + i] * ey + p[8 + i] * ez + p[12 + i] * ew;
+        }
+    }
+
+    private void drawFlat(Minecraft mc, boolean box, boolean corners, boolean fill, boolean health) {
+        GlStateManager.matrixMode(GL11.GL_PROJECTION);
+        GlStateManager.pushMatrix();
+        GlStateManager.loadIdentity();
+        GlStateManager.ortho(0, mc.displayWidth, mc.displayHeight, 0, -1, 1);
+        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+        GlStateManager.pushMatrix();
+        GlStateManager.loadIdentity();
+        begin();
+
+        WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (Seen s : seen) {
+            if (!s.onScreen) {
+                continue;
+            }
+            float x1 = Math.round(s.minX), y1 = Math.round(s.minY), x2 = Math.round(s.maxX), y2 = Math.round(s.maxY);
+            if (box && fill) {
+                rect(wr, x1, y1, x2, y2, s.color, 55);
+            }
+            if (box) {
+                // Black under, colour over: a thin line of one colour drowns in a wall of it.
+                frame(wr, x1, y1, x2, y2, corners, 1, 0x000000, 170);
+                frame(wr, x1, y1, x2, y2, corners, 0, s.color, 255);
+            }
+            if (health) {
+                float max = Math.max(1f, s.p.getMaxHealth());
+                float part = Math.max(0f, Math.min(1f, s.p.getHealth() / max));
+                float hx = x1 - 7;
+                rect(wr, hx - 1, y1 - 1, hx + 3, y2 + 1, 0x000000, 170);
+                int c = part > 0.5f ? 0x55DD55 : (part > 0.25f ? 0xFFB02E : 0xF04040);
+                rect(wr, hx, y2 - (y2 - y1) * part, hx + 2, y2, c, 255);
+            }
+        }
+        Tessellator.getInstance().draw();
+
+        end();
+        GlStateManager.matrixMode(GL11.GL_PROJECTION);
+        GlStateManager.popMatrix();
+        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
         GlStateManager.popMatrix();
     }
 
-    @SubscribeEvent
-    public void onRenderWorldLast(RenderWorldLastEvent event) {
-        CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (cfg == null || !cfg.espAddonEnabled) return;
-
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || mc.theWorld == null) return;
-
-        float partialTicks = event.partialTicks;
-        Entity viewer = MassiveOsFreakyAddons.renderViewer();
-        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * partialTicks;
-        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * partialTicks;
-        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * partialTicks;
-
-        String mode = cfg.espMode != null ? cfg.espMode : "2D";
-        if (mode.equalsIgnoreCase("Outline")) return; // Rendered via RenderPlayerEvent above
-
-        if (mode.equalsIgnoreCase("2D") || mode.equalsIgnoreCase("Corners")) {
-            MODEL_MATRIX.rewind();
-            PROJ_MATRIX.rewind();
-            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODEL_MATRIX);
-            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJ_MATRIX);
-            MODEL_MATRIX.rewind();
-            PROJ_MATRIX.rewind();
-            VIEWPORT[0] = 0;
-            VIEWPORT[1] = 0;
-            VIEWPORT[2] = mc.displayWidth;
-            VIEWPORT[3] = mc.displayHeight;
+    private static void frame(WorldRenderer wr, float x1, float y1, float x2, float y2, boolean corners,
+                              int grow, int c, int a) {
+        x1 -= grow;
+        y1 -= grow;
+        x2 += grow;
+        y2 += grow;
+        int t = 2 + grow * 2;
+        if (!corners) {
+            rect(wr, x1, y1, x2, y1 + t, c, a);
+            rect(wr, x1, y2 - t, x2, y2, c, a);
+            rect(wr, x1, y1 + t, x1 + t, y2 - t, c, a);
+            rect(wr, x2 - t, y1 + t, x2, y2 - t, c, a);
+            return;
         }
+        float w = (x2 - x1) * 0.25f, h = (y2 - y1) * 0.25f;
+        for (int i = 0; i < 4; i++) {
+            boolean right = i % 2 == 1, low = i > 1;
+            rect(wr, right ? x2 - w : x1, low ? y2 - t : y1, right ? x2 : x1 + w, low ? y2 : y1 + t, c, a);
+            rect(wr, right ? x2 - t : x1, low ? y2 - h : y1, right ? x2 : x1 + t, low ? y2 : y1 + h, c, a);
+        }
+    }
 
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(-px, -py, -pz);
+    private static void rect(WorldRenderer wr, float x1, float y1, float x2, float y2, int c, int a) {
+        v(wr, x1, y1, 0, c, a);
+        v(wr, x1, y2, 0, c, a);
+        v(wr, x2, y2, 0, c, a);
+        v(wr, x2, y1, 0, c, a);
+    }
+
+    static void v(WorldRenderer wr, double x, double y, double z, int c, int a) {
+        wr.pos(x, y, z).color((c >> 16) & 255, (c >> 8) & 255, c & 255, a).endVertex();
+    }
+
+    // ------------------------------------------------------------ lines in the world
+
+    private void drawLines(Entity view, float pt, boolean boxes, boolean fill, boolean tracers) {
+        begin();
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        if (boxes && fill) {
+            wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+            for (Seen s : seen) {
+                BlockEsp.fillBox(wr, around(s), s.color, 55);
+            }
+            Tessellator.getInstance().draw();
+        }
+        if (boxes) {
+            GL11.glLineWidth(2.5f);
+            wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+            for (Seen s : seen) {
+                BlockEsp.outlineBox(wr, around(s), s.color, 230);
+            }
+            Tessellator.getInstance().draw();
+        }
+        if (tracers) {
+            Vec3 look = view.getLook(pt);
+            double sx = look.xCoord * 0.5, sy = view.getEyeHeight() + look.yCoord * 0.5, sz = look.zCoord * 0.5;
+            GL11.glLineWidth(1.5f);
+            wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+            for (Seen s : seen) {
+                v(wr, sx, sy, sz, s.color, 40);
+                v(wr, s.x, s.y + s.p.height / 2.0, s.z, s.color, 210);
+            }
+            Tessellator.getInstance().draw();
+        }
+        GL11.glLineWidth(1f);
+        GL11.glDisable(GL11.GL_LINE_SMOOTH);
+        end();
+    }
+
+    private static AxisAlignedBB around(Seen s) {
+        double half = s.p.width / 2.0;
+        return new AxisAlignedBB(s.x - half, s.y, s.z - half, s.x + half, s.y + s.p.height, s.z + half);
+    }
+
+    /** Plain colours, seen through everything. */
+    static void begin() {
+        GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
+        GlStateManager.disableCull();
+        GlStateManager.disableAlpha();
+        GlStateManager.disableFog();
         GlStateManager.disableDepth();
         GlStateManager.depthMask(false);
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+    }
 
-        for (Object obj : mc.theWorld.playerEntities) {
-            if (!(obj instanceof EntityPlayer)) continue;
-            EntityPlayer p = (EntityPlayer) obj;
-            if (p == mc.thePlayer) continue;
-
-            boolean friend = isFriend(mc, p);
-            boolean bande = isBande(mc, p);
-            boolean vagt = isVagt(mc, p);
-
-            if (!friend && !bande && !vagt && !cfg.espAllPlayers) continue;
-
-            float r, g, b;
-            if (friend || bande) {
-                r = ((cfg.espColorBande >> 16) & 0xFF) / 255f;
-                g = ((cfg.espColorBande >> 8) & 0xFF) / 255f;
-                b = (cfg.espColorBande & 0xFF) / 255f;
-            } else if (vagt) {
-                r = ((cfg.espColorVagt >> 16) & 0xFF) / 255f;
-                g = ((cfg.espColorVagt >> 8) & 0xFF) / 255f;
-                b = (cfg.espColorVagt & 0xFF) / 255f;
-            } else {
-                r = ((cfg.espColorOther >> 16) & 0xFF) / 255f;
-                g = ((cfg.espColorOther >> 8) & 0xFF) / 255f;
-                b = (cfg.espColorOther & 0xFF) / 255f;
-            }
-
-            if (mode.equalsIgnoreCase("3D")) {
-                draw3DBox(p, partialTicks, r, g, b);
-            } else if (mode.equalsIgnoreCase("Corners")) {
-                draw2DBrackets(mc, p, partialTicks, r, g, b);
-            } else {
-                draw2DBox(mc, p, partialTicks, r, g, b);
-            }
-        }
-
-        GlStateManager.enableTexture2D();
-        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-        GlStateManager.enableDepth();
-        GlStateManager.depthMask(true);
+    static void end() {
+        GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.disableBlend();
-        GlStateManager.enableLighting();
-        GlStateManager.popMatrix();
+        GlStateManager.depthMask(true);
+        GlStateManager.enableDepth();
+        GlStateManager.enableAlpha();
+        GlStateManager.enableCull();
+        GlStateManager.enableTexture2D();
+        GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
-    private void draw3DBox(EntityPlayer p, float partialTicks, float r, float g, float b) {
-        double x = p.lastTickPosX + (p.posX - p.lastTickPosX) * partialTicks;
-        double y = p.lastTickPosY + (p.posY - p.lastTickPosY) * partialTicks;
-        double z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * partialTicks;
+    // ------------------------------------------------------------ on top of it all
 
-        double w = p.width / 2.0;
-        double minX = x - w;
-        double maxX = x + w;
-        double minY = y;
-        double maxY = y + p.height;
-        double minZ = z - w;
-        double maxZ = z + w;
-
-        GlStateManager.disableTexture2D();
-        GL11.glLineWidth(2.5f);
-        GlStateManager.color(r, g, b, 0.9f);
-
-        GL11.glBegin(GL11.GL_LINE_LOOP);
-        GL11.glVertex3d(minX, minY, minZ);
-        GL11.glVertex3d(maxX, minY, minZ);
-        GL11.glVertex3d(maxX, minY, maxZ);
-        GL11.glVertex3d(minX, minY, maxZ);
-        GL11.glEnd();
-
-        GL11.glBegin(GL11.GL_LINE_LOOP);
-        GL11.glVertex3d(minX, maxY, minZ);
-        GL11.glVertex3d(maxX, maxY, minZ);
-        GL11.glVertex3d(maxX, maxY, maxZ);
-        GL11.glVertex3d(minX, maxY, maxZ);
-        GL11.glEnd();
-
-        GL11.glBegin(GL11.GL_LINES);
-        GL11.glVertex3d(minX, minY, minZ);
-        GL11.glVertex3d(minX, maxY, minZ);
-        GL11.glVertex3d(maxX, minY, minZ);
-        GL11.glVertex3d(maxX, maxY, minZ);
-        GL11.glVertex3d(maxX, minY, maxZ);
-        GL11.glVertex3d(maxX, maxY, maxZ);
-        GL11.glVertex3d(minX, minY, maxZ);
-        GL11.glVertex3d(minX, maxY, maxZ);
-        GL11.glEnd();
+    @SubscribeEvent
+    public void onOverlay(RenderGameOverlayEvent.Post event) {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || seen.isEmpty() || cfg == null
+                || !cfg.espAddonEnabled || mc.thePlayer == null || mc.gameSettings.showDebugInfo) {
+            return;
+        }
+        if (cfg.espArrows) {
+            drawArrows(mc, event.resolution, event.partialTicks);
+        }
+        if (cfg.espArmor) {
+            drawArmor(mc, event.resolution.getScaleFactor());
+        }
     }
 
-    private void draw2DBox(Minecraft mc, EntityPlayer p, float partialTicks, float r, float g, float b) {
-        float[] screen = getScreenBounds(mc, p, partialTicks);
-        if (screen == null) return;
+    /** Round the crosshair, pointing at everyone who is not in the picture. */
+    private void drawArrows(Minecraft mc, ScaledResolution res, float pt) {
+        Entity view = MassiveOsFreakyAddons.renderViewer();
+        float yaw = view.prevRotationYaw + (view.rotationYaw - view.prevRotationYaw) * pt;
+        float cx = res.getScaledWidth() / 2f, cy = res.getScaledHeight() / 2f;
+        float radius = Math.min(res.getScaledWidth(), res.getScaledHeight()) * 0.18f + 20f;
+        FontRenderer fr = mc.fontRendererObj;
+        WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        for (Seen s : seen) {
+            if (s.onScreen) {
+                continue;
+            }
+            double rel = Math.toRadians(Math.toDegrees(Math.atan2(s.z, s.x)) - 90.0 - yaw);
+            float sin = (float) Math.sin(rel), cos = (float) Math.cos(rel);
+            int a = (int) (255 * Math.max(0.4, 1.0 - s.dist / 100.0));
 
-        float minX = screen[0];
-        float minY = screen[1];
-        float maxX = screen[2];
-        float maxY = screen[3];
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(cx + sin * radius, cy - cos * radius, 0);
+            GlStateManager.rotate((float) Math.toDegrees(rel), 0, 0, 1);
+            begin();
+            wr.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
+            v(wr, 0, -8.5, 0, 0, a / 2);
+            v(wr, -7, 5.7, 0, 0, a / 2);
+            v(wr, 7, 5.7, 0, 0, a / 2);
+            v(wr, 0, -7, 0, s.color, a);
+            v(wr, -5.6, 4.2, 0, s.color, a);
+            v(wr, 0, 1.8, 0, s.color, a);
+            v(wr, 0, -7, 0, s.color, a);
+            v(wr, 0, 1.8, 0, s.color, a);
+            v(wr, 5.6, 4.2, 0, s.color, a);
+            Tessellator.getInstance().draw();
+            end();
+            GlStateManager.popMatrix();
 
-        GlStateManager.matrixMode(GL11.GL_PROJECTION);
-        GlStateManager.pushMatrix();
-        GlStateManager.loadIdentity();
-        GlStateManager.ortho(0, mc.displayWidth, mc.displayHeight, 0, -1, 1);
-        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        GlStateManager.pushMatrix();
-        GlStateManager.loadIdentity();
-
-        GlStateManager.disableTexture2D();
-        GL11.glLineWidth(2.0f);
-        GlStateManager.color(r, g, b, 0.95f);
-
-        GL11.glBegin(GL11.GL_LINE_LOOP);
-        GL11.glVertex2f(minX, minY);
-        GL11.glVertex2f(maxX, minY);
-        GL11.glVertex2f(maxX, maxY);
-        GL11.glVertex2f(minX, maxY);
-        GL11.glEnd();
-
-        GlStateManager.matrixMode(GL11.GL_PROJECTION);
-        GlStateManager.popMatrix();
-        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        GlStateManager.popMatrix();
+            String d = Math.round(s.dist) + "m";
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(cx + sin * (radius + 14), cy - cos * (radius + 14), 0);
+            GlStateManager.scale(0.75f, 0.75f, 1f);
+            GlStateManager.enableBlend();
+            fr.drawStringWithShadow(d, -fr.getStringWidth(d) / 2f, -4, a << 24 | 0xE6E6F0);
+            GlStateManager.popMatrix();
+        }
+        GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
-    private void draw2DBrackets(Minecraft mc, EntityPlayer p, float partialTicks, float r, float g, float b) {
-        float[] screen = getScreenBounds(mc, p, partialTicks);
-        if (screen == null) return;
-
-        float minX = screen[0];
-        float minY = screen[1];
-        float maxX = screen[2];
-        float maxY = screen[3];
-
-        float w = (maxX - minX) * 0.25f;
-        float h = (maxY - minY) * 0.25f;
-
-        GlStateManager.matrixMode(GL11.GL_PROJECTION);
-        GlStateManager.pushMatrix();
-        GlStateManager.loadIdentity();
-        GlStateManager.ortho(0, mc.displayWidth, mc.displayHeight, 0, -1, 1);
-        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        GlStateManager.pushMatrix();
-        GlStateManager.loadIdentity();
-
-        GlStateManager.disableTexture2D();
-        GL11.glLineWidth(2.5f);
-        GlStateManager.color(r, g, b, 1.0f);
-
-        GL11.glBegin(GL11.GL_LINES);
-        // Top Left ┌
-        GL11.glVertex2f(minX, minY); GL11.glVertex2f(minX + w, minY);
-        GL11.glVertex2f(minX, minY); GL11.glVertex2f(minX, minY + h);
-
-        // Top Right ┐
-        GL11.glVertex2f(maxX, minY); GL11.glVertex2f(maxX - w, minY);
-        GL11.glVertex2f(maxX, minY); GL11.glVertex2f(maxX, minY + h);
-
-        // Bottom Left └
-        GL11.glVertex2f(minX, maxY); GL11.glVertex2f(minX + w, maxY);
-        GL11.glVertex2f(minX, maxY); GL11.glVertex2f(minX, maxY - h);
-
-        // Bottom Right ┘
-        GL11.glVertex2f(maxX, maxY); GL11.glVertex2f(maxX - w, maxY);
-        GL11.glVertex2f(maxX, maxY); GL11.glVertex2f(maxX, maxY - h);
-        GL11.glEnd();
-
-        GlStateManager.matrixMode(GL11.GL_PROJECTION);
-        GlStateManager.popMatrix();
-        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        GlStateManager.popMatrix();
-    }
-
-    private float[] getScreenBounds(Minecraft mc, EntityPlayer p, float partialTicks) {
-        Entity viewer = MassiveOsFreakyAddons.renderViewer();
-        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * partialTicks;
-        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * partialTicks;
-        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * partialTicks;
-
-        double x = (p.lastTickPosX + (p.posX - p.lastTickPosX) * partialTicks) - px;
-        double y = (p.lastTickPosY + (p.posY - p.lastTickPosY) * partialTicks) - py;
-        double z = (p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * partialTicks) - pz;
-        double w = p.width / 2.0;
-
-        AxisAlignedBB bb = new AxisAlignedBB(x - w, y, z - w, x + w, y + p.height, z + w);
-
-        double[][] corners = new double[][]{
-                {bb.minX, bb.minY, bb.minZ}, {bb.maxX, bb.minY, bb.minZ},
-                {bb.maxX, bb.minY, bb.maxZ}, {bb.minX, bb.minY, bb.maxZ},
-                {bb.minX, bb.maxY, bb.minZ}, {bb.maxX, bb.maxY, bb.minZ},
-                {bb.maxX, bb.maxY, bb.maxZ}, {bb.minX, bb.maxY, bb.maxZ}
-        };
-
-        float minX = Float.MAX_VALUE;
-        float minY = Float.MAX_VALUE;
-        float maxX = -Float.MAX_VALUE;
-        float maxY = -Float.MAX_VALUE;
-
-        for (double[] c : corners) {
-            float[] screenPos = project(c[0], c[1], c[2]);
-            if (screenPos != null && screenPos[2] >= 0.0f && screenPos[2] <= 1.0f) {
-                float sx = screenPos[0];
-                float sy = mc.displayHeight - screenPos[1];
-
-                if (sx < minX) minX = sx;
-                if (sy < minY) minY = sy;
-                if (sx > maxX) maxX = sx;
-                if (sy > maxY) maxY = sy;
+    /** What the nearest are wearing and holding, over their heads. */
+    private void drawArmor(Minecraft mc, int factor) {
+        List<Seen> near = new ArrayList<Seen>();
+        for (Seen s : seen) {
+            if (s.onScreen && s.dist <= ARMOR_RANGE) {
+                near.add(s);
             }
         }
-
-        if (minX == Float.MAX_VALUE || maxX <= minX || maxY <= minY) return null;
-        return new float[]{minX, minY, maxX, maxY};
-    }
-
-    private float[] project(double x, double y, double z) {
-        MODEL_MATRIX.rewind();
-        PROJ_MATRIX.rewind();
-
-        Matrix4f model = new Matrix4f(); model.load(MODEL_MATRIX);
-        Matrix4f proj = new Matrix4f(); proj.load(PROJ_MATRIX);
-
-        MODEL_MATRIX.rewind();
-        PROJ_MATRIX.rewind();
-
-        Vector4f in = new Vector4f((float) x, (float) y, (float) z, 1.0f);
-        Vector4f out = Matrix4f.transform(model, in, null);
-        out = Matrix4f.transform(proj, out, null);
-
-        if (out.w <= 0.0f) return null;
-
-        out.x /= out.w;
-        out.y /= out.w;
-        out.z /= out.w;
-
-        float windowX = VIEWPORT[0] + VIEWPORT[2] * (out.x + 1.0f) / 2.0f;
-        float windowY = VIEWPORT[1] + VIEWPORT[3] * (out.y + 1.0f) / 2.0f;
-
-        return new float[]{windowX, windowY, (out.z + 1.0f) / 2.0f};
-    }
-
-    /** Delegates to the shared detector so the ESP and the VK Stealer agree. */
-    private boolean isVagt(Minecraft mc, EntityPlayer p) {
-        return VagtTargets.isVagt(p);
-    }
-
-    private boolean isBande(Minecraft mc, EntityPlayer p) {
-        return MassiveOsFreakyAddons.config.isBandeMember(p.getName());
+        Collections.sort(near, new Comparator<Seen>() {
+            @Override
+            public int compare(Seen a, Seen b) {
+                return Double.compare(b.dist, a.dist); // the nearest last, on top
+            }
+        });
+        RenderItem ri = mc.getRenderItem();
+        for (int n = Math.max(0, near.size() - MAX_ARMOR); n < near.size(); n++) {
+            Seen s = near.get(n);
+            List<ItemStack> items = new ArrayList<ItemStack>(5);
+            for (int i = 3; i >= 0; i--) {
+                if (s.p.getCurrentArmor(i) != null) {
+                    items.add(s.p.getCurrentArmor(i));
+                }
+            }
+            if (s.p.getHeldItem() != null) {
+                items.add(s.p.getHeldItem());
+            }
+            if (items.isEmpty()) {
+                continue;
+            }
+            float scale = (float) Math.max(0.55, Math.min(0.85, 1.1 - s.dist / 40.0));
+            GlStateManager.pushMatrix();
+            // Over the name tag, which hangs half a block above the head.
+            float tag = (s.maxY - s.minY) / factor * 0.35f + 4;
+            GlStateManager.translate((s.minX + s.maxX) / 2f / factor, s.minY / factor - tag, 0);
+            GlStateManager.scale(scale, scale, 1f);
+            GlStateManager.enableRescaleNormal();
+            RenderHelper.enableGUIStandardItemLighting();
+            int x = -items.size() * 17 / 2;
+            for (ItemStack st : items) {
+                try {
+                    ri.renderItemAndEffectIntoGUI(st, x, -16);
+                    ri.renderItemOverlays(mc.fontRendererObj, st, x, -16);
+                } catch (Throwable ignored) {
+                    // A server's own item with no picture. The rest still have one.
+                }
+                x += 17;
+            }
+            RenderHelper.disableStandardItemLighting();
+            GlStateManager.disableRescaleNormal();
+            GlStateManager.disableLighting();
+            GlStateManager.popMatrix();
+        }
+        GlStateManager.enableBlend();
+        GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
     public static String bandeTag(EntityPlayer target) {
@@ -451,17 +557,5 @@ public class Esp {
         }
         b = b.trim();
         return b.isEmpty() ? null : b;
-    }
-
-    private boolean isFriend(Minecraft mc, EntityPlayer p) {
-        if (p == null || p.getName() == null) return false;
-        CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (!cfg.friendEspEnabled) return false;
-        for (String friend : cfg.friendsList) {
-            if (friend != null && friend.equalsIgnoreCase(p.getName())) {
-                return true;
-            }
-        }
-        return false;
     }
 }

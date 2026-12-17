@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -47,7 +46,15 @@ public class AutoUpdater {
     private static volatile String pendingMessage = null;
 
     private static volatile boolean checking = false;
-    private boolean posted = false;
+
+    /**
+     * The version already fetched this session, waiting for a restart.
+     *
+     * VERSION is compiled in, so after an update the game still says it is the
+     * old one. Without this every change of world looked like a new version and
+     * downloaded the same jar again.
+     */
+    private static volatile String installedVersion = null;
 
     public static String getLatestVersion() {
         return latestVersion;
@@ -58,72 +65,6 @@ public class AutoUpdater {
     }
 
     /** Starts the version check on a background daemon thread. Called when the Opdatering screen opens; no-op if a check is already running. */
-    /* ---------------------------------------------------------------------
-       The remote switch.
-
-       Otto can turn on a forced update from the brugere site, which writes a
-       small flag into the feed that klunkefar.com serves. Clients poll that
-       flag, and when it names a version newer than the one they are running
-       they install it there and then, without asking and whether or not
-       auto-update is switched on.
-
-       The flag carries a version number and nothing else. It never carries a
-       download URL, so the worst a tampered flag can do is send clients to the
-       GitHub release they already trust, early. It cannot point them anywhere
-       new.
-
-       Polled rather than pushed, because a mod client has nothing listening.
-       The flag is about eighty bytes and it is checked every five minutes,
-       which is cheap enough to leave running and quick enough to be useful.
-       --------------------------------------------------------------------- */
-    private static final String FORCE_URL = "https://klunkefar.com/data/update.json";
-    private static final long FORCE_POLL_MS = 5L * 60L * 1000L;
-    private static long nextForcePoll = 0L;
-    private static boolean forcedThisSession = false;
-
-    public static void pollForcedUpdate() {
-        if (forcedThisSession) {
-            return;   // already acted on it; the swap needs a restart anyway
-        }
-        long now = System.currentTimeMillis();
-        if (now < nextForcePoll) {
-            return;
-        }
-        nextForcePoll = now + FORCE_POLL_MS;
-
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    JsonElement el = fetchJson(FORCE_URL);
-                    if (el == null || !el.isJsonObject()) {
-                        return;
-                    }
-                    JsonObject flag = el.getAsJsonObject();
-                    if (!flag.has("force") || !flag.get("force").getAsBoolean()) {
-                        return;
-                    }
-                    if (!flag.has("minVersion") || flag.get("minVersion").isJsonNull()) {
-                        return;
-                    }
-                    String want = flag.get("minVersion").getAsString();
-                    // Only when it actually names something newer. Without this
-                    // the flag would reinstall the running version on a loop,
-                    // since the version constant does not change until restart.
-                    if (compareVersions(want, MassiveOsFreakyAddons.VERSION) <= 0) {
-                        return;
-                    }
-                    forcedThisSession = true;
-                    pendingMessage = EnumChatFormatting.AQUA + "[Massiveo] " + EnumChatFormatting.RESET
-                            + "P\u00e5kr\u00e6vet opdatering til " + want + " hentes nu.";
-                    check(true);
-                } catch (Throwable ignored) {
-                    // The site being unreachable is not worth a word to the
-                    // player. It will be asked again in five minutes.
-                }
-            }
-        }, "Massiveo-ForceUpdate").start();
-    }
-
     public static void checkAsync() {
         runAsync(false);
     }
@@ -193,6 +134,10 @@ public class AutoUpdater {
             status = "opdateret (" + current + ")";
             return;
         }
+        if (!force && latestVersion.equals(installedVersion)) {
+            status = "hentet " + latestVersion + " - genstart";
+            return;
+        }
         status = force ? "geninstallerer " + latestVersion : "ny version: " + latestVersion;
 
         /* A release can declare itself required, and then auto-update being
@@ -212,8 +157,9 @@ public class AutoUpdater {
             return;
         }
 
-        String assetUrl = findJarAssetUrl(release);
-        String assetName = findJarAssetName(release);
+        JsonObject asset = findJarAsset(release);
+        String assetUrl = asset == null ? null : asset.get("browser_download_url").getAsString();
+        String assetName = asset == null ? null : new File(asset.get("name").getAsString()).getName();
         if (assetUrl == null || assetName == null) {
             pendingMessage = EnumChatFormatting.AQUA + "[Massiveo] " + EnumChatFormatting.RESET
                     + "Ny version " + latestVersion + " findes, men ingen jar i releasen.";
@@ -232,7 +178,13 @@ public class AutoUpdater {
         // loads a half-download or a second copy of the mod).
         File tmp = new File(modsDir, assetName + ".pending");
         tmp.delete();
-        download(assetUrl, tmp);
+        try {
+            download(assetUrl, tmp);
+            verifyJar(tmp, asset);
+        } catch (Exception e) {
+            tmp.delete(); // half a jar is worse than the old one
+            throw e;
+        }
 
         File dest = new File(modsDir, assetName);
         // Reinstalling the version already running means the target and the
@@ -245,12 +197,22 @@ public class AutoUpdater {
             dest.delete(); // a leftover from a previous failed update
         }
         // Fast path: where the OS doesn't lock the running jar (Linux/macOS) we
-        // can remove the old one and move the new one in right now.
+        // can swap them right now. The old one is moved aside rather than
+        // deleted, so if the new one will not move into place it goes back
+        // instead of leaving the mods folder with no mod in it.
         boolean swapped = false;
-        if (self.delete()) {
+        File aside = new File(modsDir, self.getName() + ".old");
+        aside.delete();
+        if (self.renameTo(aside)) {
             swapped = tmp.renameTo(dest);
+            if (swapped) {
+                aside.delete();
+            } else {
+                aside.renameTo(self);
+            }
         }
         if (swapped) {
+            installedVersion = latestVersion;
             status = "hentet " + latestVersion + " - genstart";
             pendingMessage = EnumChatFormatting.GREEN + "[Massiveo] " + EnumChatFormatting.RESET
                     + "Opdateret til " + latestVersion + " - genstart spillet for at aktivere.";
@@ -263,9 +225,10 @@ public class AutoUpdater {
         // the staged one into place, then removes itself. The staged file stays
         // as ".pending" until then, so we never leave two loadable jars behind.
         if (scheduleSwapOnExit(self, tmp, dest)) {
+            installedVersion = latestVersion;
             status = "hentet " + latestVersion + " - luk spillet helt";
             pendingMessage = EnumChatFormatting.GREEN + "[Massiveo] " + EnumChatFormatting.RESET
-                    + "Opdatering til " + latestVersion + " hentet - luk spillet helt og aabn igen for at aktivere.";
+                    + "Opdatering til " + latestVersion + " hentet - luk spillet helt og åbn igen for at aktivere.";
         } else {
             tmp.delete();
             status = "kan ikke erstatte automatisk";
@@ -345,6 +308,7 @@ public class AutoUpdater {
             // hidden process spinning until the machine was restarted.
             script = new File(dir, "massiveo-update.bat");
             content = "@echo off\r\n"
+                    + "if not exist \"" + pend + "\" goto done\r\n"
                     + "set /a MASSIVEO_TRIES=0\r\n"
                     + ":wait\r\n"
                     + "del \"" + old + "\" >nul 2>&1\r\n"
@@ -364,6 +328,7 @@ public class AutoUpdater {
             // through the open descriptor until the shell is done with it.
             script = new File(dir, "massiveo-update.sh");
             content = "#!/bin/sh\n"
+                    + "[ -f \"" + pend + "\" ] || exit 0\n"
                     + "i=0\n"
                     + "while [ $i -lt 60 ]; do\n"
                     + "  rm -f \"" + old + "\" 2>/dev/null && break\n"
@@ -453,34 +418,68 @@ public class AutoUpdater {
         }
     }
 
-    private static String findJarAssetUrl(JsonObject release) {
+    /** The full mod's jar on a release, or null. */
+    private static JsonObject findJarAsset(JsonObject release) {
         if (!release.has("assets")) {
             return null;
         }
         JsonArray assets = release.getAsJsonArray("assets");
         for (int i = 0; i < assets.size(); i++) {
             JsonObject a = assets.get(i).getAsJsonObject();
-            String name = a.has("name") ? a.get("name").getAsString() : "";
-            if (name.toLowerCase().endsWith(".jar")) {
-                return a.get("browser_download_url").getAsString();
+            if (a.has("name") && a.has("browser_download_url") && isFullJar(a.get("name").getAsString())) {
+                return a;
             }
         }
         return null;
     }
 
-    private static String findJarAssetName(JsonObject release) {
-        if (!release.has("assets")) {
-            return null;
-        }
-        JsonArray assets = release.getAsJsonArray("assets");
-        for (int i = 0; i < assets.size(); i++) {
-            JsonObject a = assets.get(i).getAsJsonObject();
-            String name = a.has("name") ? a.get("name").getAsString() : "";
-            if (name.toLowerCase().endsWith(".jar")) {
-                return name;
+    /**
+     * Whether a release file is the full mod: cellescanner-4.19.0.jar, and not
+     * the Lite edition or a -sources jar beside it. This used to take the first
+     * .jar it saw, whichever that was.
+     */
+    static boolean isFullJar(String name) {
+        return name != null && name.toLowerCase().matches("cellescanner-v?[0-9][0-9.]*(-t[0-9]+)?\\.jar");
+    }
+
+    /**
+     * Throws unless the download is whole and is this mod. GitHub gives a SHA-256
+     * with each file; an older release without one is still opened and looked in.
+     */
+    private static void verifyJar(File jar, JsonObject asset) throws Exception {
+        if (asset.has("digest") && !asset.get("digest").isJsonNull()) {
+            String want = asset.get("digest").getAsString();
+            if (want.startsWith("sha256:") && !want.substring(7).equalsIgnoreCase(sha256(jar))) {
+                throw new Exception("filen blev ikke hentet rigtigt");
             }
         }
-        return null;
+        java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar);
+        try {
+            if (zip.getEntry("com/otto/cellescanner/MassiveOsFreakyAddons.class") == null) {
+                throw new Exception("filen er ikke modden");
+            }
+        } finally {
+            zip.close();
+        }
+    }
+
+    static String sha256(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        InputStream in = new java.io.FileInputStream(f);
+        try {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                md.update(buf, 0, n);
+            }
+        } finally {
+            in.close();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) {
+            sb.append(String.format("%02x", b & 0xFF));
+        }
+        return sb.toString();
     }
 
     private static String releaseHtmlUrl(JsonObject release) {
@@ -664,16 +663,16 @@ public class AutoUpdater {
             checkAsync();
         }
 
-        // And keep an eye on the remote switch for as long as the session runs.
-        pollForcedUpdate();
-
-        if (!posted && pendingMessage != null) {
-            posted = true;
-            mc.thePlayer.addChatMessage(new ChatComponentText(pendingMessage));
+        // Each message once. It used to be one message per game, so "hentes nu"
+        // was shown and "genstart spillet" never was.
+        String message = pendingMessage;
+        if (message != null) {
+            pendingMessage = null;
+            Toasts.say(message);
         }
 
         // Show update notification screen if a newer version exists
-        if (!notifierOpened && latestVersion != null && compareVersions(latestVersion, MassiveOsFreakyAddons.VERSION) > 0) {
+        if (!notifierOpened && installedVersion == null && latestVersion != null && compareVersions(latestVersion, MassiveOsFreakyAddons.VERSION) > 0) {
             if (mc.currentScreen == null) {
                 notifierOpened = true;
                 mc.displayGuiScreen(new GuiUpdateNotifier());

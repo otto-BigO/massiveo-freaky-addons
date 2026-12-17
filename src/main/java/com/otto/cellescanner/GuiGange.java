@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * learns them from "/ce info". Click a celle to point the Celle Finder at it.
  *
  * SHELVED: the Gange addon is intentionally parked. Its hub tile is commented
- * out in AddonList, so this screen is currently unreachable. Kept for when the
+ * out, so this screen is currently unreachable. Kept for when the
  * addon is picked up again - do not delete.
  */
 public class GuiGange extends GuiScreen {
@@ -129,7 +129,7 @@ public class GuiGange extends GuiScreen {
             });
 
             int headColor = UNKNOWN.equals(gang) ? 0xFF8888 : 0x4BE08C;
-            String head = gang + "  (" + list.size() + ")";
+            String head = (UNKNOWN.equals(gang) ? Lang.t(gang) : gang) + "  (" + list.size() + ")";
             String span = observedRange(list);
             if (!span.isEmpty()) {
                 head += "  " + EnumChatFormatting.GRAY + span;
@@ -139,7 +139,7 @@ public class GuiGange extends GuiScreen {
                 CellePositions.Entry entry = e.getValue();
                 String id = entry.displayId != null && !entry.displayId.isEmpty() ? entry.displayId : e.getKey();
                 long live = entry.liveRemainingSeconds();
-                String time = live <= 0 ? "udløbet" : fmt(live);
+                String time = entry.free ? Lang.t("var ledig") : live < 0 ? Lang.t("ukendt tid") : fmt(live);
                 rows.add(new Row(false, "  " + id + "   " + time, 0xD0D0D0, id));
             }
         }
@@ -245,7 +245,7 @@ public class GuiGange extends GuiScreen {
     protected void actionPerformed(GuiButton button) throws IOException {
         switch (button.id) {
             case ID_BACK:
-                this.mc.displayGuiScreen(new GuiCelleMenu());
+                this.mc.displayGuiScreen(new GuiHub("Celle Scanner"));
                 break;
             case ID_TOGGLE:
                 CelleActions.toggleGangAutoQuery();
@@ -266,13 +266,13 @@ public class GuiGange extends GuiScreen {
         Style.card(this.width, this.height);
 
         int cx = this.width / 2;
-        drawCenteredString(this.fontRendererObj, "Celle Scanner - Gange", cx, 16, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, gangCount + " gange, " + celleCount + " celler", cx, 27, 0xAAAAAA);
+        drawCenteredString(this.fontRendererObj, Lang.t("Celle Scanner - Gange"), cx, 16, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, Lang.t(gangCount + " gange, " + celleCount + " celler"), cx, 27, 0xAAAAAA);
 
         int left = this.width / 2 - PANEL_W / 2;
         if (rows.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, "Ingen celler scannet endnu - gå rundt i fængslet.", cx, listTop + 20, 0xAAAAAA);
-            drawCenteredString(this.fontRendererObj, "Højreklik et celle-skilt for at hente dets gang.", cx, listTop + 32, 0x888888);
+            drawCenteredString(this.fontRendererObj, Lang.t("Ingen celler scannet endnu - gå rundt i fængslet."), cx, listTop + 20, 0xAAAAAA);
+            drawCenteredString(this.fontRendererObj, Lang.t("Højreklik et celle-skilt for at hente dets gang."), cx, listTop + 32, 0x888888);
         } else {
             int y = listTop - scroll;
             boolean first = true;
@@ -289,7 +289,7 @@ public class GuiGange extends GuiScreen {
         }
 
         if (!flash.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, flash, cx, listBottom + 2, 0x88FF88);
+            drawCenteredString(this.fontRendererObj, Lang.t(flash), cx, listBottom + 2, 0x88FF88);
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

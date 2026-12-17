@@ -17,10 +17,10 @@ import org.lwjgl.input.Keyboard;
 public class MassiveOsFreakyAddons {
 
     // Mod id stays "cellescanner" so existing config/save files keep loading;
-    // the display name is the new hub brand. See MassiveoAddons.
+    // the display name is the new hub brand. See HubList.
     public static final String MODID = "cellescanner";
-    public static final String NAME = "Massiveo's Freaky Addons 4.2.3";
-    public static final String VERSION = "4.18.1";
+    public static final String NAME = "Massiveo's Freaky Addons";
+    public static final String VERSION = "5.0.0";
 
     public static CelleConfig config;
     public static CelleScanner scanner;
@@ -31,8 +31,6 @@ public class MassiveOsFreakyAddons {
     private static boolean addonsEnabled = false;
     public static KeyBinding openMenuKey;
     public static KeyBinding autoMineKey;
-    public static KeyBinding phoneKey;
-    public static KeyBinding majesticaKey;
     public static KeyBinding freecamKey;
 
     /**
@@ -77,8 +75,21 @@ public class MassiveOsFreakyAddons {
         net.minecraft.entity.Entity view = mc.getRenderViewEntity();
         return view != null ? view : mc.thePlayer;
     }
-    public static KeyBinding armorKey;
+    public static KeyBinding aimAssistKey;
+    public static KeyBinding profileKey;
     public static KeyBinding debugOverlayKey;
+
+    /** Every key of the mod that this edition has. */
+    static java.util.List<KeyBinding> keys() {
+        java.util.List<KeyBinding> out = new java.util.ArrayList<KeyBinding>();
+        for (KeyBinding k : new KeyBinding[] {openMenuKey, autoMineKey, freecamKey, aimAssistKey,
+                debugOverlayKey, profileKey}) {
+            if (k != null) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
 
     @EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -88,15 +99,18 @@ public class MassiveOsFreakyAddons {
         // the config, rather than waiting for some unrelated setting to change.
         config.purgeLicenceFields();
         // Only touches anything on a genuinely fresh install, where it turns
-        // every addon off. Registration is normally deferred to the first hub
-        // open to keep startup light, so this pays that cost exactly once.
-        AddonList.applyFirstRunDefaults();
+        // every addon off.
+        config.applyFirstRun();
         CellePositions.init(event.getSuggestedConfigurationFile().getParentFile());
+        StaffWatch.init(event.getSuggestedConfigurationFile().getParentFile());
+        Profiles.init(event.getSuggestedConfigurationFile().getParentFile());
+        MinecraftForge.EVENT_BUS.register(new StaffWatch());
+        MinecraftForge.EVENT_BUS.register(new CelleTold());
         CelleTimingLog.init(event.getSuggestedConfigurationFile().getParentFile());
-        ItemValues.init(event.getSuggestedConfigurationFile().getParentFile());
         ChestOrganizerPositions.init(event.getSuggestedConfigurationFile().getParentFile());
-        ArmorSkins.registerVariants();
-        MajesticaWeapons.INSTANCE.init();
+        if (!Edition.LITE) {
+            ArmorSkins.registerVariants();
+        }
     }
 
     @EventHandler
@@ -105,23 +119,31 @@ public class MassiveOsFreakyAddons {
         hud = new CelleHud();
         esp = new CelleEsp();
 
-        // The hub keybind and the auto-updater. The addons themselves are put on
-        // the bus by enableAddons() at the end of init().
+        // What both editions have: the key that opens the window, the Auto Mine
+        // key, and /celler. The addons themselves go on the bus at the end, the
+        // full set in enableAddons() or the Lite set in enableLite().
         MinecraftForge.EVENT_BUS.register(new KeyHandler());
-        MinecraftForge.EVENT_BUS.register(new AutoUpdater());
-
         ClientCommandHandler.instance.registerCommand(new CommandCeller());
-        ClientCommandHandler.instance.registerCommand(new CommandClearLogouts());
-        ClientCommandHandler.instance.registerCommand(new CommandFollow());
 
         openMenuKey = new KeyBinding("key.cellescanner.menu", Keyboard.KEY_B, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(openMenuKey);
-        
+
         autoMineKey = new KeyBinding("key.cellescanner.automine", Keyboard.KEY_NONE, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(autoMineKey);
 
-        armorKey = new KeyBinding("key.cellescanner.armor", Keyboard.KEY_R, "key.categories.cellescanner");
-        ClientRegistry.registerKeyBinding(armorKey);
+        if (Edition.LITE) {
+            // Lite stops here: the window key, the Auto Mine key, and seven things
+            // on the bus. No updater either. The full mod's updater takes the
+            // first jar on the newest release, which would swap a Lite install
+            // for the full mod; Lite needs releases of its own before it can
+            // update itself.
+            enableLite();
+            return;
+        }
+
+        MinecraftForge.EVENT_BUS.register(new AutoUpdater());
+        ClientCommandHandler.instance.registerCommand(new CommandClearLogouts());
+        ClientCommandHandler.instance.registerCommand(new CommandFollow());
 
         debugOverlayKey = new KeyBinding("key.cellescanner.debug", Keyboard.KEY_F12, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(debugOverlayKey);
@@ -131,7 +153,38 @@ public class MassiveOsFreakyAddons {
         freecamKey = new KeyBinding("key.cellescanner.freecam", Keyboard.KEY_NONE, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(freecamKey);
 
+        aimAssistKey = new KeyBinding("key.cellescanner.aimassist", Keyboard.KEY_NONE, "key.categories.cellescanner");
+        ClientRegistry.registerKeyBinding(aimAssistKey);
+
+        profileKey = new KeyBinding("key.cellescanner.profile", Keyboard.KEY_P, "key.categories.cellescanner");
+        ClientRegistry.registerKeyBinding(profileKey);
+
         enableAddons();
+    }
+
+    /**
+     * The Lite edition's addons: the ones in LiteFeatures and what they lean on.
+     * Nothing else is put on the bus, so nothing else runs.
+     */
+    private static void enableLite() {
+        if (addonsEnabled) {
+            return;
+        }
+        addonsEnabled = true;
+
+        MinecraftForge.EVENT_BUS.register(scanner);
+        MinecraftForge.EVENT_BUS.register(hud);
+        MinecraftForge.EVENT_BUS.register(esp);
+
+        MinecraftForge.EVENT_BUS.register(new AutoMine());
+        // Not in the list of seven, but one of Auto Mine's settings: without it
+        // the bag fills with cobblestone and the bot walks to the bin instead.
+        MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(new FastMine());
+        MinecraftForge.EVENT_BUS.register(new AutoFish());
+        MinecraftForge.EVENT_BUS.register(new AutoCrate());
+        MinecraftForge.EVENT_BUS.register(new FarmBot());
+        MinecraftForge.EVENT_BUS.register(new AntiAfk());
     }
 
     /**
@@ -150,15 +203,14 @@ public class MassiveOsFreakyAddons {
 
         MinecraftForge.EVENT_BUS.register(new AntiAfk());
         MinecraftForge.EVENT_BUS.register(new Esp());
+        MinecraftForge.EVENT_BUS.register(new OtherEsp());
         MinecraftForge.EVENT_BUS.register(new PlayerEsp());
+        MinecraftForge.EVENT_BUS.register(BlockEsp.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new ChestAlarm());
         MinecraftForge.EVENT_BUS.register(new ArmorSkins());
         MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
-        MinecraftForge.EVENT_BUS.register(MineTracker.INSTANCE);
-        MinecraftForge.EVENT_BUS.register(new AutoUpdater());
         MinecraftForge.EVENT_BUS.register(new MineCeller());
         MinecraftForge.EVENT_BUS.register(new PlayerInfo());
-        MinecraftForge.EVENT_BUS.register(new TrollSounds());
         MinecraftForge.EVENT_BUS.register(new ItemPickupNotify());
         MinecraftForge.EVENT_BUS.register(new PvpMine());
         MinecraftForge.EVENT_BUS.register(new AutoMine());
@@ -166,18 +218,23 @@ public class MassiveOsFreakyAddons {
         // The instance, not a new one: the key handler and the hub both
         // toggle it, and two of these would fight over the camera.
         MinecraftForge.EVENT_BUS.register(Freecam.INSTANCE);
-        MinecraftForge.EVENT_BUS.register(new VkStealer());
         MinecraftForge.EVENT_BUS.register(new CelleBuyer());
         MinecraftForge.EVENT_BUS.register(new AutoCrate());
         MinecraftForge.EVENT_BUS.register(AutoArmor.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new FastMine());
         MinecraftForge.EVENT_BUS.register(new ChestOrganizer());
-        MinecraftForge.EVENT_BUS.register(new IronDoorSounds());
         MinecraftForge.EVENT_BUS.register(PlayerLogger.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new FarmBot());
         MinecraftForge.EVENT_BUS.register(new PathWalker());
         MinecraftForge.EVENT_BUS.register(new AutoFollow());
-        MinecraftForge.EVENT_BUS.register(new FlipDebug());
+        MinecraftForge.EVENT_BUS.register(new Look());
+        MinecraftForge.EVENT_BUS.register(new ModSignal());
         MinecraftForge.EVENT_BUS.register(new ArmorHud());
+        MinecraftForge.EVENT_BUS.register(new Toasts());
+        MinecraftForge.EVENT_BUS.register(AimAssist.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(new Hearts());
+        MinecraftForge.EVENT_BUS.register(new GuiHub.Focus());
+        MinecraftForge.EVENT_BUS.register(new PrivateMessages());
+        MinecraftForge.EVENT_BUS.register(KillEffects.INSTANCE);
     }
 }

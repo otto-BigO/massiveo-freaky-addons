@@ -3,8 +3,8 @@ package com.otto.cellescanner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntitySign;
 import net.minecraft.util.BlockPos;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -19,6 +19,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Scans every loaded TileEntitySign once a second and keeps a cache of
@@ -26,8 +29,6 @@ import java.util.Set;
  */
 public class CelleScanner {
 
-    private static final String LINE_SOLGT = "SOLGT!";
-    private static final String LINE_TIL_SALG = "TIL SALG!";
     /**
      * How often signs are read, in ticks, when nothing is about to happen.
      *
@@ -52,10 +53,6 @@ public class CelleScanner {
 
     /** How close a due step has to be before the fast rate kicks in. */
     private static final long FAST_SCAN_WINDOW_MS = 2500L;
-    private static final long REPORT_COOLDOWN_MS = 15000L;
-    // Same value/purpose as CelleScannerBot's state.js RENEWAL_SLACK_SECONDS -
-    // ignore a tiny "increase" as reporting jitter rather than a genuine renewal.
-    private static final long RENEWAL_SLACK_SECONDS = 30L;
 
     private final Map<BlockPos, Celle> cache = new HashMap<BlockPos, Celle>();
     private int tickCounter = 0;
@@ -69,41 +66,32 @@ public class CelleScanner {
     /** When the soonest step across everything tracked is due. 0 when unknown. */
     private long nextStepDueAt = 0L;
 
-    // Recomputed once per scan (every ~1s), not per render frame. HUD and
-    // ESP both read this directly instead of re-filtering/re-sorting the
-    // whole cache 60+ times a second.
-    private List<Celle> upcomingCache = Collections.emptyList();
+    /** What a sign said, kept until its text changes. Nearly all of them are shops, and reading one is the slow part. */
+    static final class Read {
+        Object a, b, c, d;
+        CelleStatus status; // null: not a celle
+        String id, key, owner;
+        long remaining;
+    }
+
+    private final Map<TileEntitySign, Read> reads = new WeakHashMap<TileEntitySign, Read>();
+    private static final Pattern ID = Pattern.compile("(?i)^(?:celle\\s+)?([a-z]{1,6}-?[0-9]{1,6})$");
+    private long toldTrouble = 0L;
+    private static String lastServer = null;
 
     // Session cache: every celle we've seen this run, keyed by normalized id,
     // together with the dimension it was seen in. Unlike the live "cache"
-    // above (which drops a celle the instant its chunk unloads), this is only
-    // ever cleared when the game closes - so a celle you scanned stays on the
-    // HUD/ESP through chunk unloads, relogs and deaths for the rest of the
-    // session, its countdown still ticking down from the last real reading.
-    // Static so it survives even if the scanner instance is ever recreated.
+    // above (which drops a celle the instant its chunk unloads), these stay on
+    // the list through chunk unloads, relogs and deaths, for as long as what is
+    // known can still be true (Celle.known).
     private static final Map<String, Celle> SESSION_CACHE = new HashMap<String, Celle>();
     private static final Map<String, Integer> SESSION_DIM = new HashMap<String, Integer>();
 
-    private String lastReportSignature = "";
-    private long lastReportPushMillis = 0L;
-
-    private static final Comparator<Celle> UPCOMING_COMPARATOR = new Comparator<Celle>() {
+    /** By when they come free, not by what is left: that moves while it is being sorted. */
+    private static final Comparator<Celle> SOONEST = new Comparator<Celle>() {
         @Override
         public int compare(Celle a, Celle b) {
-            return Long.compare(a.liveRemainingSeconds(), b.liveRemainingSeconds());
-        }
-    };
-
-    private static final Comparator<Celle> REPORT_COMPARATOR = new Comparator<Celle>() {
-        @Override
-        public int compare(Celle a, Celle b) {
-            if (a.celleId == null) {
-                return b.celleId == null ? 0 : -1;
-            }
-            if (b.celleId == null) {
-                return 1;
-            }
-            return a.celleId.compareTo(b.celleId);
+            return Long.compare(a.freeAt(), b.freeAt());
         }
     };
 
@@ -125,7 +113,65 @@ public class CelleScanner {
             return;
         }
         announcedThisJoin = true;
-        ReportWebhookClient.announcePresence();
+        net.minecraft.client.multiplayer.ServerData data = mc.getCurrentServerData();
+        String server = data == null ? "" : data.serverIP;
+        if (lastServer != null && !lastServer.equals(server)) {
+            SESSION_CACHE.clear(); // the celler of another server are not here
+            SESSION_DIM.clear();
+            CelleGrid.forgetSteps();
+            invalidateUpcoming();
+        }
+        lastServer = server;
+        remember(System.currentTimeMillis());
+    }
+
+    static String server() {
+        return lastServer == null ? "" : lastServer.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The celler from earlier, as far as they can still be true. The list used to start empty every time. */
+    private static void remember(long now) {
+        for (Map.Entry<String, CellePositions.Entry> e : CellePositions.snapshot().entrySet()) {
+            CellePositions.Entry was = e.getValue();
+            boolean here = was.server == null ? server().contains("freakyville") : was.server.equals(server());
+            if (!here || !was.placed() || was.free || was.displayId == null || SESSION_CACHE.containsKey(e.getKey())) {
+                continue;
+            }
+            Celle c = new Celle(new BlockPos(was.x, was.y, was.z));
+            c.restore(was);
+            if (c.valueUpdatedAt > 0L && c.known(now)) {
+                SESSION_CACHE.put(e.getKey(), c);
+                SESSION_DIM.put(e.getKey(), was.dimension);
+            }
+        }
+        invalidateUpcoming();
+    }
+
+    /** What is known about this celle: as it was seen this time, or as it was written down. Null when nothing is. */
+    static Celle lookup(String id, long now) {
+        String key = id.trim().toLowerCase(java.util.Locale.ROOT);
+        Celle c = SESSION_CACHE.get(key);
+        if (c == null) {
+            CellePositions.Entry e = CellePositions.get(id);
+            if (e == null || e.free || e.lastSeen <= 0L) {
+                return null;
+            }
+            c = new Celle(new BlockPos(e.x, e.y, e.z));
+            c.restore(e);
+        }
+        return c.status == CelleStatus.SOLGT && c.valueUpdatedAt > 0L && c.known(now) ? c : null;
+    }
+
+    /** The server has said in the chat how much is left of this one. */
+    static void told(String id, long left, long now) {
+        String key = id.toLowerCase(java.util.Locale.ROOT);
+        Celle c = SESSION_CACHE.get(key);
+        if (c == null || c.status != CelleStatus.SOLGT) {
+            return;
+        }
+        c.told(left, now);
+        CellePositions.record(key, c.celleId, c.position, SESSION_DIM.get(key).intValue(), c);
+        invalidateUpcoming();
     }
 
     @SubscribeEvent
@@ -147,36 +193,11 @@ public class CelleScanner {
             return;
         }
 
-        // Live expiry alerts checker
-        if (MassiveOsFreakyAddons.config.celleExpiryAlertsEnabled) {
-            for (Celle c : cache.values()) {
-                if (c.status != CelleStatus.SOLGT) {
-                    continue;
-                }
-                // Only alert for followed/tracked celler
-                if (!MassiveOsFreakyAddons.config.myCelleIds.contains(c.celleId) && !MassiveOsFreakyAddons.config.specialCelleIds.contains(c.celleId)) {
-                    continue;
-                }
-                long seconds = c.liveRemainingSeconds();
-                
-                // Reset fired flags if the timer has been extended/refreshed
-                if (seconds > 120) {
-                    c.alert120Fired = false;
-                }
-                if (seconds > 60) {
-                    c.alert60Fired = false;
-                }
-                if (seconds > 30) {
-                    c.alert30Fired = false;
-                }
-                if (seconds > 0) {
-                    c.alert0Fired = false;
-                }
-
-                checkExpiryAlerts(c, seconds);
-                c.lastAlertSeconds = seconds;
-            }
+        if (++alertTicks >= 5) {
+            alertTicks = 0;
+            followed();
         }
+        MyCelleWatch.tick();
 
         tickCounter++;
         if (tickCounter < currentScanInterval()) {
@@ -191,8 +212,11 @@ public class CelleScanner {
         try {
             scan(mc.theWorld);
         } catch (Throwable t) {
-            // Deliberately quiet. It runs again in a second, and a message per
-            // second would be worse than the fault.
+            // It runs again in a second, so it is written in the log once a minute.
+            if (System.currentTimeMillis() - toldTrouble > 60000L) {
+                toldTrouble = System.currentTimeMillis();
+                System.err.println("[CelleScanner] A scan failed: " + t);
+            }
         }
     }
 
@@ -210,10 +234,110 @@ public class CelleScanner {
         long until = nextStepDueAt - System.currentTimeMillis();
         // Late as well as early: if a step was due and has not been seen yet,
         // it is about to land and this is exactly when to be looking.
-        if (until <= FAST_SCAN_WINDOW_MS && until >= -FAST_SCAN_WINDOW_MS) {
+        if (until <= FAST_SCAN_WINDOW_MS && until >= -FAST_SCAN_WINDOW_MS - CelleGrid.SWEEP_MS) {
             return FAST_SCAN_INTERVAL_TICKS;
         }
         return SCAN_INTERVAL_TICKS;
+    }
+
+    private int alertTicks = 0;
+
+    private static boolean follows(CelleConfig cfg, Celle c) {
+        return !(cfg.specialCelleIds.isEmpty() && cfg.myCelleIds.isEmpty())
+                && (cfg.isSpecial(c.celleId) || cfg.isMyCelle(c.celleId));
+    }
+
+    private static boolean alarms(CelleConfig cfg) {
+        return Edition.LITE ? cfg.notify : cfg.celleExpiryAlertsEnabled;
+    }
+
+    /** The countdown for the celler the player follows, in sight or not. */
+    private void followed() {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        if (!alarms(cfg)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (cfg.celleAlarmAll && !Edition.LITE) {
+            soon(cfg, now);
+        }
+        if (cfg.specialCelleIds.isEmpty() && cfg.myCelleIds.isEmpty()) {
+            return;
+        }
+        for (Celle c : SESSION_CACHE.values()) {
+            if (c.status != CelleStatus.SOLGT || !c.known(now) || !c.toTheMinute() || !follows(cfg, c)) {
+                continue;
+            }
+            long seconds = c.liveRemainingSeconds();
+            // Ready again when the owner has bought more time.
+            if (seconds > 120) {
+                c.alert120Fired = false;
+            }
+            if (seconds > 60) {
+                c.alert60Fired = false;
+            }
+            if (seconds > 30) {
+                c.alert30Fired = false;
+            }
+            checkExpiryAlerts(c, seconds);
+            c.lastAlertSeconds = seconds;
+        }
+    }
+
+    /** The ones on the list that are free within two minutes, in one bubble. They all go in the same step. */
+    private static void soon(CelleConfig cfg, long now) {
+        Minecraft mc = Minecraft.getMinecraft();
+        List<Celle> next = new ArrayList<Celle>();
+        boolean due = false;
+        for (Celle c : upcomingForDimension(mc.theWorld.provider.getDimensionId())) {
+            long left = c.freeAt() - now;
+            if (left > 180000L) {
+                c.toldSoon = false;
+            }
+            if (c.status == CelleStatus.SOLGT && c.toTheMinute() && !c.toldSoon && left > 0L && left <= 150000L && !follows(cfg, c)) {
+                next.add(c);
+                due |= left <= 120000L;
+            }
+        }
+        if (!due) {
+            return;
+        }
+        List<String> lines = new ArrayList<String>();
+        for (Celle c : next) {
+            c.toldSoon = true;
+            if (lines.size() < 4) {
+                lines.add(c.celleId + "  " + CelleHud.clock(c, now) + "  " + metres(mc, c));
+            }
+        }
+        if (next.size() > lines.size()) {
+            lines.add("og " + (next.size() - lines.size()) + " til");
+        }
+        Toasts.show("Snart ledige", lines.toArray(new String[0]));
+        MassiveOsFreakyAddons.playAlert(1.0F, 1.0F);
+    }
+
+    private static String metres(Minecraft mc, Celle c) {
+        return Math.round(Math.sqrt(mc.thePlayer.getDistanceSqToCenter(c.position))) + " m";
+    }
+
+    /** Only when the sign says so. The countdown reaching zero is a guess: the owner may have bought more time. */
+    private static void free(Celle c) {
+        Minecraft mc = Minecraft.getMinecraft();
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        if (mc.thePlayer == null || !alarms(cfg)) {
+            return;
+        }
+        if (!follows(cfg, c)) {
+            if (cfg.celleAlarmAll && !Edition.LITE && inBlock(cfg, c)) {
+                Toasts.show("Ledig nu", c.celleId + "  " + metres(mc, c));
+                MassiveOsFreakyAddons.playAlert(1.0F, 1.4F);
+            }
+            return;
+        }
+        mc.thePlayer.playSound("random.levelup", 1.0F, 1.0F);
+        showTitle(mc, EnumChatFormatting.GREEN + "" + EnumChatFormatting.BOLD + c.celleId,
+                EnumChatFormatting.GREEN + "ER LEDIG NU!", 5, 60, 15);
+        Toasts.warn(c.celleId, "Ledig nu");
     }
 
     private void checkExpiryAlerts(Celle c, long seconds) {
@@ -244,16 +368,10 @@ public class CelleScanner {
                 showTitle(mc, EnumChatFormatting.GOLD + c.celleId,
                         EnumChatFormatting.RED + "Ledig om 30 sekunder!", 10, 40, 10);
             }
-        } else if (seconds == 0 && !c.alert0Fired) {
-            c.alert0Fired = true;
-            mc.thePlayer.playSound("random.levelup", 1.0F, 1.0F);
-            showTitle(mc, EnumChatFormatting.GREEN + "" + EnumChatFormatting.BOLD + c.celleId,
-                    EnumChatFormatting.GREEN + "ER LEDIG NU!", 5, 60, 15);
         }
 
         // 2. Second-by-second countdown for the final 10 seconds
         if (MassiveOsFreakyAddons.config.alert10sEnabled && seconds > 0 && seconds <= 10 && seconds != c.lastAlertSeconds) {
-            c.lastAlertSeconds = seconds;
             mc.thePlayer.playSound("random.click", 0.5F, 1.0F);
             showTitle(mc, EnumChatFormatting.RED + c.celleId,
                     EnumChatFormatting.GOLD + "Ledig om " + seconds + "s...", 0, 20, 5);
@@ -269,7 +387,7 @@ public class CelleScanner {
      */
     private static void showTitle(Minecraft mc, String title, String subtitle, int fadeIn, int stay, int fadeOut) {
         mc.ingameGUI.displayTitle(null, null, fadeIn, stay, fadeOut);
-        mc.ingameGUI.displayTitle(null, subtitle, 0, 0, 0);
+        mc.ingameGUI.displayTitle(null, Lang.t(subtitle), 0, 0, 0);
         mc.ingameGUI.displayTitle(title, null, 0, 0, 0);
     }
 
@@ -277,265 +395,178 @@ public class CelleScanner {
         Set<BlockPos> seen = seenThisScan;
         seen.clear();
 
-        // Constant for the whole scan - no need to re-query it per sign.
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
         int dimensionId = world.provider.getDimensionId();
+        long now = System.currentTimeMillis();
+        // The buyer keeps clicking for a while after a step was due, so the anchor must last as long.
+        long patience = cfg.celleBuyerEnabled
+                ? Math.max(Celle.LATE_MS, cfg.celleBuyerMaxOverrunSeconds * 1000L) : Celle.LATE_MS;
 
         for (Object obj : world.loadedTileEntityList) {
             if (!(obj instanceof TileEntitySign)) {
                 continue;
             }
-
             TileEntitySign sign = (TileEntitySign) obj;
-            if (sign.signText == null || sign.signText.length < 4) {
+            Read r = read(sign);
+            if (r.status == null) {
                 continue;
             }
-
-            /* Almost every sign in a loaded world is somebody's shop or a
-               decoration, and this loop runs over all of them every second, so
-               the cost that matters is the cost of saying no.
-
-               Two things changed here. The upper cased copies are gone, since
-               matching case-insensitively takes no allocation at all; and the
-               second line is only read when the first has not already answered
-               the question. A sign that is not a celle sign now costs at most
-               two strings instead of four strings and two more upper cased
-               copies of them. */
-            String line1 = clean(sign.signText[0].getUnformattedText());
-
-            boolean looksSold = has(line1, "SOLGT");
-            boolean looksForSale = !looksSold
-                    && (has(line1, "TIL SALG") || has(line1, "LEDIG"));
-
-            String line2;
-            if (looksSold || looksForSale) {
-                line2 = clean(sign.signText[1].getUnformattedText());
-            } else {
-                line2 = clean(sign.signText[1].getUnformattedText());
-                looksForSale = has(line2, "TIL SALG") || has(line2, "LEDIG");
-            }
-            if (!looksSold && !looksForSale) {
-                continue;
-            }
-
-            String line3 = clean(sign.signText[2].getUnformattedText());
-            String line4 = clean(sign.signText[3].getUnformattedText());
-
-            CelleStatus status;
-            String owner = null;
-            String celleId;
-            long remaining;
-
-            if (isInfoSign(line1) || isInfoSign(line2) || isInfoSign(line3)) {
-                continue;
-            }
-
-            if (looksSold) {
-                status = CelleStatus.SOLGT;
-                owner = line2;
-                celleId = line3;
-                remaining = TimerParser.parseSeconds(line4);
-                if (remaining < 0) {
-                    continue;
-                }
-            } else if (looksForSale) {
-                status = CelleStatus.TIL_SALG;
-                owner = null;
-                remaining = 0;
-                // Extract cell ID from whichever line holds it (e.g. "A-12", "Celle B-05")
-                if (!line2.isEmpty() && !isForSaleText(line2)) {
-                    celleId = line2;
-                } else if (!line3.isEmpty() && !isForSaleText(line3)) {
-                    celleId = line3;
-                } else {
-                    celleId = line1;
-                }
-            } else {
-                continue;
-            }
-
-            if (celleId == null || celleId.isEmpty() || !hasDigit(celleId)) {
-                continue;
-            }
-
             BlockPos pos = sign.getPos();
             seen.add(pos);
-
-            Celle celle = cache.get(pos);
-            boolean isNew = celle == null;
-            if (isNew) {
-                celle = new Celle(pos);
-                cache.put(pos, celle);
-            }
-
-            // A celle that just came back into range after being unloaded
-            // (isNew) has lost all its in-memory timer state - the previous
-            // Celle object (and its valueUpdatedAt anchor) was discarded the
-            // moment the chunk unloaded, by the cleanup below. Without
-            // rehydrating from CellePositions first, re-entering render
-            // distance before the sign's own ~20-minute refresh cycle would
-            // wrongly treat whatever stale value is STILL displayed as a
-            // brand new "just seen right now" reading - making the live
-            // countdown appear to jump back up (reset) until the sign's
-            // real next refresh corrects it. This is the fix for that.
-            CellePositions.Entry remembered = isNew ? CellePositions.get(celleId) : null;
-            boolean sameDimension = remembered != null && remembered.dimension == dimensionId;
-
-            boolean statusChanged = celle.status != status;
-            boolean valueChanged;
-            boolean renewed;
-
-            if (isNew && sameDimension) {
-                if (remaining == remembered.remainingSeconds) {
-                    // Sign hasn't actually refreshed since we last saw it -
-                    // a stale read, not new information. Rehydrate the old
-                    // anchor instead of restarting it at "now".
-                    valueChanged = false;
-                    celle.valueUpdatedAt = remembered.valueUpdatedAt;
-                    celle.timerConfirmed = remembered.timerConfirmed;
-                    renewed = false;
-                } else {
-                    // The sign genuinely shows something different than the
-                    // last time we saw it - either it ticked down for real
-                    // while we were away, or the owner bought more time.
-                    // Either way this is fresh, confirmed information.
-                    valueChanged = true;
-                    long elapsedSeconds = (System.currentTimeMillis() - remembered.valueUpdatedAt) / 1000L;
-                    long expected = Math.max(0L, remembered.remainingSeconds - elapsedSeconds);
-                    renewed = remaining > expected + RENEWAL_SLACK_SECONDS;
-                }
-            } else {
-                // The sign's own text only changes roughly every ~20 minutes;
-                // only reset the countdown's "live" anchor point when the
-                // value we read actually moved, not on every 1s scan.
-                valueChanged = isNew || celle.remainingSeconds != remaining;
-                // A countdown only ever decreases on its own - any time it
-                // goes UP, the owner must have just bought more time. If
-                // we'd already notified about this celle being close, that
-                // notification (and any Discord ping sent for it) is now
-                // stale and wrong.
-                renewed = !isNew && remaining > celle.remainingSeconds;
-            }
-
-            // Measurement only, before the old values are overwritten. This is
-            // what tells us the sign's real cadence and how far a prediction
-            // lands from the moment a celle actually frees up.
-            if (valueChanged && !isNew) {
-                /* This tick is a witnessed step, so the gap since the previous
-                   one measures how long a step really takes. That is the number
-                   everything else is built on, so it is learned from what the
-                   server does rather than assumed. */
-                if (CelleGrid.sample(System.currentTimeMillis() - celle.valueUpdatedAt,
-                        celle.remainingSeconds - remaining)
-                        && MassiveOsFreakyAddons.config != null) {
-                    // Only when the estimate actually moved, so this is not a
-                    // config write on every sign step.
-                    MassiveOsFreakyAddons.config.gridPeriodMs = CelleGrid.periodMs();
-                    MassiveOsFreakyAddons.config.save();
-                }
-                // This tick IS the witnessed change, so the anchor it creates is
-                // exact. celle.timerConfirmed still holds the value from before
-                // the update at this point, which is false the very first time,
-                // and passing that would throw away the first anchor for every
-                // celle. With signs refreshing every 20 minutes that would cost
-                // a whole cycle per celle before any measurement could start.
-                CelleTimingLog.tick(celleId, celle.remainingSeconds, remaining,
-                        celle.valueUpdatedAt, true);
-            }
-            if (statusChanged && !isNew) {
-                if (status == CelleStatus.TIL_SALG) {
-                    CelleTimingLog.becameFree(celleId);
-                    celle.freeSince = System.currentTimeMillis();
-                } else if (celle.status == CelleStatus.TIL_SALG) {
-                    CelleTimingLog.wasBought(celleId, owner, celle.freeSince);
-                    celle.freeSince = 0L;
-                    // A celle that was for sale and now has our name on it is one
-                    // Celle Buyer won. Somebody else's name is somebody else's.
-                    net.minecraft.entity.player.EntityPlayer self =
-                            Minecraft.getMinecraft().thePlayer;
-                    if (owner != null && self != null
-                            && owner.equalsIgnoreCase(self.getName())) {
-                        CelleBuyer.noteBought();
-                    }
-                }
-            }
-
-            celle.status = status;
-            celle.celleId = celleId;
-            celle.owner = owner;
-            celle.remainingSeconds = remaining;
-            celle.lastSeen = System.currentTimeMillis();
-
-            if (valueChanged) {
-                celle.valueUpdatedAt = celle.lastSeen;
-                if (!isNew || sameDimension) {
-                    // Either we were already tracking this celle and just
-                    // caught its value actually move, or we just rehydrated
-                    // and reconfirmed it against remembered state above -
-                    // either way the anchor is now exact, not a guess.
-                    celle.timerConfirmed = true;
-                }
-            }
-
-            if (statusChanged) {
-                // re-arm the in-game chat notification when the sign flips state
-                celle.notified = false;
-            }
-
-            if (renewed) {
-                // Re-arm so we'll notify again if/when it genuinely re-enters
-                // the window later. (The equivalent "retract a stale Discord
-                // alert" step now happens bot-side, since the bot - not this
-                // client - decides when a special-celle alert fires; see
-                // CelleScannerBot's state.js for the same renewal check.)
-                celle.notified = false;
-            }
-
-            // Remember this celle's position AND timer state permanently (on
-            // disk), independent of the live cache above - which drops both
-            // entirely the moment this chunk unloads (see the cleanup
-            // below). This is what lets Celle Finder point back to a celle
-            // you scanned earlier, and what the rehydration above reads
-            // from to avoid the countdown appearing to reset.
-            CellePositions.record(celleId, pos, dimensionId, celle.remainingSeconds, celle.valueUpdatedAt, celle.timerConfirmed);
-
-            // Remember this celle for the rest of the session (see SESSION_CACHE
-            // above). Points at the freshest live object each scan, so a
-            // currently-loaded celle stays live and an unloaded one keeps the
-            // last object (frozen timer anchor) to extrapolate from.
-            String sessionKey = celleId.trim().toLowerCase(java.util.Locale.ROOT);
-            SESSION_CACHE.put(sessionKey, celle);
-            SESSION_DIM.put(sessionKey, dimensionId);
-
-            checkNotify(celle);
+            update(r, pos, dimensionId, now, patience);
         }
 
-        // drop anything we did not see this pass - sign unloaded or removed
-        Iterator<Map.Entry<BlockPos, Celle>> it = cache.entrySet().iterator();
+        // Out of sight, or gone.
+        Iterator<BlockPos> it = cache.keySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<BlockPos, Celle> entry = it.next();
-            if (!seen.contains(entry.getKey())) {
+            if (!seen.contains(it.next())) {
                 it.remove();
             }
         }
+        dropUntrue(world, dimensionId, now);
 
-        recomputeUpcoming();
         invalidateUpcoming();
         recomputeNextStepDue();
-        maybeReportToBot();
+        CellePositions.flushIfDue();
+    }
+
+    /** What the sign says. The text is only taken apart again when the server has sent a new one. */
+    private Read read(TileEntitySign sign) {
+        IChatComponent[] t = sign.signText;
+        Read r = reads.get(sign);
+        if (t == null || t.length < 4) {
+            return r == null ? new Read() : r;
+        }
+        if (r != null && r.a == t[0] && r.b == t[1] && r.c == t[2] && r.d == t[3]) {
+            return r;
+        }
+        r = parse(text(t[0]), text(t[1]), text(t[2]), text(t[3]));
+        r.a = t[0];
+        r.b = t[1];
+        r.c = t[2];
+        r.d = t[3];
+        reads.put(sign, r);
+        return r;
+    }
+
+    private static String text(IChatComponent line) {
+        return line == null ? "" : clean(line.getUnformattedText());
+    }
+
+    /** The four lines of a sign. Not a celle: no status. */
+    static Read parse(String line1, String line2, String line3, String line4) {
+        Read r = new Read();
+        if (has(line1, "SOLGT")) {
+            // The owner is on the second line and can be called anything, "Infokongen" too.
+            String id = id(line3);
+            long remaining = TimerParser.parseSeconds(line4);
+            if (id != null && remaining >= 0) {
+                r.status = CelleStatus.SOLGT;
+                r.id = id;
+                r.owner = line2;
+                r.remaining = remaining;
+            }
+        } else if (has(line1, "TIL SALG") || has(line1, "LEDIG") || has(line2, "TIL SALG") || has(line2, "LEDIG")) {
+            if (isInfoSign(line1) || isInfoSign(line2) || isInfoSign(line3)) {
+                return r;
+            }
+            String id = id(line2);
+            id = id != null ? id : id(line3);
+            id = id != null ? id : id(line1);
+            if (id != null) {
+                r.status = CelleStatus.TIL_SALG;
+                r.id = id;
+            }
+        }
+        r.key = r.id == null ? null : r.id.toLowerCase(java.util.Locale.ROOT);
+        return r;
+    }
+
+    private static String id(String line) {
+        Matcher m = ID.matcher(line);
+        return m.matches() ? m.group(1) : null;
+    }
+
+    private void update(Read r, BlockPos pos, int dimensionId, long now, long patience) {
+        Celle celle = cache.get(pos);
+        if (celle != null && !r.id.equalsIgnoreCase(celle.celleId)) {
+            celle = null; // another celle has this sign now
+        }
+        boolean watched = celle != null && celle.inSight(now);
+        if (celle == null) {
+            celle = SESSION_CACHE.get(r.key);
+            Integer dim = SESSION_DIM.get(r.key);
+            if (celle == null || !pos.equals(celle.position) || dim == null || dim.intValue() != dimensionId) {
+                celle = new Celle(pos);
+                CellePositions.Entry old = CellePositions.get(r.id);
+                if (old != null && old.placed() && old.dimension == dimensionId && old.displayId != null) {
+                    celle.restore(old);
+                }
+            }
+            cache.put(pos, celle);
+        }
+
+        CelleStatus was = celle.status;
+        long before = celle.remainingSeconds, anchor = celle.valueUpdatedAt;
+        celle.status = r.status;
+        celle.celleId = r.id;
+        celle.owner = r.owner;
+        celle.lastSeen = now;
+        if (celle.read(r.remaining, watched, was == CelleStatus.TIL_SALG, now, patience)) {
+            MassiveOsFreakyAddons.config.gridPhaseMs = CelleGrid.phaseMs();
+            // Two steps were seen, so this is how long one takes.
+            if (celle.stepMs > 0L && CelleGrid.sample(celle.stepMs, CelleGrid.STEP_SECONDS)) {
+                MassiveOsFreakyAddons.config.gridPeriodMs = CelleGrid.periodMs();
+                MassiveOsFreakyAddons.config.save();
+            }
+            CelleTimingLog.tick(r.id, before, r.remaining, anchor, celle.timerConfirmed);
+        }
+
+        if (watched && was != r.status) {
+            if (r.status == CelleStatus.TIL_SALG) {
+                CelleTimingLog.becameFree(r.id);
+                celle.freeSince = now;
+                free(celle);
+            } else if (was == CelleStatus.TIL_SALG) {
+                CelleTimingLog.wasBought(r.id, r.owner, celle.freeSince);
+                celle.freeSince = 0L;
+                net.minecraft.entity.player.EntityPlayer self = Minecraft.getMinecraft().thePlayer;
+                if (r.owner != null && self != null && r.owner.equalsIgnoreCase(self.getName())) {
+                    CelleBuyer.noteBought();
+                }
+            }
+        }
+
+        CellePositions.record(r.key, r.id, pos, dimensionId, celle);
+        SESSION_CACHE.put(r.key, celle);
+        SESSION_DIM.put(r.key, dimensionId);
+    }
+
+    /** Takes what can no longer be true off the list: run out while away, or the sign is gone. */
+    private static void dropUntrue(World world, int dimensionId, long now) {
+        Iterator<Map.Entry<String, Celle>> it = SESSION_CACHE.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, Celle> e = it.next();
+            Celle c = e.getValue();
+            if (c.inSight(now)) {
+                continue;
+            }
+            Integer dim = SESSION_DIM.get(e.getKey());
+            boolean gone = now - c.lastSeen > 10000L && dim != null && dim.intValue() == dimensionId
+                    && world.isBlockLoaded(c.position, false)
+                    && !(world.getBlockState(c.position).getBlock() instanceof net.minecraft.block.BlockSign);
+            if (gone || !c.known(now)) {
+                it.remove();
+                SESSION_DIM.remove(e.getKey());
+            }
+        }
     }
 
     /**
-     * When the soonest step across everything tracked is expected.
-     *
-     * A celle's sign steps one period after it last stepped, so the next one is
-     * simply the anchor plus a period. Only celler this client watched change
-     * count: for anything else the anchor is a first sighting somewhere in the
-     * middle of a step, and a due time computed from it would send the scanner
-     * into its fast rate at an arbitrary moment.
-     *
-     * Anything already overdue is skipped once it is a whole period late, since
-     * that means the step was missed and the next real one is unknowable until
-     * the sign is seen to move again.
+     * When the soonest step across everything in sight is expected, so the scanner
+     * can look every tick around it. Only from steps that were seen, here or on
+     * another sign: the clock on the wall is a minute wide, and that is too long
+     * to look that often. One that is overdue was missed, and is skipped.
      */
     private void recomputeNextStepDue() {
         long now = System.currentTimeMillis();
@@ -543,11 +574,11 @@ public class CelleScanner {
         long soonest = 0L;
 
         for (Celle c : cache.values()) {
-            if (!c.timerConfirmed || c.valueUpdatedAt <= 0L || c.remainingSeconds <= 0L) {
+            if (c.valueUpdatedAt <= 0L || c.offMs > CelleGrid.SWEEP_MS || c.remainingSeconds <= 0L) {
                 continue;
             }
             long due = c.valueUpdatedAt + period;
-            if (due < now - period) {
+            if (due < now - FAST_SCAN_WINDOW_MS - c.offMs) {
                 continue;
             }
             if (soonest == 0L || due < soonest) {
@@ -555,31 +586,6 @@ public class CelleScanner {
             }
         }
         nextStepDueAt = soonest;
-    }
-
-    private void recomputeUpcoming() {
-        List<Celle> result = new ArrayList<Celle>();
-        for (Celle c : cache.values()) {
-            if (c.status == CelleStatus.TIL_SALG) {
-                if (!MassiveOsFreakyAddons.config.hideBuyableCeller) {
-                    result.add(c);
-                }
-                continue;
-            }
-            double hours = c.liveRemainingHours();
-            if (hours < MassiveOsFreakyAddons.config.minHours || hours > MassiveOsFreakyAddons.config.maxHours) {
-                continue;
-            }
-            result.add(c);
-        }
-
-        Collections.sort(result, UPCOMING_COMPARATOR);
-
-        upcomingCache = result;
-    }
-
-    public List<Celle> getUpcoming() {
-        return upcomingCache;
     }
 
     /**
@@ -613,108 +619,38 @@ public class CelleScanner {
     }
 
     private static List<Celle> buildUpcomingForDimension(int dimension) {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        long now = System.currentTimeMillis();
         List<Celle> result = new ArrayList<Celle>();
         for (Map.Entry<String, Celle> e : SESSION_CACHE.entrySet()) {
             Integer dim = SESSION_DIM.get(e.getKey());
-            if (dim == null || dim.intValue() != dimension) {
-                continue;
-            }
             Celle c = e.getValue();
-            if (c.status == CelleStatus.TIL_SALG) {
-                if (!MassiveOsFreakyAddons.config.hideBuyableCeller) {
-                    result.add(c);
-                }
-                continue;
+            if (dim != null && dim.intValue() == dimension && (inBlock(cfg, c) || follows(cfg, c)) && listed(c, now, cfg.minHours, cfg.maxHours,
+                    cfg.hideBuyableCeller, follows(cfg, c))) {
+                result.add(c);
             }
-            double hours = c.liveRemainingHours();
-            if (hours < MassiveOsFreakyAddons.config.minHours || hours > MassiveOsFreakyAddons.config.maxHours) {
-                continue;
-            }
-            result.add(c);
         }
-        Collections.sort(result, UPCOMING_COMPARATOR);
+        Collections.sort(result, SOONEST);
         return result;
     }
 
-    private void checkNotify(Celle celle) {
-        // Deliberately NOT filtered to TIL_SALG only: a SOLGT celle whose
-        // timer is running low is exactly the "will become available soon"
-        // case from the spec, and is the main real-world use case (most
-        // celler are sold most of the time).
-        if (!MassiveOsFreakyAddons.config.notify) {
-            return;
-        }
-        if (celle.notified) {
-            return;
-        }
-
-        double hours = celle.liveRemainingHours();
-        if (hours >= MassiveOsFreakyAddons.config.minHours && hours <= MassiveOsFreakyAddons.config.maxHours) {
-            celle.notified = true;
-        }
+    static boolean inBlock(CelleConfig cfg, Celle c) {
+        return Edition.LITE || cfg.celleBlock.isEmpty() || cfg.celleBlock.equals(CellePositions.blockOf(c.celleId));
     }
 
-    /**
-     * Reports this client's ENTIRE local cache (not just the time-windowed
-     * "upcoming" subset) to the companion bot, so the shared dashboard can
-     * be a genuinely complete list of every celle any connected client has
-     * scanned - not limited to whatever's currently loaded/rendered on one
-     * particular player's screen. Only actually POSTs when something in the
-     * cache changed, and never more often than REPORT_COOLDOWN_MS, so the
-     * once-a-second scan loop doesn't hammer the bot.
-     */
-    private void maybeReportToBot() {
-        if (!MassiveOsFreakyAddons.config.botReportEnabled) {
-            return;
+    /** Whether a celle belongs on the list right now. One the player follows does whatever the hours say. */
+    static boolean listed(Celle c, long now, double minHours, double maxHours, boolean hideFree, boolean followed) {
+        if (!c.known(now)) {
+            return false;
         }
-        // A report that was rate limited or errored never reached the bot, so
-        // forget that we "sent" it and let the next scan offer it again.
-        if (ReportWebhookClient.consumeFailure()) {
-            lastReportSignature = "";
+        if (followed) {
+            return true;
         }
-        if (System.currentTimeMillis() - lastReportPushMillis < REPORT_COOLDOWN_MS) {
-            return;
+        if (c.status == CelleStatus.TIL_SALG) {
+            return !hideFree;
         }
-
-        String signature = buildReportSignature(cache.values());
-        if (signature.equals(lastReportSignature)) {
-            return;
-        }
-
-        lastReportSignature = signature;
-        lastReportPushMillis = System.currentTimeMillis();
-        // Both lists are copied here on the client thread before the report
-        // runs on its background thread: the special-id list can be mutated
-        // live from the GUI (add/remove/clear) and iterating the shared
-        // instance off-thread would throw ConcurrentModificationException.
-        ReportWebhookClient.report(new ArrayList<Celle>(cache.values()),
-                new ArrayList<String>(MassiveOsFreakyAddons.config.specialCelleIds));
-    }
-
-    /**
-     * Minute-level granularity on purpose - second-level would change every
-     * scan and never satisfy the cooldown. Includes timerConfirmed so a
-     * confirmation-status flip (e.g. right after CellePositions rehydration
-     * above resolves a previously-unconfirmed reading) pushes a fresh report
-     * even in the rare case its remainingSeconds happens to land in the same
-     * minute bucket as what was last sent.
-     */
-    private static String buildReportSignature(Collection<Celle> all) {
-        List<Celle> sorted = new ArrayList<Celle>(all);
-        Collections.sort(sorted, REPORT_COMPARATOR);
-        StringBuilder sb = new StringBuilder();
-        for (Celle c : sorted) {
-            sb.append(c.celleId).append(':').append(c.status).append(':')
-                    .append(c.liveRemainingSeconds() / 60).append(':')
-                    .append(c.timerConfirmed).append(',');
-        }
-        return sb.toString();
-    }
-
-    /** Cheaper than celleId.matches(".*\\d+.*"), which compiled a Pattern per sign. */
-    /** A line that is the "for sale" wording or a price, rather than the id. */
-    private static boolean isForSaleText(String line) {
-        return has(line, "TIL SALG") || has(line, "LEDIG") || has(line, "KR");
+        double hours = Math.max(0L, c.freeAt() - now) / 3600000.0;
+        return hours >= minHours && hours <= maxHours;
     }
 
     /**
@@ -728,16 +664,6 @@ public class CelleScanner {
         return has(line, "INFO") || has(line, "REGLER") || has(line, "SKILT")
                 || has(line, "HJÆLP") || has(line, "PRIS") || has(line, "KLIK")
                 || has(line, "VELKOMMEN") || has(line, "SPAWN");
-    }
-
-    private static boolean hasDigit(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (ch >= '0' && ch <= '9') {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -771,7 +697,15 @@ public class CelleScanner {
         return cache;
     }
 
+    /** As if no sign had ever been read. */
     public void clear() {
         cache.clear();
+        reads.clear();
+        SESSION_CACHE.clear();
+        SESSION_DIM.clear();
+        CelleGrid.forgetSteps();
+        upcomingMemo = Collections.emptyList();
+        invalidateUpcoming();
+        nextStepDueAt = 0L;
     }
 }

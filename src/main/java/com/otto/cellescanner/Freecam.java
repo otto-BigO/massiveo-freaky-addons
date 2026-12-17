@@ -1,46 +1,49 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.BlockPos;
 import net.minecraft.util.Vec3;
 import net.minecraft.util.MovementInput;
 import net.minecraftforge.client.event.MouseEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import java.lang.reflect.Field;
+
 /**
- * Freecam. The camera comes off the player and flies; the player does not move.
+ * Freecam. The camera comes off the player and flies; the player stands still.
  *
- * <h3>The rule this whole class is built around</h3>
+ * <h3>The player is still there</h3>
  *
- * The server must never learn that anything is happening. It is not enough for
- * the player to look like they are standing still: the client must not send a
- * single packet it would not have sent if the player were genuinely stood there
- * doing nothing. Flying through a wall is not what gets you banned. Telling the
- * server you flew through a wall is.
+ * Standing still is not being frozen. The body falls, is knocked back, pushed
+ * and teleported like anybody else's, and the server is told where it is the
+ * whole time. Only what the keys and the mouse would make it do is gone.
  *
- * So there are exactly two things this touches, and neither of them reaches the
- * network:
+ * The game has a trap here. EntityPlayerSP only reads its input and only sends
+ * its position while it is the render view entity. With the camera as the view
+ * all the time, the body kept the last "walk forwards" it had read, walked on
+ * by itself without telling anyone, and was pulled back by the server when the
+ * camera came home. So the camera is the view only while a frame is drawn:
+ * it is put in when the frame starts and taken out when it ends, and the game
+ * tick never sees anything but the player.
  *
- * <ol>
- *   <li>{@code Minecraft.setRenderViewEntity}, which decides where the camera
- *       is drawn from and is client side by definition.</li>
- *   <li>{@code EntityPlayerSP.movementInput}, swapped for one that reports
- *       nothing pressed, so the player stands still on its own rather than
- *       being held in place by us.</li>
- * </ol>
- *
- * The player entity itself is never moved, never rotated, and never touched.
- * It goes on running its normal update every tick and goes on sending the
- * normal position packet, reporting the same position it was already at, which
- * is exactly what standing still looks like from the other end.
+ * The walking keys are stopped by swapping {@code movementInput} for one that
+ * reports nothing pressed.
  *
  * <h3>Why the camera is not in the world</h3>
  *
@@ -50,26 +53,21 @@ import org.lwjgl.input.Mouse;
  * collide with it, or find it in a lookup. It exists only to be a position and
  * a pair of angles for the renderer to read.
  *
- * <h3>The dangerous part, which is clicking</h3>
+ * <h3>Clicking</h3>
  *
- * This is the one that would actually get you banned, and it is not obvious.
- * The crosshair ray trace starts at the render view entity, so while the camera
- * is out flying, {@code objectMouseOver} is whatever the camera is pointing at,
- * hundreds of blocks away and through walls. A single left click would send a
- * dig packet for that block; a right click would send a place packet. Both are
- * flatly impossible for a player stood where the server thinks this one is.
- *
- * So mouse buttons are swallowed for as long as the camera is out, at the
- * earliest point they can be, before the click ever becomes a key press.
+ * What the crosshair is on is worked out from the view, so while a frame is
+ * drawn it is whatever the camera points at. It is worked out again for the
+ * player when the frame is done, and clicks are swallowed besides.
  */
 public class Freecam {
 
     public static final Freecam INSTANCE = new Freecam();
 
-    /** Anything below this and the camera crawls; above it, it is unflyable. */
-    private static final double SPEED_UNIT = 0.35D;
-    /** Held ctrl, for crossing distance. */
-    private static final double SPRINT_MULTIPLIER = 2.5D;
+    static final double MAX_SPEED = 10.0;
+
+    private final FreecamFlight flight = new FreecamFlight();
+    private long lastFrame;
+    private boolean speedChanged;
 
     private boolean active;
     private CameraEntity camera;
@@ -83,6 +81,30 @@ public class Freecam {
      * own update is enough for one step to get out.
      */
     private MovementInput realInput;
+    /** The player this was switched on for, and where the body was a tick ago. */
+    private EntityPlayerSP body;
+    private double bodyX, bodyY, bodyZ;
+
+    /** Further than this in one tick is not a blow or a fall. Somebody moved you. */
+    private static final double TELEPORT = 8.0;
+
+    static boolean teleported(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT;
+    }
+
+    private static Field view;
+
+    /** The plain setter also throws away the screen shaders, and this happens twice a frame. */
+    private static void view(Minecraft mc, Entity e) {
+        try {
+            if (view == null) {
+                view = ReflectionHelper.findField(Minecraft.class, "renderViewEntity", "field_175622_Z");
+            }
+            view.set(mc, e);
+        } catch (Throwable t) {
+            mc.setRenderViewEntity(e);
+        }
+    }
 
     public boolean isActive() {
         return active;
@@ -120,7 +142,9 @@ public class Freecam {
         camera = new CameraEntity(mc.theWorld);
         camera.copyLocationAndAnglesFrom(mc.thePlayer);
         camera.noClip = true;
-        startTick();
+        settle();
+        flight.stop();
+        lastFrame = System.nanoTime();
         // Deliberately NOT added to the world. See the class comment.
 
         realInput = mc.thePlayer.movementInput;
@@ -128,16 +152,22 @@ public class Freecam {
         // all and stays exactly where it is.
         mc.thePlayer.movementInput = new Frozen();
 
-        active = true;
-        mc.setRenderViewEntity(camera);
+        body = mc.thePlayer;
+        rememberBody();
 
-        // The build stamp is here on purpose. Java loads a class once per run,
-        // so a jar copied in while the game is open does nothing until a full
-        // quit and relaunch, and "it still does the old thing" is impossible to
-        // tell from "the fix did not work" without it.
-        say(mc, "§a[Freecam] §eTIL§a §7(build " + MassiveOsFreakyAddons.VERSION + ")");
-        say(mc, "§aWASD + mus, mellemrum og shift for op og ned, ctrl for fart.");
-        say(mc, "§7Du står stille imens, og du kan ikke slå eller bygge. Din krop bliver hvor den er.");
+        active = true;
+        letGo(mc);
+        Toasts.show("Freecam", "WASD, mellemrum og shift flyver.", "Musehjulet ændrer farten, ctrl er hurtigt.");
+    }
+
+    /**
+     * A button that was down when the camera left would stay down: the game
+     * goes by what it last heard, and goes on digging at whatever the camera
+     * points at.
+     */
+    private static void letGo(Minecraft mc) {
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
     }
 
     public void disable() {
@@ -146,28 +176,27 @@ public class Freecam {
         camera = null;
 
         if (mc.thePlayer != null) {
-            // Put the real input handler back before anything else, so that even
-            // if the view entity restore below were to fail the player is at
-            // least controllable again.
-            if (realInput != null) {
+            // After a death there is a new player, who has an input handler already.
+            if (realInput != null && mc.thePlayer == body) {
                 mc.thePlayer.movementInput = realInput;
             }
-            mc.setRenderViewEntity(mc.thePlayer);
-            say(mc, "§c[Freecam] §7FRA.");
+            if (mc.getRenderViewEntity() != mc.thePlayer) {
+                mc.setRenderViewEntity(mc.thePlayer);
+            }
+        }
+        body = null;
+        mc.renderChunksMany = true;
+        if (speedChanged) {
+            speedChanged = false;
+            MassiveOsFreakyAddons.config.save();
         }
         realInput = null;
     }
 
-    private static void say(Minecraft mc, String message) {
-        if (mc.thePlayer != null) {
-            mc.thePlayer.addChatMessage(new ChatComponentText(message));
-        }
-    }
-
     /* ---------------------------------------------------------------------
-       Looking around.
+       Looking around and flying.
 
-       Done on the render tick rather than the game tick so the camera turns at
+       Both on the render tick rather than the game tick, so the camera moves at
        the frame rate rather than at 20 Hz.
 
        Reading the mouse here is also what keeps the player's head still.
@@ -180,45 +209,72 @@ public class Freecam {
        --------------------------------------------------------------------- */
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.START || !active || camera == null) {
+        if (!active || camera == null) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null) {
+        if (mc.thePlayer == null || mc.theWorld == null) {
+            return;
+        }
+        if (event.phase == TickEvent.Phase.END) {
+            if (mc.getRenderViewEntity() == camera) {
+                view(mc, mc.thePlayer);
+                mc.entityRenderer.getMouseOver(1.0F);
+            }
             return;
         }
 
         // Something else took the view. Rather than fight it, stand down: a
         // freecam that is not the camera is just a player who cannot move.
-        if (mc.getRenderViewEntity() != camera) {
+        if (mc.getRenderViewEntity() != mc.thePlayer) {
             disable();
             return;
         }
 
-        if (mc.currentScreen != null || !Mouse.isGrabbed()) {
-            return;
-        }
+        long now = System.nanoTime();
+        double seconds = Math.min(0.1, (now - lastFrame) / 1e9);
+        lastFrame = now;
 
-        float sensitivity = mc.gameSettings.mouseSensitivity * 0.6F + 0.2F;
-        float factor = sensitivity * sensitivity * sensitivity * 8.0F * 0.15F;
-
-        camera.prevRotationYaw = camera.rotationYaw;
-        camera.prevRotationPitch = camera.rotationPitch;
-
-        camera.rotationYaw += Mouse.getDX() * factor;
-        camera.rotationPitch -= Mouse.getDY() * factor
-                * (mc.gameSettings.invertMouse ? -1.0F : 1.0F);
-        if (camera.rotationPitch < -90.0F) {
-            camera.rotationPitch = -90.0F;
+        boolean steering = mc.currentScreen == null && Mouse.isGrabbed();
+        if (steering) {
+            float sensitivity = mc.gameSettings.mouseSensitivity * 0.6F + 0.2F;
+            float factor = sensitivity * sensitivity * sensitivity * 8.0F * 0.15F;
+            camera.rotationYaw += Mouse.getDX() * factor;
+            camera.rotationPitch -= Mouse.getDY() * factor * (mc.gameSettings.invertMouse ? -1.0F : 1.0F);
+            camera.rotationPitch = Math.max(-90.0F, Math.min(90.0F, camera.rotationPitch));
         }
-        if (camera.rotationPitch > 90.0F) {
-            camera.rotationPitch = 90.0F;
-        }
+        fly(mc, steering, seconds);
+        settle();
+        view(mc, camera);
+
+        // Inside a block the game thinks everything behind it is hidden. Spectators get the same exception.
+        mc.renderChunksMany = !mc.theWorld.getBlockState(new BlockPos(camera.posX,
+                camera.posY + camera.getEyeHeight(), camera.posZ)).getBlock().isOpaqueCube();
     }
 
-    /* ---------------------------------------------------------------------
-       Flying.
-       --------------------------------------------------------------------- */
+    /** With a window open no key counts, and it glides to a stop. */
+    private void fly(Minecraft mc, boolean steering, double seconds) {
+        GameSettings gs = mc.gameSettings;
+        CelleConfig config = MassiveOsFreakyAddons.config;
+        // Read the physical keys, not the key bindings' pressed flags. The
+        // bindings are what the player's own movement code reads, and leaving
+        // them alone is what keeps this from having to fight with it.
+        double forward = !steering ? 0 : axis(gs.keyBindForward, gs.keyBindBack);
+        double strafe = !steering ? 0 : axis(gs.keyBindLeft, gs.keyBindRight);
+        double up = !steering ? 0 : axis(gs.keyBindJump, gs.keyBindSneak);
+        double speed = config.freecamSpeed;
+        if (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) {
+            speed *= FreecamFlight.FAST;
+        }
+        flight.step(forward, strafe, up, camera.rotationYaw, camera.rotationPitch, config.freecamFollowLook,
+                speed, config.freecamGlide, seconds);
+        camera.setPosition(camera.posX + flight.dx, camera.posY + flight.dy, camera.posZ + flight.dz);
+    }
+
+    private static double axis(KeyBinding one, KeyBinding other) {
+        return (down(one.getKeyCode()) ? 1 : 0) - (down(other.getKeyCode()) ? 1 : 0);
+    }
+
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START || !active) {
@@ -228,10 +284,18 @@ public class Freecam {
 
         // Left the world, died into a respawn, disconnected. Stand down rather
         // than hold a camera pointed at a world that is no longer there.
-        if (mc.thePlayer == null || mc.theWorld == null || camera == null) {
+        if (mc.thePlayer == null || mc.theWorld == null || camera == null || mc.thePlayer != body) {
             disable();
             return;
         }
+
+        // The world round the camera is about to be unloaded, and you want to know.
+        if (teleported(body.posX - bodyX, body.posY - bodyY, body.posZ - bodyZ)) {
+            disable();
+            Toasts.warn("Freecam", "Du blev flyttet, så kameraet er tilbage hos dig.");
+            return;
+        }
+        rememberBody();
 
         // The player's input handler is ours for as long as this is on. If
         // something else replaced it, put ours back rather than let the player
@@ -239,83 +303,54 @@ public class Freecam {
         if (!(mc.thePlayer.movementInput instanceof Frozen)) {
             mc.thePlayer.movementInput = new Frozen();
         }
+    }
 
-        if (mc.currentScreen != null) {
+    private void rememberBody() {
+        bodyX = body.posX;
+        bodyY = body.posY;
+        bodyZ = body.posZ;
+    }
+
+    /** The keys that do something with the body besides walking: drop, the hotbar, and hitting if that is on a key. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onKey(InputEvent.KeyInputEvent event) {
+        if (!active) {
             return;
         }
-
-        GameSettings gs = mc.gameSettings;
-
-        // Read the physical keys, not the key bindings' pressed flags. The
-        // bindings are what the player's own movement code reads, and leaving
-        // them alone is what keeps this from having to fight with it.
-        double forward = 0.0D;
-        double strafe = 0.0D;
-        double vertical = 0.0D;
-        if (down(gs.keyBindForward.getKeyCode())) forward += 1.0D;
-        if (down(gs.keyBindBack.getKeyCode())) forward -= 1.0D;
-        if (down(gs.keyBindLeft.getKeyCode())) strafe += 1.0D;
-        if (down(gs.keyBindRight.getKeyCode())) strafe -= 1.0D;
-        if (down(gs.keyBindJump.getKeyCode())) vertical += 1.0D;
-        if (down(gs.keyBindSneak.getKeyCode())) vertical -= 1.0D;
-
-        if (forward == 0.0D && strafe == 0.0D && vertical == 0.0D) {
-            // Still has to happen on a still frame, or the render origin keeps
-            // interpolating away from a position the camera already left.
-            startTick();
-            return;
+        GameSettings gs = Minecraft.getMinecraft().gameSettings;
+        swallow(gs.keyBindDrop);
+        swallow(gs.keyBindAttack);
+        swallow(gs.keyBindUseItem);
+        swallow(gs.keyBindPickBlock);
+        for (KeyBinding k : gs.keyBindsHotbar) {
+            swallow(k);
         }
+    }
 
-        double speed = SPEED_UNIT;
-        CelleConfig config = MassiveOsFreakyAddons.config;
-        if (config != null && config.freecamSpeed > 0) {
-            speed *= config.freecamSpeed;
+    private static void swallow(KeyBinding k) {
+        if (down(k.getKeyCode())) {
+            KeyBinding.setKeyBindState(k.getKeyCode(), false);
+            while (k.isPressed()) {
+                // counted presses, which would be used one by one
+            }
         }
-        if (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) {
-            speed *= SPRINT_MULTIPLIER;
-        }
-
-        // Minecraft's own convention: yaw 0 faces +Z, and strafe is positive to
-        // the left. Forward follows the pitch as well, so the camera goes where
-        // it is pointed the way spectator mode does, while space and shift stay
-        // straight up and down whatever it is looking at.
-        double yaw = Math.toRadians(camera.rotationYaw);
-        double pitch = Math.toRadians(camera.rotationPitch);
-        double sinYaw = Math.sin(yaw);
-        double cosYaw = Math.cos(yaw);
-        double cosPitch = Math.cos(pitch);
-
-        double dx = (strafe * cosYaw - forward * sinYaw * cosPitch) * speed;
-        double dy = (vertical - forward * Math.sin(pitch)) * speed;
-        double dz = (forward * cosYaw * cosPitch + strafe * sinYaw) * speed;
-
-        startTick();
-        camera.setPosition(camera.posX + dx, camera.posY + dy, camera.posZ + dz);
     }
 
     /**
-     * What {@code Entity.onUpdate} would have done at the top of the tick.
+     * Where the camera was is where it is.
      *
-     * This is the whole reason the camera used to snap back, and it is worth
-     * spelling out because the two look interchangeable and are not.
-     *
-     * The camera transform reads {@code prevPos}, but the world is drawn around
-     * an origin the renderer builds from {@code lastTickPos} instead, each
-     * interpolated toward {@code pos} by the partial tick. Vanilla keeps both
-     * in step because every entity's update begins by copying its position into
-     * them. This camera is never ticked by anything, so nothing was moving
-     * lastTickPos: it stayed at the spot the camera was created, which is the
-     * player's position at the moment freecam was switched on.
-     *
-     * The result was the render origin sliding from the player's old position
-     * out to the camera and back again, twenty times a second, getting worse
-     * the further away you flew. So: both fields, in lockstep, exactly as
-     * vanilla does it.
+     * The game draws everything somewhere between an entity's last place and
+     * its present one, by how far it is into the tick. This camera is already
+     * where it should be for this very frame, so both have to say the same, or
+     * the picture shakes. Two sets of fields: the view is read from prevPos and
+     * prevRotation, the world's origin from lastTickPos.
      */
-    private void startTick() {
+    private void settle() {
         camera.lastTickPosX = camera.prevPosX = camera.posX;
         camera.lastTickPosY = camera.prevPosY = camera.posY;
         camera.lastTickPosZ = camera.prevPosZ = camera.posZ;
+        camera.prevRotationYaw = camera.rotationYaw;
+        camera.prevRotationPitch = camera.rotationPitch;
     }
 
     private static boolean down(int keyCode) {
@@ -337,14 +372,59 @@ public class Freecam {
      * click never reaches the attack or use binding, so the two loops in
      * {@code runTick} that fire off digging and placing never see it.
      *
-     * Buttons only. Scroll wheel movement arrives with a button of -1 and is
-     * left alone, since changing the held slot is a thing a stood-still player
-     * does all the time.
+     * Letting go of a button is passed on, or the game would think it is still
+     * down afterwards. The wheel arrives with a button of -1, and sets the speed.
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onMouse(MouseEvent event) {
-        if (active && event.button >= 0) {
+        if (!active) {
+            return;
+        }
+        if (event.button >= 0) {
+            if (event.buttonstate) {
+                event.setCanceled(true);
+            }
+        } else if (event.dwheel != 0) {
             event.setCanceled(true);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            double step = event.dwheel > 0 ? 0.5 : -0.5;
+            c.freecamSpeed = Math.max(0.5, Math.min(MAX_SPEED, Math.round((c.freecamSpeed + step) * 2) / 2.0));
+            speedChanged = true;
+            Toasts.show("Freecam", "Fart " + c.freecamSpeed);
+        }
+    }
+
+    /** The hand and the crosshair belong to the player, who is somewhere else. */
+    @SubscribeEvent
+    public void onHand(RenderHandEvent event) {
+        if (active) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onOverlay(RenderGameOverlayEvent.Pre event) {
+        if (active && event.type == RenderGameOverlayEvent.ElementType.CROSSHAIRS) {
+            event.setCanceled(true);
+        }
+    }
+
+    /**
+     * Your own body, standing where you left it. The game only draws it when the
+     * view belongs to it, so for that moment it is told that it does.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onBody(RenderPlayerEvent.Pre event) {
+        if (active && event.entityPlayer == Minecraft.getMinecraft().thePlayer) {
+            RenderManager manager = Minecraft.getMinecraft().getRenderManager();
+            manager.livingPlayer = event.entityPlayer;
+        }
+    }
+
+    @SubscribeEvent
+    public void onBodyDone(RenderPlayerEvent.Post event) {
+        if (active && camera != null && event.entityPlayer == Minecraft.getMinecraft().thePlayer) {
+            Minecraft.getMinecraft().getRenderManager().livingPlayer = camera;
         }
     }
 

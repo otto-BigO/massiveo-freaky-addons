@@ -11,9 +11,16 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle.forge'
 
-version = "4.18.1"
+version = "5.0.0"
 group = "com.otto.cellescanner"
-archivesBaseName = "cellescanner"
+
+// Two jars from one set of sources. The full mod is the default; Lite is the
+// same code with seven things switched on behind one small window:
+//   ./gradlew build -Pedition=lite     ->  build/libs/cellescanner-lite-<version>.jar
+// The edition is written into edition.properties in the jar (see Edition.java).
+ext.edition = project.hasProperty('edition') ? project.property('edition').toString() : 'full'
+ext.lite = ext.edition == 'lite'
+archivesBaseName = ext.lite ? "cellescanner-lite" : "cellescanner"
 
 sourceCompatibility = 1.8
 targetCompatibility = 1.8
@@ -41,6 +48,7 @@ dependencies {
 processResources {
     inputs.property "version", project.version
     inputs.property "mcversion", project.minecraft.version
+    inputs.property "edition", project.ext.edition
 
     filteringCharset = 'UTF-8'
 
@@ -49,6 +57,77 @@ processResources {
     // that implicit one, and EXCLUDE kept the first, so the expanded version was
     // the one being thrown away and every build shipped a literal ${version}.
     filesMatching('mcmod.info') {
-        expand 'version': project.version, 'mcversion': project.minecraft.version
+        expand 'version': project.version, 'mcversion': project.minecraft.version,
+               'modname': project.ext.lite ? "Massiveo's Freaky Addons Lite" : "Massiveo's Freaky Addons"
     }
+    filesMatching('edition.properties') {
+        expand 'edition': project.ext.edition
+    }
+}
+
+// The pathfinder's harness: runs it outside the game, on maps built block by
+// block, and checks what it plans. See src/test/.../PathfinderHarness.java.
+//   ./gradlew pathTest
+task pathTest(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.PathfinderHarness'
+    // The pathfinder logs to its working directory; keep that out of the repo root.
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+}
+
+// Random worlds, random trips, a body that moves like 1.8.9: where the walker gets stuck.
+//   ./gradlew pathFuzz      (FUZZ_TRIPS=500, or FUZZ_ONE=kind:seed for one trip told tick by tick)
+task pathFuzz(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.PathFuzz'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+    environment System.getenv()
+}
+
+// The bots in the real game: a second mod, built only into run/mods and never
+// into the release jar, that makes a world, builds a course and lets a bot
+// loose in it. It is inert unless CELLE_GAMETEST is set, so a plain runClient
+// with the jar still lying in run/mods behaves as it always did.
+//   CELLE_GAMETEST=1 ./gradlew gameTest
+// The outcome lands in run/gametest-result.txt.
+sourceSets {
+    gametest {
+        java { srcDir 'src/gametest/java' }
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    }
+}
+
+task gametestJar(type: Jar, dependsOn: gametestClasses) {
+    from sourceSets.gametest.output
+    baseName = 'cellescanner-gametest'
+    version = ''
+    destinationDir = file('run/mods')
+}
+
+task gameTest(dependsOn: gametestJar)
+afterEvaluate {
+    gameTest.dependsOn tasks.runClient
+    tasks.runClient.mustRunAfter gametestJar
+}
+
+// The Lite window drawn into pictures, without the game: build/lite-preview/*.png
+task litePreview(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.LitePreview'
+    args "$buildDir/lite-preview"
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+}
+
+// The window of the full mod, page by page, as pictures in build/hub-preview.
+task hubPreview(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.HubPreview'
+    args "$buildDir/hub-preview"
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
 }

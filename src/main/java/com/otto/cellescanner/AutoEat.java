@@ -2,6 +2,9 @@ package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemFishFood;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemStack;
 
@@ -44,7 +47,7 @@ public final class AutoEat {
         }
 
         ItemStack held = mc.thePlayer.inventory.getCurrentItem();
-        boolean holdingFood = held != null && held.getItem() instanceof ItemFood;
+        boolean holdingFood = isMeal(held);
         if (food >= EAT_FULL) {
             stop(mc);
             return false;
@@ -63,6 +66,9 @@ public final class AutoEat {
     }
 
     public static void stop(Minecraft mc) {
+        if (!eating) {
+            return; // not ours to let go of: the player may be holding it
+        }
         if (mc.gameSettings != null) {
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
         }
@@ -77,14 +83,36 @@ public final class AutoEat {
         return eating;
     }
 
-    /** A hotbar slot holding food (just a held-item change, never a moved item), or -1. */
+    /**
+     * Food worth eating without being asked. Not what makes you ill, and not
+     * golden apples: those are for a fight, and worth more than the hunger.
+     */
+    static boolean isMeal(ItemStack s) {
+        if (s == null || !(s.getItem() instanceof ItemFood)) {
+            return false;
+        }
+        Item i = s.getItem();
+        return i != Items.rotten_flesh && i != Items.spider_eye && i != Items.poisonous_potato
+                && i != Items.golden_apple && !(i == Items.chicken)
+                && !(i == Items.fish && s.getMetadata() == ItemFishFood.FishType.PUFFERFISH.getMetadata());
+    }
+
+    /**
+     * The most filling meal in the hotbar (just a held-item change, never a moved
+     * item), or -1.
+     */
     private static int findFoodSlot(Minecraft mc) {
         ItemStack[] inv = mc.thePlayer.inventory.mainInventory;
+        int best = -1, bestHeal = -1;
         for (int i = 0; i < 9; i++) {
-            if (inv[i] != null && inv[i].getItem() instanceof ItemFood) {
-                return i;
+            if (isMeal(inv[i])) {
+                int heal = ((ItemFood) inv[i].getItem()).getHealAmount(inv[i]);
+                if (heal > bestHeal) {
+                    best = i;
+                    bestHeal = heal;
+                }
             }
         }
-        return -1;
+        return best;
     }
 }

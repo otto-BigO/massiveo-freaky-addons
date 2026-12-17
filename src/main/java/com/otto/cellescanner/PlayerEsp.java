@@ -31,52 +31,311 @@ import java.util.UUID;
  */
 public class PlayerEsp {
 
+    /** One name, waiting to be drawn when the world is done. */
+    private static final class Tag {
+        double x, y, z, dist;   // the base of the line, seen from the camera
+        String text;
+        int color;
+        float scale;
+        boolean laby;
+        Object voice;
+    }
+
+    private final java.util.List<Tag> tags = new java.util.ArrayList<Tag>();
+
+    private static CelleConfig cfg() {
+        return MassiveOsFreakyAddons.config;
+    }
+
+    /**
+     * Names are taken over here and drawn last, after every entity, in
+     * RenderWorldLast. Drawn where the game draws them, mid entity rendering,
+     * anything drawn after (another player, a pet, a hologram) went over them
+     * and they sank into the crowd.
+     */
     @SubscribeEvent
     public void onRenderNameplate(RenderLivingEvent.Specials.Pre event) {
-        if (!MassiveOsFreakyAddons.config.playerEspEnabled) {
+        CelleConfig cfg = cfg();
+        Minecraft mc = Minecraft.getMinecraft();
+        if (cfg == null || mc.thePlayer == null) {
+            return;
+        }
+        if (cfg.heartsEnabled && event.entity instanceof EntityArmorStand
+                && healthLine(((EntityArmorStand) event.entity).getCustomNameTag())
+                && ownerOfTag((EntityArmorStand) event.entity) != null) {
+            event.setCanceled(true); // our hearts say it already, and better
+            return;
+        }
+        if (!cfg.playerEspEnabled && !cfg.nameEspAlways) {
             return;
         }
         // The server shows player names as invisible armour stands hovering above
-        // them, not as the player's own nametag. Recolouring only the player's
-        // tag therefore changed nothing visible, which is why names stayed grey.
-        // An armour stand is only treated as somebody's name when a player is
-        // actually standing under it, so holograms and celle signs are left be.
+        // them, not as the player's own nametag. An armour stand is only treated as
+        // somebody's name when a player is actually standing under it, so
+        // holograms and celle signs are left be.
         if (event.entity instanceof EntityArmorStand) {
-            EntityPlayer owner = ownerOfTag((EntityArmorStand) event.entity);
-            if (owner == null) {
+            EntityArmorStand stand = (EntityArmorStand) event.entity;
+            EntityPlayer owner = ownerOfTag(stand);
+            if (owner == null || !cfg.playerEspEnabled || !wanted(mc, cfg, owner)) {
                 return;
             }
-            renderStandTag((EntityArmorStand) event.entity, owner, event);
+            event.setCanceled(true);
+            String label = EnumChatFormatting.getTextWithoutFormattingCodes(stand.getCustomNameTag()).trim();
+            // Where the game puts a name: the top of the entity and half a block.
+            // The server spaced its lines for names of the normal size, so these
+            // keep that size: grown, they ran into each other.
+            queue(event.x, event.y + stand.height + 0.5, event.z, label, nameColor(mc, owner), 1f, false, null);
             return;
         }
-        if (!(event.entity instanceof EntityPlayer)) {
+        if (!(event.entity instanceof EntityPlayer) || event.entity == mc.thePlayer
+                || !realPlayer((EntityPlayer) event.entity)) {
             return;
         }
         EntityPlayer player = (EntityPlayer) event.entity;
-        Minecraft mc = Minecraft.getMinecraft();
-        if (player == mc.thePlayer) {
-            return; // Don't render a tag above ourselves
-        }
-        CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (mc.thePlayer == null) {
+        boolean esp = cfg.playerEspEnabled && wanted(mc, cfg, player);
+        if (!esp && !cfg.nameEspAlways) {
             return;
         }
-
-        double dist = player.getDistanceToEntity(mc.thePlayer);
-        int maxDist = cfg.nameEspMaxDistance;
-        if (maxDist > 0 && dist > maxDist) {
-            // Past the limit, leave the vanilla tag alone rather than hiding the
-            // player entirely: cancelling here would remove their name outright.
-            return;
-        }
-        if (Boolean.TRUE.equals(cfg.nameEspOnlyKnown) && relationOf(mc, player) == REL_OTHER) {
-            return;
-        }
-
-        // Cancel vanilla nameplate rendering
         event.setCanceled(true);
+        if (nameTop(player, 1f) > player.posY + player.height + 0.6) {
+            return; // the server's own lines carry the name: one name is enough
+        }
+        // Sneaking is drawn as if standing: the game hides a sneaking name behind
+        // walls and greys it, which is the point of "always".
+        boolean own = esp && Boolean.TRUE.equals(cfg.nameEspColorByRelation);
+        String name = own ? EnumChatFormatting.getTextWithoutFormattingCodes(player.getName())
+                : player.getDisplayName().getFormattedText();
+        double up = player.isSneaking() ? 0.125 : 0.0; // the game lowers a sneaking player by this
+        queue(event.x, event.y + up + player.height + 0.5, event.z, name,
+                esp ? nameColor(mc, player) : 0xFFFFFF, esp ? grow(player.getDistanceToEntity(mc.thePlayer)) : 1f,
+                isLabyModUser(player.getUniqueID()), getVoiceUser(player.getUniqueID()));
+    }
 
-        renderCustomNametag(player, event.x, event.y, event.z);
+    /**
+     * A real player, not a shop NPC. NPC plugins give their figures a version 2
+     * id and keep them out of the tab list, which no real player is.
+     */
+    static boolean realPlayer(EntityPlayer p) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (p == null || p.getUniqueID() == null || p.getUniqueID().version() == 2) {
+            return false;
+        }
+        return mc.getNetHandler() == null || mc.getNetHandler().getPlayerInfo(p.getUniqueID()) != null;
+    }
+
+    private static boolean wanted(Minecraft mc, CelleConfig cfg, EntityPlayer p) {
+        if (cfg.nameEspMaxDistance > 0 && p.getDistanceToEntity(mc.thePlayer) > cfg.nameEspMaxDistance) {
+            return false;
+        }
+        return !(Boolean.TRUE.equals(cfg.nameEspOnlyKnown) && relationOf(mc, p) == REL_OTHER);
+    }
+
+    /** How much a name grows far off: never below normal, and at most two and a half times. */
+    static float grow(double dist) {
+        CelleConfig cfg = cfg();
+        int divisor = Math.max(2, cfg == null ? 8 : cfg.nameEspScaleDivisor);
+        return (float) Math.max(1.0, Math.min(dist / divisor, 2.5));
+    }
+
+    /** How big this player's own name is drawn, for what sits above it. */
+    static float tagScale(EntityPlayer p) {
+        CelleConfig cfg = cfg();
+        Minecraft mc = Minecraft.getMinecraft();
+        if (cfg == null || mc.thePlayer == null || !cfg.playerEspEnabled || !wanted(mc, cfg, p)) {
+            return 1f;
+        }
+        return grow(p.getDistanceToEntity(mc.thePlayer));
+    }
+
+    private void queue(double x, double y, double z, String text, int color, float scale, boolean laby, Object voice) {
+        Tag t = new Tag();
+        t.x = x;
+        t.y = y;
+        t.z = z;
+        t.dist = Math.sqrt(x * x + y * y + z * z);
+        t.text = text;
+        t.color = color;
+        t.scale = scale;
+        t.laby = laby;
+        t.voice = voice;
+        tags.add(t);
+    }
+
+    // ------------------------------------------------------------- the name lines over a player
+
+    private static final java.util.Map<EntityPlayer, Double> TOPS = new java.util.IdentityHashMap<EntityPlayer, Double>();
+    private static long topsFrame = -1;
+
+    /**
+     * Where the highest name line over a player sits, in the world: the
+     * server's armour-stand lines when it has them, else the game's own name
+     * spot. Worked out once a frame for everybody, since it means looking at
+     * every armour stand near.
+     */
+    static double nameTop(EntityPlayer p, float pt) {
+        Minecraft mc = Minecraft.getMinecraft();
+        long frame = mc.theWorld == null ? -1 : mc.theWorld.getTotalWorldTime() * 1000 + (long) (pt * 999);
+        if (frame != topsFrame) {
+            topsFrame = frame;
+            TOPS.clear();
+            if (mc.theWorld != null && mc.thePlayer != null) {
+                for (Entity e : mc.theWorld.loadedEntityList) {
+                    if (!(e instanceof EntityArmorStand) || !((EntityArmorStand) e).hasCustomName()
+                            || e.getDistanceSqToEntity(mc.thePlayer) > 64 * 64) {
+                        continue;
+                    }
+                    if (cfg() != null && cfg().heartsEnabled && healthLine(((EntityArmorStand) e).getCustomNameTag())) {
+                        continue; // hidden while the hearts are on
+                    }
+                    EntityPlayer owner = ownerOfTag((EntityArmorStand) e);
+                    if (owner == null) {
+                        continue;
+                    }
+                    double y = e.lastTickPosY + (e.posY - e.lastTickPosY) * pt + e.height + 0.5
+                            - (owner.lastTickPosY + (owner.posY - owner.lastTickPosY) * pt);
+                    Double was = TOPS.get(owner);
+                    if (was == null || y > was) {
+                        TOPS.put(owner, y);
+                    }
+                }
+            }
+        }
+        Double top = TOPS.get(p);
+        double base = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt;
+        return base + (top != null ? top : p.height + 0.5);
+    }
+
+    /** A server line that is only a health bar: hearts, maybe a number, nothing else. */
+    static boolean healthLine(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String s = EnumChatFormatting.getTextWithoutFormattingCodes(raw).trim();
+        if (s.isEmpty() || (s.indexOf('\u2764') < 0 && s.indexOf('\u2665') < 0)) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (!(ch == '\u2764' || ch == '\u2665' || ch == '\u2661' || ch == '\u2763' || Character.isDigit(ch)
+                    || ch == '.' || ch == ',' || ch == '/' || ch == ' ' || ch == '|' || ch == '\ufe0f')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------- drawing them
+
+    @SubscribeEvent
+    public void onRenderWorldLast(net.minecraftforge.client.event.RenderWorldLastEvent event) {
+        if (tags.isEmpty()) {
+            return;
+        }
+        CelleConfig cfg = cfg();
+        Minecraft mc = Minecraft.getMinecraft();
+        // The furthest first, so a near name ends up on top.
+        java.util.Collections.sort(tags, new java.util.Comparator<Tag>() {
+            @Override
+            public int compare(Tag a, Tag b) {
+                return Double.compare(b.dist, a.dist);
+            }
+        });
+        boolean through = cfg == null || Boolean.TRUE.equals(cfg.nameEspThroughWalls);
+        boolean solid = cfg == null || cfg.nameEspSolid;
+        try {
+            GlStateManager.disableLighting();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GlStateManager.depthMask(false);
+            if (through) {
+                GlStateManager.disableDepth();
+            } else {
+                GlStateManager.enableDepth();
+            }
+            for (Tag t : tags) {
+                draw(mc, t, solid, through);
+            }
+        } finally {
+            tags.clear();
+            GlStateManager.enableDepth();
+            GlStateManager.depthMask(true);
+            GlStateManager.enableTexture2D();
+            GlStateManager.disableBlend();
+            GlStateManager.enableLighting();
+            GlStateManager.color(1f, 1f, 1f, 1f);
+        }
+    }
+
+    /**
+     * One name line, drawn the way the game draws a nametag: same size, same
+     * card, no shadow. Nem at læse only darkens the card.
+     */
+    private void draw(Minecraft mc, Tag t, boolean solid, boolean through) {
+        FontRenderer fr = mc.fontRendererObj;
+        RenderManager rm = mc.getRenderManager();
+        float f1 = 0.016666668F * 1.6F * t.scale;
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.translate(t.x, t.y, t.z);
+            GL11.glNormal3f(0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
+            GlStateManager.scale(-f1, -f1, f1);
+
+            int half = fr.getStringWidth(t.text) / 2;
+            int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != null ? 10 : 1);
+            // The game's own card: black, a quarter see-through, one pixel round
+            // the text. Nem at læse only makes it a little darker.
+            GlStateManager.disableTexture2D();
+            Tessellator tess = Tessellator.getInstance();
+            WorldRenderer wr = tess.getWorldRenderer();
+            wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
+            float a = solid ? 0.45F : 0.25F;
+            wr.pos(left, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
+            wr.pos(left, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
+            wr.pos(right, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
+            wr.pos(right, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
+            tess.draw();
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+
+            if (t.laby) {
+                mc.getTextureManager().bindTexture(new ResourceLocation("labymod", "themes/vanilla/textures/labymod.png"));
+                drawTexturedQuad(-half - 9, 0, 8, 8, 0.5D, 1.0D, 0.0D, 1.0D);
+            }
+            if (t.voice != null) {
+                mc.getTextureManager().bindTexture(new ResourceLocation("voicechat", "textures/tag.png"));
+                double vMin = 0.0D, vMax = 0.125D; // grey speaker: listening
+                try {
+                    boolean talking = (boolean) t.voice.getClass().getMethod("isCommunicating").invoke(t.voice);
+                    boolean muted = (boolean) t.voice.getClass().getMethod("isMuted").invoke(t.voice);
+                    if (talking) {
+                        vMin = 0.125D;
+                        vMax = 0.250D;
+                    } else if (muted) {
+                        vMin = 0.375D;
+                        vMax = 0.500D;
+                    }
+                } catch (Throwable ignored) {
+                    // keep the idle speaker
+                }
+                drawTexturedQuad(half + 1, 0, 8, 8, 0.0D, 1.0D, vMin, vMax);
+            }
+            // As the game does it: no shadow. Through walls the name is drawn in
+            // full; otherwise a faint copy shows through and the real one sits
+            // in the world, so a wall in front dims it just like a normal tag.
+            String text = t.text;
+            if (through) {
+                fr.drawString(text, -half, 0, 0xFF000000 | t.color);
+            } else {
+                GlStateManager.disableDepth();
+                fr.drawString(text, -half, 0, 0x20000000 | t.color);
+                GlStateManager.enableDepth();
+                fr.drawString(text, -half, 0, 0xFF000000 | t.color);
+            }
+        } finally {
+            GlStateManager.popMatrix();
+        }
     }
 
     /**
@@ -108,7 +367,7 @@ public class PlayerEsp {
         for (Object o : mc.theWorld.playerEntities) {
             if (!(o instanceof EntityPlayer)) continue;
             EntityPlayer p = (EntityPlayer) o;
-            if (p == mc.thePlayer) continue;
+            if (p == mc.thePlayer || !realPlayer(p)) continue;
             double dx = stand.posX - p.posX;
             double dz = stand.posZ - p.posZ;
             double h = dx * dx + dz * dz;
@@ -143,7 +402,7 @@ public class PlayerEsp {
                 }
             }
         }
-        if (VagtRoster.contains(name)) {
+        if (StaffList.INSTANCE.contains(name)) {
             return REL_VAGT;
         }
         return REL_OTHER;
@@ -207,197 +466,6 @@ public class PlayerEsp {
     private static double lumOf(int r, int g, int b) {
         // Green-weighted, the way an eye actually judges brightness.
         return 0.299 * r + 0.587 * g + 0.114 * b;
-    }
-
-    /**
-     * Draws an armour-stand nametag in the addon's own colour.
-     *
-     * The stand's label is kept as the server wrote it, minus the colour codes,
-     * because that label is what the player is actually called here, rank and
-     * all. Only the colour changes, and it changes to something readable.
-     */
-    private void renderStandTag(EntityArmorStand stand, EntityPlayer owner,
-                                RenderLivingEvent.Specials.Pre event) {
-        Minecraft mc = Minecraft.getMinecraft();
-        CelleConfig cfg = MassiveOsFreakyAddons.config;
-        if (mc.thePlayer == null || cfg == null) {
-            return;
-        }
-        double dist = owner.getDistanceToEntity(mc.thePlayer);
-        if (cfg.nameEspMaxDistance > 0 && dist > cfg.nameEspMaxDistance) {
-            return;
-        }
-        if (Boolean.TRUE.equals(cfg.nameEspOnlyKnown) && relationOf(mc, owner) == REL_OTHER) {
-            return;
-        }
-        if (!Boolean.TRUE.equals(cfg.nameEspColorByRelation)
-                && !Boolean.TRUE.equals(cfg.nameEspThroughWalls)) {
-            // Nothing would differ from vanilla, so leave it alone entirely.
-            return;
-        }
-
-        event.setCanceled(true);
-
-        String label = EnumChatFormatting.getTextWithoutFormattingCodes(stand.getCustomNameTag()).trim();
-        FontRenderer fr = mc.fontRendererObj;
-        RenderManager rm = mc.getRenderManager();
-
-        int divisor = Math.max(2, cfg.nameEspScaleDivisor);
-        float scale = Math.max(1.0F, Math.min((float) dist / divisor, 6.0F));
-        float f1 = 0.016666668F * (1.6F * scale);
-
-        GlStateManager.pushMatrix();
-        GlStateManager.translate((float) event.x, (float) event.y + 0.3F, (float) event.z);
-        GL11.glNormal3f(0.0F, 1.0F, 0.0F);
-        GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
-        GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
-        GlStateManager.scale(-f1, -f1, f1);
-
-        boolean through = Boolean.TRUE.equals(cfg.nameEspThroughWalls);
-        if (through) {
-            GlStateManager.disableDepth();
-            GlStateManager.depthMask(false);
-        }
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-
-        int half = fr.getStringWidth(label) / 2;
-
-        GlStateManager.disableTexture2D();
-        Tessellator tess = Tessellator.getInstance();
-        WorldRenderer wr = tess.getWorldRenderer();
-        wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
-        wr.pos(-half - 2, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        wr.pos(-half - 2, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        wr.pos(half + 2, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        wr.pos(half + 2, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        tess.draw();
-        GlStateManager.enableTexture2D();
-
-        fr.drawStringWithShadow(label, -half, 0, nameColor(mc, owner));
-
-        GlStateManager.enableDepth();
-        GlStateManager.depthMask(true);
-        GlStateManager.disableBlend();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        GlStateManager.popMatrix();
-    }
-
-    private void renderCustomNametag(EntityPlayer player, double x, double y, double z) {
-        Minecraft mc = Minecraft.getMinecraft();
-        FontRenderer fontRenderer = mc.fontRendererObj;
-        RenderManager renderManager = mc.getRenderManager();
-
-        // The server's own formatting is kept only when we are not colouring the
-        // name ourselves. A display name carries its own colour codes, and those
-        // override the colour passed to the font renderer, so keeping them meant
-        // our colour was ignored and the name rendered in whatever dark grey the
-        // server prefixes it with.
-        CelleConfig nameCfg = MassiveOsFreakyAddons.config;
-        boolean ownColour = nameCfg != null && Boolean.TRUE.equals(nameCfg.nameEspColorByRelation);
-        String name = ownColour
-                ? EnumChatFormatting.getTextWithoutFormattingCodes(player.getName())
-                : player.getDisplayName().getFormattedText();
-        UUID uuid = player.getUniqueID();
-
-        float distance = player.getDistanceToEntity(mc.thePlayer);
-        // Grows with distance and never shrinks below normal, so a far-off name
-        // stays legible. Capped, because without a ceiling a name across the map
-        // covers the screen.
-        int divisor = Math.max(2, MassiveOsFreakyAddons.config.nameEspScaleDivisor);
-        float scaleMultiplier = Math.max(1.0F, Math.min(distance / divisor, 6.0F));
-        float f = 1.6F * scaleMultiplier;
-        float f1 = 0.016666668F * f;
-
-        GlStateManager.pushMatrix();
-        // Translate to the player's head height + offset
-        GlStateManager.translate((float) x, (float) y + player.height + 0.5F, (float) z);
-        GL11.glNormal3f(0.0F, 1.0F, 0.0F);
-        // Rotate to always face the camera
-        GlStateManager.rotate(-renderManager.playerViewY, 0.0F, 1.0F, 0.0F);
-        GlStateManager.rotate(renderManager.playerViewX, 1.0F, 0.0F, 0.0F);
-        GlStateManager.scale(-f1, -f1, f1);
-
-        // Through walls is the whole point of an ESP tag, but it is a switch:
-        // with it off these behave like vanilla tags and stay hidden behind
-        // geometry, while keeping the sizing and colouring.
-        boolean through = Boolean.TRUE.equals(MassiveOsFreakyAddons.config.nameEspThroughWalls);
-        if (through) {
-            GlStateManager.disableDepth();
-            GlStateManager.depthMask(false);
-        }
-
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-        // Force full white/opaque color states to override vanilla sneaking translucency
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-
-        // Detect LabyMod status and VoiceChat addon status
-        boolean isLaby = isLabyModUser(uuid);
-        Object voiceUser = getVoiceUser(uuid);
-        boolean hasVoice = (voiceUser != null);
-
-        int leftOffset = isLaby ? 11 : 2;
-        int rightOffset = hasVoice ? 11 : 2;
-        int width = fontRenderer.getStringWidth(name) / 2;
-
-        // Draw translucent dark background box behind text and icons (0.5F opacity for better contrast)
-        GlStateManager.disableTexture2D();
-        Tessellator tessellator = Tessellator.getInstance();
-        WorldRenderer worldrenderer = tessellator.getWorldRenderer();
-        worldrenderer.begin(7, DefaultVertexFormats.POSITION_COLOR);
-        worldrenderer.pos((double) (-width - leftOffset), -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        worldrenderer.pos((double) (-width - leftOffset), 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        worldrenderer.pos((double) (width + rightOffset), 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        worldrenderer.pos((double) (width + rightOffset), -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, 0.7F).endVertex();
-        tessellator.draw();
-        GlStateManager.enableTexture2D();
-
-        // Draw LabyMod blue wolf head logo on the left if applicable
-        if (isLaby) {
-            // Bind labymod.png which contains the wolf head sprite sheet
-            mc.getTextureManager().bindTexture(new ResourceLocation("labymod", "themes/vanilla/textures/labymod.png"));
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            // Render only the big blue wolf head located on the right half (U from 0.5 to 1.0)
-            drawTexturedQuad(-width - 10, 0, 8, 8, 0.5D, 1.0D, 0.0D, 1.0D);
-        }
-
-        // Draw VoiceChat status badge on the right if applicable
-        if (hasVoice) {
-            mc.getTextureManager().bindTexture(new ResourceLocation("voicechat", "textures/tag.png"));
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-
-            // Determine V texture coordinates based on the player's voice status
-            double vMin = 0.0D;
-            double vMax = 0.125D; // Default: Grey Speaker (idle/listening)
-            try {
-                boolean isCommunicating = (boolean) voiceUser.getClass().getMethod("isCommunicating").invoke(voiceUser);
-                boolean isMuted = (boolean) voiceUser.getClass().getMethod("isMuted").invoke(voiceUser);
-                if (isCommunicating) {
-                    vMin = 0.125D;
-                    vMax = 0.250D; // Green Speaker (speaking)
-                } else if (isMuted) {
-                    vMin = 0.375D;
-                    vMax = 0.500D; // Grey Speaker with red diagonal line (muted input)
-                }
-            } catch (Throwable t) {
-                // Keep default idle coordinates if reflection fails
-            }
-
-            drawTexturedQuad(width + 2, 0, 8, 8, 0.0D, 1.0D, vMin, vMax);
-        }
-
-        // Draw name text with shadow for extra readability
-        fontRenderer.drawStringWithShadow(name, -width, 0, nameColor(mc, player));
-
-        // Always restore, whether or not it was turned off above.
-        GlStateManager.enableDepth();
-        GlStateManager.depthMask(true);
-
-        GlStateManager.disableBlend();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        GlStateManager.popMatrix();
     }
 
     private void drawTexturedQuad(double x, double y, double width, double height, double uMin, double uMax, double vMin, double vMax) {

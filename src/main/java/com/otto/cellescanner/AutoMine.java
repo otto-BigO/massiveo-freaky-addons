@@ -11,7 +11,6 @@ import net.minecraft.item.ItemPickaxe;
 import net.minecraft.item.ItemStack;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.AxisAlignedBB;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.EnumFacing;
@@ -94,23 +93,49 @@ public class AutoMine {
     private static BlockPos pendingCorner1 = null;
 
     private static final double REACH = 4.3;
-    private static final double COLLECT_R = 6.0; // walk over to drops within this
-    private static final double IGNORE_NEAR = 1.3; // drops this close auto-collect, don't walk
 
-    // We only detour to collect IRON ORE (the prize), and only iron that WE
-    // dropped.
-    // Ownership: when an iron item first appears near a block we just broke, we
-    // claim
-    // it by entity id and follow it by id after that - so other players' iron in
-    // the
-    // same area is never claimed. Junk (cobble/sandstone/lapis) is not chased; what
-    // we
-    // walk over is auto-picked and trashed at the Skraldespand later.
+    // IRON ORE is the prize, and it is fetched. Junk (cobble, sandstone, lapis)
+    // never is: what the bot walks over is picked up and thrown out later.
+    //
+    // Whose iron: iron that appears where the bot has just broken a block is
+    // the bot's, and is followed by entity id from then on, so iron another
+    // player knocks loose beside it is left alone. It stays the bot's while the
+    // bot is switched off and on again. Iron lying in the mine with nobody
+    // anywhere near it can be taken too, but only when that is asked for (a
+    // setting, off to begin with): it may be somebody's who is coming back.
+    //
+    // Fetching it: an item is picked up when it touches the player's box grown
+    // by a block to each side and half a block up and down. What lands inside
+    // that comes by itself. What lands outside it has to be walked to, and until
+    // 2026-10-04 that only happened on the way to a block out of reach, which
+    // while mining there hardly ever is. In the mine as it is, three blocks
+    // wide, nearly all of it came anyway, by being walked over (none and two of
+    // 19 pieces left, in two runs). In a wide mine 15 of 37 were left where
+    // they fell (the "iron" courses in the game test).
+    private static final double COLLECT_R = 9.0; // walk over to iron within this
+    private static final double PICKUP_SIDE = 0.3 + 1.0 + 0.125 - 0.15; // sideways reach of a pickup, less a margin
+    private static final double PICKUP_BELOW = 0.6; // an item further below the feet than this is not picked up
     private static final long BREAK_TTL = 5000; // keep recent breaks this long (for claiming)
-    private static final long CLAIM_WINDOW = 2500; // an iron item must appear within this of the break
-    private static final double CLAIM_MATCH = 1.7; // ...and this close to the broken block
+    private static final long CLAIM_WINDOW = 3500; // an iron item must appear within this of the break
+    private static final double CLAIM_MATCH = 2.2; // ...and this close to the broken block
+    private static final double LOOSE_CLEAR = 8.0; // iron nobody is within this of is nobody's
+    private static final int LOOSE_AGE = 40; // ...once it has lain there this many ticks
+    private static final long FETCH_GIVE_UP = 5000; // a walk to one piece takes no longer than this
+    private static final long FETCH_LEAVE = 20000; // and a piece given up on is left alone this long
     private final Set<Integer> seenItems = new HashSet<Integer>(); // item ids we've judged
     private final Set<Integer> ourIron = new HashSet<Integer>(); // iron item ids claimed as ours
+    private static final long FETCH_PATIENCE = 8000; // iron ahead of the bot is given this long to be walked past
+    private static final double FETCH_FAR = 5.0; // ...unless it is further off than this
+    private static final double FETCH_LEVEL = 1.4; // iron more than this above or below the feet is not walked to
+    private final Map<Integer, double[]> ironAt = new HashMap<Integer, double[]>(); // each piece: x, y, z, and since when it is ours
+    private final Map<Integer, Long> ironLeft = new HashMap<Integer, Long>(); // pieces given up on, and until when
+    private World ironWorld = null; // the world those ids belong to
+    private EntityItem fetching = null; // the piece being walked to
+    private long fetchSince = 0; // ...and since when
+    /** Iron ore in the layer being mined, near the bot: for the outline. */
+    private List<BlockPos> ironOre = new ArrayList<BlockPos>();
+    private long startedAt = 0; // when it was last switched on
+    private int blocksBroken = 0; // ...and how many blocks it has broken since
 
     // If we can't clear a planned block for this long (unreachable/stuck), skip it.
     private static final long SKIP_STUCK = 8000;
@@ -122,13 +147,13 @@ public class AutoMine {
         MINING
     }
     private Phase phase = Phase.DESTINATION;
+    private long travelSince = 0; // when we last set off for a block (phase went to DESTINATION)
+    private boolean climbingOut = false; // on the way out of a hole (for the log: said once going in, once coming out)
 
     private boolean holding = false; // whether we currently hold any keys
     private BlockPos mining = null; // block being broken
     private BlockPos target = null; // block we're heading for
     private float tYaw, tPitch; // smoothed rotation targets
-    private long chaseSince = 0; // when we started walking to the current drop
-    private long skipDropsUntil = 0; // ignore drops until this (breaks a stuck chase)
     private int tick = 0; // tick counter, for throttling scans
     private EntityItem cachedDrop = null; // last found drop, re-scanned every few ticks
 
@@ -167,8 +192,6 @@ public class AutoMine {
     /** Fallback when the active profile has no shop sign picked. */
     private static final BlockPos DEFAULT_SHOP_SIGN = new BlockPos(24, 62, -689);
     private boolean buying = false;
-    private long buyStart = 0;
-    private long lastBuyClick = 0;
     private long lastSlotClickTime = 0;
 
     // Inventory jobs done the manual way: actually open the inventory GUI and
@@ -202,19 +225,24 @@ public class AutoMine {
     private BlockPos pathGoal = null;
     private long pathProgressAt = 0;
     private long pathSearchAt = 0;
+    private boolean pathMined = false; // the route digs through mine blocks, so solid ones on it are expected
+    private boolean pathSound = false; // it was whole when planned, so a break in it now is news
+    private int pathMisses = 0; // searches in a row that found no route (spaces out the retries)
+    private BlockPos pathDigging = null; // the block in the way that is being dug right now
+    private long pathDiggingSince = 0; // ...and since when
+    private static final long DIG_GIVE_UP = 5000; // a block in the way that has not broken by now will not
+    private double pathTighten = 0.0; // how much nearer than asked the route has to end (grows when "there" was not near enough)
+    private long airFailedAt = 0; // when a search without digging last found no way (see planTravelPath)
+    // A route the world has changed under is planned again at once, but no more often than this.
+    private static final long REPLAN_BROKEN = 400;
     private boolean pathWalking = false; // forward held while following the path (hysteresis gate)
     private boolean pathSprinting = false; // sprinting along the path (so sprint doesn't flicker)
 
-    // Deposit: the bot never moves items itself (the server flags that). When full,
-    // it walks to the Skraldespand, opens it and pings the player to shift-click
-    // the
-    // junk in by hand, then resumes.
+    // Deposit: when full, it walks to the Skraldespand, opens it, shift-clicks
+    // what is on the drop list into it, closes it and carries on.
     /** Fallback when the active profile has no deposit sign picked. */
     private static final BlockPos DEFAULT_DEPOSIT_SIGN = new BlockPos(55, 61, -691);
     private boolean depositing = false;
-    private long lastDepositClick = 0;
-    private boolean notifiedDeposit = false;
-    private boolean notifiedPickaxe = false;
 
     // Iron storage: when the bag is full of iron (no junk left to trash), walk to
     // the
@@ -223,8 +251,6 @@ public class AutoMine {
     /** Fallback when the active profile has no iron drop-off picked. */
     private static final BlockPos DEFAULT_IRON_DROP = new BlockPos(20, 60, -684);
     private boolean storingIron = false;
-    private boolean notifiedIron = false;
-    private long storeIronStart = 0;
     private long nextBlockDelayUntil = 0;
     private long lastStaffAlertTime = 0;
 
@@ -237,7 +263,13 @@ public class AutoMine {
     // through the small 45-degree jogs between diagonal waypoints instead of
     // stuttering to a stop at each one. Only sharp turns stop to swing around.
     // In-mine block/drop approaches keep the strict WALK_ANGLE gate above.
-    private static final float WALK_KEEP = 60f;
+    private static final float WALK_KEEP = 90f; // Pathfinder rule 43: W stays down through a turn
+    private static final float HOP_ANGLE = 5f; // sprint-jump only when aimed this closely (Pathfinder rule 23)
+    // Setting off along a planned route from a standstill, or after stopping to
+    // turn: be lined up first. From 30 degrees off, the first block of walking
+    // drifts a third of a block sideways, which in a passage one block wide is
+    // into the wall.
+    private static final float PATH_START = 15f;
 
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
@@ -245,14 +277,18 @@ public class AutoMine {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        if (leaving != null) {
+            leave(mc);
+            return;
+        }
 
-        // Let the Auto Mine keybind toggle it on/off even while a GUI is open (e.g.
-        // while the deposit chest is open). The normal keybind handler doesn't fire
-        // when a screen is open, so poll the key here.
-        if (mc.currentScreen != null && !(mc.currentScreen instanceof net.minecraft.client.gui.GuiChat)) {
+        // The Auto Mine key also works while a chest or the bag is open, so the bot
+        // can be stopped at the bin. The game does not report keys there, so the
+        // key is looked at here. Never where something is being written.
+        if (Typing.keysWorkIn(mc.currentScreen)) {
             pollToggleKey();
         } else {
-            toggleKeyWasDown = false;
+            toggleKeyWasDown = true; // held down from before it opened is not a press
         }
 
         if (!MassiveOsFreakyAddons.config.autoMineEnabled) {
@@ -278,32 +314,21 @@ public class AutoMine {
                 AutoEat.stop(mc);
             }
 
-            // Auto-disposal system:
-            if (depositing && mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiContainer) {
-                net.minecraft.inventory.Container container = mc.thePlayer.openContainer;
-                long now = System.currentTimeMillis();
-                if (now - lastSlotClickTime > 250) {
-                    boolean clickedAny = false;
-                    for (net.minecraft.inventory.Slot slot : container.inventorySlots) {
-                        if (slot != null && slot.inventory == mc.thePlayer.inventory && slot.getHasStack()) {
-                            ItemStack stack = slot.getStack();
-                            if (isJunk(stack)) {
-                                // Shift-click this slot! (mode = 1)
-                                mc.playerController.windowClick(container.windowId, slot.slotNumber, 0, 1,
-                                        mc.thePlayer);
-                                lastSlotClickTime = now;
-                                clickedAny = true;
-                                break; // one click per check
-                            }
-                        }
-                    }
-                    if (!clickedAny) {
-                        // No more junk - close the disposal GUI chest so the bot can continue!
-                        mc.thePlayer.closeScreen();
-                    }
+            if (mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiContainer) {
+                errandSince = System.currentTimeMillis(); // it opened: the trip is getting somewhere
+                if (depositing) {
+                    emptyInto(mc, false);
+                } else if (storingIron && ironChest(mc) != null) {
+                    emptyInto(mc, true);
                 }
             }
             return;
+        }
+        if (!holding) {
+            startedAt = System.currentTimeMillis();
+            blocksBroken = 0;
+            ironGot = 0;
+            lastIron = -1;
         }
         holding = true;
         tick++;
@@ -316,6 +341,7 @@ public class AutoMine {
         }
 
         checkMineRefill(mc);
+        countIron();
 
         // Teleported (mine reset also yanks us out)? Restart the pattern too; the
         // "outside the box" branch in doMine then walks us back to the start corner.
@@ -334,7 +360,15 @@ public class AutoMine {
 
         applyRotation(mc); // every tick, for smooth turning
         checkStaffNearby(mc);
-        checkPitEscape(mc);
+        if (leaving != null) {
+            return;
+        }
+
+        if (AutoTrash.INSTANCE.isBusy()) {
+            stopMining(mc); // it has something else in the hand until the next tick
+            stopWalk(mc);
+            return;
+        }
 
         if (AutoEat.tick(mc)) {
             stopMining(mc);
@@ -354,43 +388,60 @@ public class AutoMine {
                 return;
             }
             buying = true;
-            buyStart = System.currentTimeMillis();
+            newErrand();
             doBuy(mc);
             return;
         }
-        notifiedPickaxe = false;
 
         // Full-inventory routing: trash junk at the Skraldespand first (frees space,
-        // keeps iron); once it's pure iron and full, store it at the drop-off spot.
-        boolean full = inventoryFull(mc);
+        // keeps iron); once it's pure iron and full, put it where iron goes.
+        //
+        // A trip that has begun is finished. It used to be given up the moment a
+        // slot came free, and taken up again when it filled, so walking over one
+        // block on the way turned the bot round, again and again on the ladder.
         if (depositing) {
-            if (full && hasJunk(mc)) {
+            if (hasJunk(mc)) {
                 doDeposit(mc);
                 return;
             }
             depositing = false;
-            notifiedDeposit = false;
             target = null;
             clearPath();
         }
         if (storingIron) {
-            if (full && !hasJunk(mc)) {
+            if (ironInBag() > 0 && (ironChest(mc) != null || noRoomForIron(mc))) {
                 doStoreIron(mc);
                 return;
             }
             storingIron = false;
-            notifiedIron = false;
             target = null;
             clearPath();
         }
-        if (full && hasJunk(mc)) {
+        if (inventoryFull(mc) && hasJunk(mc)) {
             depositing = true;
+            newErrand();
             doDeposit(mc);
-        } else if (full) {
+        } else if (noRoomForIron(mc)) {
             storingIron = true;
+            newErrand();
             doStoreIron(mc);
         } else {
             doMine(mc);
+            holdTheEdge(mc);
+        }
+    }
+
+    /**
+     * Pathfinder rule 35: the short walks between one block and the next, at
+     * the edge of a hole. On a planned route the route is trusted instead: it
+     * has drops in it that are meant.
+     */
+    private void holdTheEdge(Minecraft mc) {
+        if (path == null && mc.thePlayer.onGround
+                && Pathfinder.overEdge(mc.theWorld, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
+                        mc.thePlayer.motionX, mc.thePlayer.motionZ)) {
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
         }
     }
 
@@ -404,111 +455,117 @@ public class AutoMine {
         if (mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
-
-        // Existing: the travel path while mining.
-        if (MassiveOsFreakyAddons.config.autoMineEnabled && path != null) {
-            Pathfinder.renderPath(path, MassiveOsFreakyAddons.renderViewer(), event.partialTicks, 0.35f, 0.9f, 1.0f);
-        }
-
-        // The mine-area box: shown while picking it, or while the bot is enabled
-        // (whether using a custom area in its dimension or the default box) - so it
-        // disappears when Auto Mine is disabled.
         CelleConfig cfg = MassiveOsFreakyAddons.config;
-        boolean customHere = cfg.mineAreaSet && mc.thePlayer.dimension == cfg.mineAreaDim;
-        boolean showBox = pickMode == PICK_AREA || (cfg.autoMineEnabled && (customHere || !cfg.mineAreaSet));
-        if (!showBox) {
+        boolean on = cfg.autoMineEnabled;
+        if (!on && pickMode == PICK_NONE) {
             return;
         }
+        // 0 everything, 1 only the block and the iron, 2 nothing. Picking a place
+        // always shows what is being picked, whatever this says.
+        int show = cfg.autoMineOutline == null ? 0 : cfg.autoMineOutline.intValue();
+        MineOverlay.Theme t = MineOverlay.theme(cfg.autoMineOutlineTheme);
 
         net.minecraft.entity.Entity viewer = MassiveOsFreakyAddons.renderViewer();
-        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * event.partialTicks;
-        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * event.partialTicks;
-        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * event.partialTicks;
+        float pt = event.partialTicks;
+        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt;
+        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * pt;
+        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * pt;
+        // A slow pulse, for the one thing on screen that is being worked on.
+        float pulse = 0.5f + 0.5f * (float) Math.sin(Minecraft.getSystemTime() / 160.0);
 
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(-px, -py, -pz);
-        GlStateManager.disableLighting();
-        GlStateManager.disableDepth();
-        GlStateManager.depthMask(false);
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        GlStateManager.disableTexture2D();
-        GL11.glLineWidth(2.5f);
+        MineOverlay.begin(px, py, pz);
 
-        int[] b = boxBounds();
-        drawBox(b[0], b[2], b[4], b[1], b[3], b[5], 1.0f, 0.82f, 0.29f); // gold area box
-
-        // The GOAL block: the exact block the bot wants to mine next. Cyan while
-        // traveling to it (DESTINATION), green once stationed and mining. Local
-        // copy - the tick thread swaps the field while we render.
-        BlockPos goalBlock = target;
-        if (cfg.autoMineEnabled && goalBlock != null) {
-            GL11.glLineWidth(3.5f);
-            if (phase == Phase.MINING) {
-                drawBox(goalBlock.getX(), goalBlock.getY(), goalBlock.getZ(),
-                        goalBlock.getX(), goalBlock.getY(), goalBlock.getZ(), 0.30f, 1.0f, 0.35f);
-            } else {
-                drawBox(goalBlock.getX(), goalBlock.getY(), goalBlock.getZ(),
-                        goalBlock.getX(), goalBlock.getY(), goalBlock.getZ(), 0.30f, 0.90f, 1.0f);
+        // The mine: shown while it is being picked, or while the bot is on in
+        // the dimension the mine is in. Quiet edges and bright corners, and a
+        // frame at the height of the layer being worked.
+        boolean customHere = cfg.mineAreaSet && mc.thePlayer.dimension == cfg.mineAreaDim;
+        boolean mineHere = customHere || !cfg.mineAreaSet;
+        if (pickMode == PICK_AREA || (on && mineHere && show == 0)) {
+            int[] b = boxBounds();
+            MineOverlay.edges(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.28f, 1.5f);
+            MineOverlay.corners(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.95f, 2.5f);
+            if (on && currentLayerY >= b[2] && currentLayerY <= b[3]) {
+                MineOverlay.frame(t, b[0], b[4], b[1], b[5], currentLayerY + 1.0, t.area, 0.7f, 2.0f);
             }
-            GL11.glLineWidth(2.5f);
         }
 
+        if (on && mineHere && show == 0) {
+            // Where it goes when it cannot mine: the shop sign, the bin, the place for iron.
+            for (int i = 0; i < 3; i++) {
+                BlockPos place = i == 0 ? shopSign() : (i == 1 ? depositSign() : ironDrop());
+                if (place.distanceSq(px, py, pz) < 64 * 64) {
+                    MineOverlay.corners(t, place, i == 0 ? t.path : (i == 1 ? t.warn : t.iron), 0.9f, 2.5f);
+                }
+            }
+            MineOverlay.route(t, path, pathIndex - 1, t.path, 0.9f, 3.0f);
+            for (BlockPos given : unbreakableBlacklist) {
+                if (Math.abs(given.getY() - currentLayerY) <= 1) {
+                    MineOverlay.edges(t, given.getX(), given.getY(), given.getZ(), given.getX(), given.getY(),
+                            given.getZ(), t.warn, 0.6f, 1.5f);
+                }
+            }
+        }
+
+        if (on && mineHere && show <= 1) {
+            // Iron: the ore in the layer, faintly, and every piece on the ground
+            // the bot counts as its own, with a line to the one it is fetching.
+            for (BlockPos ore : ironOre) {
+                MineOverlay.topCorners(t, ore, t.iron, 0.8f, 1.5f);
+            }
+            for (Integer id : ourIron) {
+                net.minecraft.entity.Entity e = mc.theWorld.getEntityByID(id.intValue());
+                if (e == null || e.isDead) {
+                    continue;
+                }
+                double ex = e.lastTickPosX + (e.posX - e.lastTickPosX) * pt;
+                double ey = e.lastTickPosY + (e.posY - e.lastTickPosY) * pt + 0.25;
+                double ez = e.lastTickPosZ + (e.posZ - e.lastTickPosZ) * pt;
+                boolean going = e == fetching;
+                MineOverlay.diamond(t, ex, ey, ez, 0.22, t.iron, going ? 0.6f + 0.4f * pulse : 0.85f, going ? 3.0f : 2.0f);
+                if (going) {
+                    MineOverlay.line(t, px, py + 0.1, pz, ex, ey, ez, t.iron, 0.75f, 2.0f);
+                }
+            }
+
+            // The block: the one it is walking to, or the one it is breaking.
+            // (What it breaks is not always the one it is after: a block in the
+            // way goes first.)
+            BlockPos goal = target;
+            BlockPos hit = mining;
+            if (goal != null && !goal.equals(hit)) {
+                boolean travelling = phase == Phase.DESTINATION;
+                MineOverlay.fill(goal, t.goal, travelling ? 0.16f : 0.08f);
+                MineOverlay.edges(t, goal.getX(), goal.getY(), goal.getZ(), goal.getX(), goal.getY(), goal.getZ(),
+                        t.goal, travelling ? 0.95f : 0.6f, travelling ? 3.0f : 2.0f);
+            }
+            if (hit != null) {
+                MineOverlay.fill(hit, t.dig, 0.10f + 0.14f * pulse);
+                MineOverlay.edges(t, hit.getX(), hit.getY(), hit.getZ(), hit.getX(), hit.getY(), hit.getZ(),
+                        t.dig, 0.95f, 3.0f);
+            }
+        }
+
+        // Picking: the first corner and the box it would make, or the block the
+        // next right-click would take.
+        MovingObjectPosition over = mc.objectMouseOver;
+        BlockPos aimed = over != null && over.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                ? over.getBlockPos() : null;
         if (pickMode == PICK_AREA && pendingCorner1 != null) {
             BlockPos c = pendingCorner1;
-            drawBox(c.getX(), c.getY(), c.getZ(), c.getX(), c.getY(), c.getZ(), 0.30f, 0.90f, 1.0f); // corner 1
-            if (mc.objectMouseOver != null
-                    && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
-                BlockPos m = mc.objectMouseOver.getBlockPos();
-                drawBox(Math.min(c.getX(), m.getX()), Math.min(c.getY(), m.getY()), Math.min(c.getZ(), m.getZ()),
-                        Math.max(c.getX(), m.getX()), Math.max(c.getY(), m.getY()), Math.max(c.getZ(), m.getZ()),
-                        0.30f, 0.90f, 1.0f); // live preview corner1 -> aimed block
+            MineOverlay.fill(c, t.goal, 0.2f);
+            MineOverlay.edges(t, c.getX(), c.getY(), c.getZ(), c.getX(), c.getY(), c.getZ(), t.goal, 0.95f, 3.0f);
+            if (aimed != null) {
+                MineOverlay.edges(t, Math.min(c.getX(), aimed.getX()), Math.min(c.getY(), aimed.getY()),
+                        Math.min(c.getZ(), aimed.getZ()), Math.max(c.getX(), aimed.getX()),
+                        Math.max(c.getY(), aimed.getY()), Math.max(c.getZ(), aimed.getZ()), t.goal, 0.9f, 2.5f);
             }
+        } else if (pickMode != PICK_NONE && aimed != null) {
+            MineOverlay.fill(aimed, t.goal, 0.12f + 0.12f * pulse);
+            MineOverlay.edges(t, aimed.getX(), aimed.getY(), aimed.getZ(), aimed.getX(), aimed.getY(), aimed.getZ(),
+                    t.goal, 0.95f, 3.0f);
         }
 
-        GlStateManager.enableTexture2D();
-        GlStateManager.color(1f, 1f, 1f, 1f);
-        GlStateManager.enableDepth();
-        GlStateManager.depthMask(true);
-        GlStateManager.disableBlend();
-        GlStateManager.enableLighting();
-        GlStateManager.popMatrix();
-    }
-
-    /**
-     * Wireframe box spanning the given inclusive block range (drawn to block+1
-     * edges).
-     */
-    private static void drawBox(int minBX, int minBY, int minBZ, int maxBX, int maxBY, int maxBZ,
-            float r, float g, float b) {
-        double x0 = minBX, y0 = minBY, z0 = minBZ;
-        double x1 = maxBX + 1.0, y1 = maxBY + 1.0, z1 = maxBZ + 1.0;
-        GlStateManager.color(r, g, b, 0.9f);
-
-        GL11.glBegin(GL11.GL_LINE_LOOP);
-        GL11.glVertex3d(x0, y0, z0);
-        GL11.glVertex3d(x1, y0, z0);
-        GL11.glVertex3d(x1, y0, z1);
-        GL11.glVertex3d(x0, y0, z1);
-        GL11.glEnd();
-
-        GL11.glBegin(GL11.GL_LINE_LOOP);
-        GL11.glVertex3d(x0, y1, z0);
-        GL11.glVertex3d(x1, y1, z0);
-        GL11.glVertex3d(x1, y1, z1);
-        GL11.glVertex3d(x0, y1, z1);
-        GL11.glEnd();
-
-        GL11.glBegin(GL11.GL_LINES);
-        GL11.glVertex3d(x0, y0, z0);
-        GL11.glVertex3d(x0, y1, z0);
-        GL11.glVertex3d(x1, y0, z0);
-        GL11.glVertex3d(x1, y1, z0);
-        GL11.glVertex3d(x1, y0, z1);
-        GL11.glVertex3d(x1, y1, z1);
-        GL11.glVertex3d(x0, y0, z1);
-        GL11.glVertex3d(x0, y1, z1);
-        GL11.glEnd();
+        MineOverlay.end();
     }
 
     @SubscribeEvent
@@ -600,11 +657,13 @@ public class AutoMine {
         int dim = mc.thePlayer.dimension;
 
         if (pickMode == PICK_SHOP) {
+            pos = SignFinder.find(mc.theWorld, pos, SignFinder.SHOP);
             prof.setShop(pos, dim);
             finishPick(mc, cfg, "Pikaxe-skilt", pos);
             return;
         }
         if (pickMode == PICK_DEPOSIT) {
+            pos = SignFinder.find(mc.theWorld, pos, SignFinder.BIN);
             prof.setDeposit(pos, dim);
             finishPick(mc, cfg, "Skraldespand", pos);
             return;
@@ -617,8 +676,8 @@ public class AutoMine {
 
         if (pendingCorner1 == null) {
             pendingCorner1 = pos;
-            mc.thePlayer.addChatMessage(new ChatComponentText(EnumChatFormatting.GOLD
-                    + "[Auto Mine] Hjørne 1: " + posStr(pos) + ". Højreklik det 2. hjørne."));
+            Toasts.say(EnumChatFormatting.GOLD
+                    + "[Auto Mine] Hjørne 1: " + posStr(pos) + ". Højreklik det 2. hjørne.");
             return;
         }
 
@@ -642,18 +701,18 @@ public class AutoMine {
 
         int[] b = boxBounds();
         int vol = (b[1] - b[0] + 1) * (b[3] - b[2] + 1) * (b[5] - b[4] + 1);
-        mc.thePlayer.addChatMessage(new ChatComponentText(EnumChatFormatting.GREEN
+        Toasts.say(EnumChatFormatting.GREEN
                 + "[Auto Mine] Mine-område sat for \"" + prof.displayName()
-                + "\" (" + vol + " blokke). Start botten for at mine her."));
+                + "\" (" + vol + " blokke). Start botten for at mine her.");
     }
 
     private void finishPick(Minecraft mc, CelleConfig cfg, String what, BlockPos pos) {
         cfg.save();
         pickMode = PICK_NONE;
         pendingCorner1 = null;
-        mc.thePlayer.addChatMessage(new ChatComponentText(EnumChatFormatting.GREEN
+        Toasts.say(EnumChatFormatting.GREEN
                 + "[Auto Mine] " + what + " sat til " + posStr(pos)
-                + " for \"" + cfg.activeMineProfile().displayName() + "\"."));
+                + " for \"" + cfg.activeMineProfile().displayName() + "\".");
     }
 
     private static String posStr(BlockPos p) {
@@ -679,8 +738,11 @@ public class AutoMine {
         cleanupLayer = Integer.MIN_VALUE;
         unbreakableBlacklist.clear();
         unbreakableBlacklistTime.clear();
+        idleTried = false;
         clearPath();
     }
+
+    private boolean topSeenOpen;
 
     private void checkMineRefill(Minecraft mc) {
         if (mc.theWorld == null || plan == null || plan.isEmpty()) {
@@ -698,7 +760,10 @@ public class AutoMine {
                     }
                 }
             }
-            if (topCheckCount > 0 && topSolidCount >= (topCheckCount + 1) / 2) {
+            boolean full = topCheckCount > 0 && topSolidCount >= (topCheckCount + 1) / 2;
+            boolean back = full && topSeenOpen;
+            topSeenOpen = !full;
+            if (back) { // open a second ago and full now. Full all along is only a layer somebody else is on.
                 Pathfinder.log("[AutoMine-Reset] Mine refill detected at MAX_Y=" + MAX_Y + "! Restarting plan.");
                 restartPlan(mc);
             }
@@ -727,7 +792,12 @@ public class AutoMine {
             boolean airFrontFeet = mc.theWorld.isAirBlock(frontFeet);
             boolean airFrontHead = mc.theWorld.isAirBlock(frontHead);
 
-            if (airFrontFeet || airFrontHead) {
+            // Only when nothing the client can see accounts for the bump. This used
+            // to fire when EITHER cell ahead was air, which is every step up in the
+            // mine and every wall brushed sideways: the bot then sent dig packets
+            // at the air over the step, a pair a second for as long as it stood
+            // there, and after 1.2s threw its route away.
+            if (airFrontFeet && airFrontHead && nothingSolidTouches(mc)) {
                 if (ghostCollisionTime == 0) {
                     ghostCollisionTime = now;
                 }
@@ -772,6 +842,12 @@ public class AutoMine {
         }
     }
 
+    /** True when no block the client knows of is close enough to the player to have stopped it. */
+    private boolean nothingSolidTouches(Minecraft mc) {
+        AxisAlignedBB grown = mc.thePlayer.getEntityBoundingBox().expand(0.06, 0.0, 0.06).contract(0.0, 0.05, 0.0);
+        return mc.theWorld.getCollidingBoundingBoxes(mc.thePlayer, grown).isEmpty();
+    }
+
     private void doMine(Minecraft mc) {
         refreshBox(); // keep the live box (and START) in sync with the configured area
         recordBroken(mc); // note blocks we just finished breaking (for our-drop matching)
@@ -781,6 +857,9 @@ public class AutoMine {
                 MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
 
         checkGhostBlocks(mc, feet);
+        if (tick % 10 == 0) {
+            findOre(mc, feet);
+        }
 
         if (target == null || mc.theWorld.isAirBlock(target)) {
             target = planTarget(mc);
@@ -793,28 +872,12 @@ public class AutoMine {
             target = planTarget(mc);
         }
 
-        // Holes are handled by AVOIDANCE, not layer-skipping: a layer with a pit
-        // in it still gets fully mined top-to-bottom - the bot just never WALKS
-        // over the pit (straightWalkSafe below forces the pathfinder, which
-        // routes around drops, whenever the beeline would cross a hole).
-
-        // Layer safety (4A): if another player has mined a pit under us and we've
-        // dropped well below our working layer, don't fight to climb back - adopt the
-        // layer we landed on and mine there (join their layer).
-        if (target != null && nearBox(mc, 1)) {
-            int feetY = MathHelper.floor_double(mc.thePlayer.posY);
-            if (feetY >= MIN_Y && feetY <= MAX_Y && feetY < currentLayerY - 1) {
-                skipToLayer(feetY);
-                currentLayerY = feetY;
-                target = planTarget(mc);
-            }
-        }
-
         // Stuck Detection and Recovery
         double px = mc.thePlayer.posX;
         double py = mc.thePlayer.posY;
         double pz = mc.thePlayer.posZ;
-        boolean walking = (path != null) || (mc.gameSettings.keyBindForward.isKeyDown());
+        // Standing still to dig a way through is work, not being stuck.
+        boolean walking = ((path != null) || (mc.gameSettings.keyBindForward.isKeyDown())) && pathDigging == null;
 
         if (walking) {
             double distSq = (px - lastUnstuckX) * (px - lastUnstuckX)
@@ -829,8 +892,7 @@ public class AutoMine {
                 if (System.currentTimeMillis() - stuckTime > 3000) { // stuck for 3 seconds!
                     // Trigger unstuck action!
                     if (System.currentTimeMillis() - lastUnstuckTime > 5000) {
-                        mc.thePlayer.addChatMessage(new ChatComponentText(
-                                EnumChatFormatting.RED + "[Auto Mine] Sidder fast! Prøver at hoppe/rekalkulere..."));
+                        Toasts.say(EnumChatFormatting.RED + "[Auto Mine] Sidder fast! Prøver at hoppe/rekalkulere...");
                         // 1. Try to jump
                         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
                         // 2. Clear path and target to force pathfinder recalculation
@@ -857,10 +919,20 @@ public class AutoMine {
             // Whole plan cleared - idle. Every second, if the mine reset (blocks are
             // back), start the pattern over from the top. Checked from anywhere, so
             // it resumes even when we're standing outside the box on a reset.
+            // With nothing left to mine, what is lying about is still worth having.
+            if (nearBox(mc, 1.0) && fetchIron(mc, feet, true)) {
+                return;
+            }
+            // The mine is empty until it is filled up again. Time to empty the bag,
+            // rather than leave in the middle of the next round to do it.
+            if (!idleTried && finished && startIdleTrip(mc)) {
+                return;
+            }
             stopMining(mc);
             stopWalk(mc);
             if (tick % 20 == 0 && mineIsFull(mc)) {
                 planIndex = 0;
+                idleTried = false;
                 finished = false;
                 planIndexSince = System.currentTimeMillis();
                 currentLayerY = MAX_Y;
@@ -894,13 +966,71 @@ public class AutoMine {
             leftoverStart = 0;
         }
 
+        // HOLES. A hole is ground lower than the floor of the layer being mined:
+        // a pit somebody else dug. Three things are done about them.
+        //
+        // 1. Not walking in. Every straight walk the bot takes, to a block, to its
+        //    iron, or the last step closer while mining, is first followed over the
+        //    ground (groundHolds), and if it would step down into a hole the walk
+        //    is not taken: the block is mined from where the bot stands, or the
+        //    pathfinder finds the way round. A layer with pits in it still gets
+        //    mined right through.
+        // 2. Not making one under itself (wouldDropMe).
+        // 3. Getting out. This used to be "join their layer": start a new layer
+        //    at the bottom, which meant widening the pit from inside it and
+        //    leaving everything above unmined, and before that could even start
+        //    the old escape held the jump key down for good. With "Hul-udbrud" on
+        //    (the default) the layer stays the layer and the block stays the
+        //    target. That block is now two or more above, so the travel code
+        //    below plans a route up to it; there is none on foot out of a pit,
+        //    so the route is dug: a staircase (Pathfinder rule 19). With it off,
+        //    the old joining of the layer is what happens.
+        // (This sits after the layer has been settled above, not before: straight
+        // after a restart the layer still reads as the top one for a tick, and
+        // from down in the mine that looked like the deepest hole there is.)
+        boolean down = inHole(mc, feet) && feet.getY() < currentLayerY - 1 && mc.thePlayer.onGround;
+        if (down && !escapesHoles()) {
+            skipToLayer(feet.getY());
+            currentLayerY = feet.getY();
+            target = planTarget(mc);
+            if (target == null) {
+                stopMining(mc);
+                stopWalk(mc);
+                return; // nothing left down here: the idle branch above takes over next tick
+            }
+            down = false;
+        }
+        if (down) {
+            // Climbing out is not being stuck on a block: do not let the block be
+            // given up on while we are on our way back to it.
+            planIndexSince = System.currentTimeMillis();
+            if (!climbingOut) {
+                climbingOut = true;
+                Pathfinder.log("[AutoMine-Hole] in a hole at " + feet + ", layer is " + currentLayerY + ". Climbing out.");
+            }
+        } else if (climbingOut && !inHole(mc, feet)) {
+            climbingOut = false;
+            Pathfinder.log("[AutoMine-Hole] out of the hole at " + feet + ".");
+        }
+
         // Outside the mine outline (e.g. after buying a pickaxe, depositing, or a
         // reset teleport) - pathfind back to the start corner (routes around walls
         // it can't just jump).
         if (!nearBox(mc, 1.0)) {
+            if (phase != Phase.DESTINATION) {
+                travelSince = System.currentTimeMillis();
+            }
             phase = Phase.DESTINATION;
             stopMining(mc);
-            navigate(mc, START, 1.0);
+            // Straight to the block, not by way of the first corner: that was often the
+            // far end of the mine. The corner is for when there is no way to the
+            // block, or the mine is too far off to have been sent to us.
+            boolean direct = mc.theWorld.isBlockLoaded(target, false) && target.distanceSq(feet) < 48 * 48
+                    && (pathMisses < 2 || !target.equals(pathGoal)) && System.currentTimeMillis() > cornerUntil;
+            if (!direct && System.currentTimeMillis() > cornerUntil) {
+                cornerUntil = System.currentTimeMillis() + 10000;
+            }
+            navigate(mc, direct ? target : START, direct ? 2.0 : 1.0);
             return;
         }
 
@@ -913,36 +1043,41 @@ public class AutoMine {
         double distToTarget = closestDist(mc, target);
         boolean verticalOff = (target.getY() > feet.getY() + 1) || (target.getY() < feet.getY() - 1);
         double reach = MassiveOsFreakyAddons.config.autoMineReach;
-        if (!verticalOff && distToTarget <= reach) {
+        // Still hanging on a ladder is not arriving, however near the block is.
+        // Arriving drops the route, and with it everything that knows about
+        // ladders: the bot let go, slid past the layer to the bottom of the
+        // shaft, climbed back up to the block, "arrived", and slid down again.
+        boolean hanging = mc.thePlayer.isOnLadder() && !mc.thePlayer.onGround;
+        if (!verticalOff && distToTarget <= reach && !hanging) {
+            if (phase != Phase.MINING && System.currentTimeMillis() - travelSince > 1000) {
+                // The stall timers count time spent MINING a block, and they were
+                // started when the block was picked. After a trip to the deposit the
+                // walk back had used them up, so the first block was written off as a
+                // ghost the moment we arrived, unmined. Start them on arrival. Only
+                // after a real walk, though: flicking in and out of reach of a block
+                // that will not break must not keep it alive.
+                long now = System.currentTimeMillis();
+                planIndexSince = now;
+                if (leftoverStart > 0) {
+                    leftoverStart = now;
+                }
+            }
             phase = Phase.MINING;
         } else {
+            if (phase != Phase.DESTINATION) {
+                travelSince = System.currentTimeMillis();
+            }
             phase = Phase.DESTINATION;
         }
         // Within DESTINATION, a live path (or a level gap, or a hole in the
         // straight line) means follow the planner; otherwise walk straight at
         // the target. The hole check is what keeps the bot OUT of player-dug
         // pits without skipping the layer: the A* routes around drops.
-        boolean needPath = (path != null) || verticalOff
+        boolean needPath = (path != null) || verticalOff || hanging
                 || (phase == Phase.DESTINATION && !straightWalkSafe(mc, feet, target));
 
-        // Sweep up OUR dropped items if nearby (setting-gated or aggressively in Crazy Mode)
-        boolean crazy = MassiveOsFreakyAddons.config.autoMineCrazy;
-        boolean collect = crazy || (MassiveOsFreakyAddons.config.autoMineCollectDrops == null || MassiveOsFreakyAddons.config.autoMineCollectDrops);
-        EntityItem drop = (!collect || System.currentTimeMillis() < skipDropsUntil) ? null : currentDrop(mc);
-
-        if (drop != null && (crazy || phase == Phase.DESTINATION)) {
-            if (chaseSince == 0) chaseSince = System.currentTimeMillis();
-            if (System.currentTimeMillis() - chaseSince > (crazy ? 3000 : 5000)) {
-                skipDropsUntil = System.currentTimeMillis() + 2000;
-                chaseSince = 0;
-            } else {
-                stopMining(mc);
-                aimAtEntity(mc, drop);
-                approach(mc, drop.posX, drop.posZ, crazy); // Sprint aggressively for our iron drop in crazy mode
-                return;
-            }
-        } else {
-            chaseSince = 0;
+        if (fetchIron(mc, feet, phase == Phase.DESTINATION)) {
+            return;
         }
 
         if (phase == Phase.DESTINATION) {
@@ -970,9 +1105,11 @@ public class AutoMine {
         // Mine-afstand: walk closer to the target block if farther than autoMineApproachDist,
         // otherwise halt movement keys and remain stationed at the configured distance.
         double approachDist = MassiveOsFreakyAddons.config.autoMineApproachDist;
-        if (distToTarget > approachDist) {
+        if (distToTarget > approachDist && groundHolds(mc, target.getX() + 0.5, target.getZ() + 0.5, 1.5)) {
             approach(mc, target.getX() + 0.5, target.getZ() + 0.5);
         } else {
+            // Near enough, or the way nearer is over a hole: the block is within
+            // reach either way, so it is mined from here.
             stopWalk(mc);
         }
 
@@ -1020,6 +1157,19 @@ public class AutoMine {
                         + " distT=" + String.format("%.2f", distToTarget)
                         + " distL=" + String.format("%.2f", distToLooked) + " reach=" + reach);
             }
+            if (wouldDropMe(mc, looked)) {
+                // The block under our feet, with nothing beneath it. Leave it for
+                // two minutes: by then we are standing somewhere else.
+                if (unbreakableBlacklist.add(looked)) {
+                    Pathfinder.log("[AutoMine-Hole] " + looked + " is all that is holding us up, leaving it.");
+                }
+                unbreakableBlacklistTime.put(looked, System.currentTimeMillis());
+                stopMining(mc);
+                if (looked.equals(target)) {
+                    target = null;
+                }
+                return;
+            }
             mineLookedAt(mc, looked, (mop != null && looked.equals(mop.getBlockPos())) ? mop.sideHit : EnumFacing.UP);
         } else {
             if (belowLayer && tick % 10 == 0) {
@@ -1029,6 +1179,53 @@ public class AutoMine {
             // Stationed at destination, waiting for crosshair to settle on target
             stopMining(mc);
         }
+    }
+
+    /**
+     * Go and get a piece of our iron, if there is one that needs going after
+     * (see the note at COLLECT_R). True when this tick was spent on that.
+     *
+     * While mining it waits for the block in hand to break: walking off in the
+     * middle of one throws away the work already done on it. {@code leaving}
+     * says the bot is about to walk away from here anyway, so anything of ours
+     * still on the ground is fetched first.
+     */
+    private boolean fetchIron(Minecraft mc, BlockPos feet, boolean leaving) {
+        boolean crazy = MassiveOsFreakyAddons.config.autoMineCrazy;
+        boolean collect = crazy || (MassiveOsFreakyAddons.config.autoMineCollectDrops == null || MassiveOsFreakyAddons.config.autoMineCollectDrops);
+        EntityItem drop = collect ? currentDrop(mc, leaving || crazy) : null;
+        if (drop != null && !dropWorthTheWalk(mc, feet, drop)) {
+            drop = null;
+        }
+        boolean betweenBlocks = leaving || mining == null;
+        // Never from a ladder: there, forward is up.
+        boolean hanging = mc.thePlayer.isOnLadder() && !mc.thePlayer.onGround;
+        if (drop == null || hanging || !(crazy || betweenBlocks || drop == fetching)) {
+            fetching = null;
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (drop != fetching) {
+            fetching = drop;
+            fetchSince = now;
+        }
+        if (now - fetchSince > (crazy ? 3000 : FETCH_GIVE_UP)) {
+            Pathfinder.log(String.format("[AutoMine-Iron] could not get to the iron at %.1f %.1f %.1f, leaving it for now.",
+                    drop.posX, drop.posY, drop.posZ));
+            ironLeft.put(drop.getEntityId(), now + FETCH_LEAVE);
+            fetching = null;
+            cachedDrop = null;
+            return false;
+        }
+        // Walking off for iron is not being stuck on the block: its clocks wait.
+        planIndexSince = now;
+        if (leftoverStart > 0) {
+            leftoverStart = now;
+        }
+        stopMining(mc);
+        aimAtEntity(mc, drop);
+        approach(mc, drop.posX, drop.posZ, crazy); // crazy mode sprints for it
+        return true;
     }
 
     /**
@@ -1057,7 +1254,9 @@ public class AutoMine {
         boolean onLadder = Pathfinder.isLadder(mc.theWorld, feet) || Pathfinder.isLadder(mc.theWorld, feet.up())
                 || Pathfinder.isLadder(mc.theWorld, feet.down());
 
-        if (onLadder || diff < WALK_ANGLE) {
+        // Not "or on a ladder", as it was: beside the shaft that pushed at whatever
+        // the bot happened to face, and pushing from a ladder cell is climbing.
+        if (diff < WALK_ANGLE) {
             walkForward(mc);
             boolean sprinting = sprint && diff < 12f && !onLadder; // only sprint when well-lined-up and not on ladder
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
@@ -1077,7 +1276,7 @@ public class AutoMine {
      * strict WALK_ANGLE gate still applies from a standstill, and approach() keeps
      * it for in-mine block/drop moves where drifting matters more than flow.
      */
-    private void approachPath(Minecraft mc, double x, double z, boolean sprint) {
+    private void approachPath(Minecraft mc, double x, double z, boolean sprint, boolean hop, boolean climbs, boolean stepUp) {
         double dx = x - mc.thePlayer.posX;
         double dz = z - mc.thePlayer.posZ;
         float wantYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
@@ -1085,7 +1284,7 @@ public class AutoMine {
             mc.thePlayer.rotationYaw = wantYaw; // crazy mode: snap and go
         }
         float diff = Math.abs(MathHelper.wrapAngleTo180_float(wantYaw - mc.thePlayer.rotationYaw));
-        float gate = pathWalking ? WALK_KEEP : WALK_ANGLE;
+        float gate = pathWalking ? WALK_KEEP : PATH_START;
 
         BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
                 MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
@@ -1095,16 +1294,26 @@ public class AutoMine {
         if (onLadder || diff < gate) {
             pathWalking = true;
             walkForward(mc);
+            if (!climbs && !Pathfinder.shouldSwimUp(mc.thePlayer)) {
+                // Pathfinder rule 24: walkForward jumps at any bump, which in the mine
+                // is right, there is always a block to get onto. On a planned route a
+                // bump with nothing to climb is a wall beside us: no hop on the spot.
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            }
+            if (stepUp && !onLadder) {
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true); // Pathfinder rule 30
+            }
             boolean sprinting = sprint && diff < 12f && !onLadder; // only sprint when well-lined-up and not on ladder
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
-            if (sprinting) {
-                boolean ceilingClear = Pathfinder.passable(mc.theWorld, feet.up().up());
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(),
-                        ceilingClear || Pathfinder.shouldSwimUp(mc.thePlayer));
+            // A hop cannot be steered, so it wants the aim closer than a sprint does.
+            if (sprinting && hop && diff < HOP_ANGLE && Pathfinder.passable(mc.theWorld, feet.up().up())) {
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
             }
             pathSprinting = sprinting;
         } else {
+            // Stopped to swing round. Pathfinder rule 25: and stop, rather than coast on.
             stopWalk(mc);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
         }
     }
 
@@ -1124,45 +1333,118 @@ public class AutoMine {
     }
 
     /**
-     * Plan a travel route, preferring an air/ladder path and only carving a mined
-     * staircase when genuinely trapped (no air route exists). Mining is the
-     * last resort, not an equal option - otherwise the bot would mine toward the
-     * goal instead of detouring to the ladder, i.e. "never use the ladder".
+     * Plan a travel route, from the kindest kind to the roughest, and take the
+     * first that gets there:
+     *
+     *  1. On foot and by ladder, dropping no further than costs nothing.
+     *  2. The same, digging through mine blocks where it has to (a staircase
+     *     out of a pit, a step up the far side of a trench).
+     *  3. With drops that hurt, as far as the health allows.
+     *  4. Those, and digging.
+     *
+     * Mining is a last resort, not an equal option - otherwise the bot would
+     * mine toward the goal instead of detouring to the ladder, i.e. "never use
+     * the ladder". And a fall that hurts comes after even that: it used to be
+     * the first choice, so every trip back from the shop ended in a 14 block
+     * jump into the mine past the ladder standing next to it.
      */
     private List<BlockPos> planTravelPath(Minecraft mc, World w, BlockPos feet, BlockPos goal, double reach) {
-        int fall = Pathfinder.safeFall(mc.thePlayer);
-        // 1) Air/ladder route only (no mining). Whenever a clear way up exists, this
-        // is what makes the bot walk to the ladder and climb out instead of digging.
-        List<BlockPos> air = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, fall, false);
-        if (reachesGoal(air, goal, reach)) {
-            return air;
+        int hurt = Pathfinder.safeFall(mc.thePlayer);
+        int free = Math.min(hurt, Pathfinder.FREE_FALL);
+        long now = System.currentTimeMillis();
+        pathMined = false;
+
+        // A search that fails has looked at everywhere it could get to. Inside
+        // the mine the digging search finds every route the plain one would, so
+        // when the plain one has just failed from here there is no point asking
+        // it again for the block next door.
+        List<BlockPos> air = null;
+        boolean skipAir = inBox(goal) && now - airFailedAt < 3000;
+        if (!skipAir) {
+            air = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, free, false);
+            if (arrives(air, goal, reach) && !Pathfinder.endsHanging(w, air)) {
+                return air;
+            }
+            airFailedAt = now;
         }
-        // 2) The air route can't reach the goal (walled in at the bottom). Carve a
-        // mined staircase out, but keep the air route if it still gets closer.
-        List<BlockPos> mined = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, fall, true);
+        List<BlockPos> mined = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, free, true);
+        if (arrives(mined, goal, reach) && (!Pathfinder.endsHanging(w, mined) || arrives(air, goal, reach))) {
+            if (Pathfinder.endsHanging(w, mined)) {
+                return air; // nothing to stand on near it either way: no reason to dig
+            }
+            pathMined = true;
+            return mined;
+        }
+        if (hurt > free) {
+            List<BlockPos> fall = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, hurt, false);
+            if (arrives(fall, goal, reach)) {
+                Pathfinder.log("[AutoMine-Path] no way to " + goal + " without a fall that hurts, taking it.");
+                return fall;
+            }
+            List<BlockPos> fallMined = Pathfinder.findPath(w, feet, goal, reach, PATH_BUDGET, hurt, true);
+            if (arrives(fallMined, goal, reach)) {
+                pathMined = true;
+                return fallMined;
+            }
+        }
+        // Nothing gets there. Take whichever of the gentle two ends nearest, as
+        // long as it does not end at the bottom of a hole: "as near as I can get"
+        // is no reason to climb into one.
+        if (endsInHole(air)) {
+            air = null;
+        }
+        if (endsInHole(mined)) {
+            mined = null;
+        }
         if (mined == null || mined.isEmpty()) {
             return air;
         }
-        if (air == null || air.isEmpty()) {
-            return mined;
+        if (air != null && !air.isEmpty() && endDistSq(air, goal) <= endDistSq(mined, goal)) {
+            return air;
         }
-        double airEnd = endDistSq(air, goal);
-        double minedEnd = endDistSq(mined, goal);
-        return airEnd <= minedEnd ? air : mined;
+        pathMined = true;
+        return mined;
     }
 
-    /** True if this path's last waypoint lands within reach of the goal. */
-    private static boolean reachesGoal(List<BlockPos> path, BlockPos goal, double reach) {
+    /** True if this path's last waypoint is where the search counts the goal as reached. */
+    private static boolean arrives(List<BlockPos> path, BlockPos goal, double reach) {
+        return path != null && !path.isEmpty() && endDistSq(path, goal) <= reach * reach;
+    }
+
+    private boolean endsInHole(List<BlockPos> path) {
         if (path == null || path.isEmpty()) {
             return false;
         }
-        double r = reach + 1.0;
-        return endDistSq(path, goal) <= r * r;
+        BlockPos end = path.get(path.size() - 1);
+        return inFootprint(end.getX(), end.getZ()) && end.getY() < currentLayerY && end.getY() >= MIN_Y;
     }
 
     private static double endDistSq(List<BlockPos> path, BlockPos goal) {
         BlockPos end = path.get(path.size() - 1);
         return end.distanceSq(goal.getX(), goal.getY(), goal.getZ());
+    }
+
+    /** Plan the route to {@code goal} afresh from where the player stands. */
+    private void replan(Minecraft mc, World w, BlockPos feet, BlockPos goal, double reach, long now) {
+        long began = System.nanoTime();
+        // Mid-hop, on a slab, against a fence: plan from the cell really stood in (Pathfinder rule 38).
+        feet = Pathfinder.startCell(w, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
+        path = planTravelPath(mc, w, feet, goal, reach);
+        pathIndex = 0;
+        pathSearchAt = now;
+        boolean found = path != null && !path.isEmpty();
+        // One line per search, so the log shows what each one cost in the real game.
+        Pathfinder.log("[AutoMine-Path] " + feet + " -> " + goal + ": "
+                + (found ? path.size() + " waypoints" + (pathMined ? ", digging" : "") : "no route")
+                + ", " + Pathfinder.lastExpanded + " nodes, " + (System.nanoTime() - began) / 1000000 + " ms");
+        if (!found) {
+            pathMisses++;
+            pathSound = false;
+            return;
+        }
+        pathMisses = 0;
+        pathProgressAt = now;
+        pathSound = Pathfinder.pathWhole(w, path, pathMined);
     }
 
     /**
@@ -1189,21 +1471,34 @@ public class AutoMine {
         long now = System.currentTimeMillis();
         if (pathGoal == null || !pathGoal.equals(goal)) {
             // New destination - search right away.
-            path = planTravelPath(mc, w, feet, goal, reach);
             pathGoal = goal;
-            pathIndex = 0;
-            pathSearchAt = now;
-            if (path != null) {
-                pathProgressAt = now;
+            pathMisses = 0;
+            pathTighten = 0.0;
+            replan(mc, w, feet, goal, reach, now);
+        }
+        double asked = reach;
+        reach = asked - pathTighten; // see the end-of-route case below
+        if (path == null) {
+            // No route yet. A search that finds nothing has run its whole budget, and
+            // the world rarely changes in a second: retry after 1s, then 2s, then 4s.
+            if (now - pathSearchAt >= 1000L << Math.min(Math.max(pathMisses - 1, 0), 2)) {
+                replan(mc, w, feet, goal, reach, now);
             }
-        } else if ((path == null || now - pathProgressAt > 3000) && now - pathSearchAt >= 1000) {
-            // No path yet, or stuck - re-search (throttled so the A* isn't run every tick).
-            path = planTravelPath(mc, w, feet, goal, reach);
-            pathSearchAt = now;
-            pathIndex = 0;
-            if (path != null) {
-                pathProgressAt = now;
+        } else if (now - pathProgressAt > 3000) {
+            // Stuck - re-search (throttled so the A* isn't run every tick).
+            if (now - pathSearchAt >= 1000) {
+                replan(mc, w, feet, goal, reach, now);
             }
+        } else if (pathSound && now - pathSearchAt >= REPLAN_BROKEN
+                && Pathfinder.pathBroken(w, path, pathIndex, pathMined)) {
+            // Pathfinder rule 20: the mine refilled, or someone dug the floor out
+            // from under the route. Plan again now, not after 3s of being stuck.
+            Pathfinder.log("[AutoMine-Replan] route broken ahead of waypoint " + pathIndex + ", planning again.");
+            replan(mc, w, feet, goal, reach, now);
+        } else if (now - pathSearchAt >= REPLAN_BROKEN
+                && Pathfinder.offRoute(w, feet, mc.thePlayer.onGround, path, pathIndex)) {
+            Pathfinder.log("[AutoMine-Replan] on a ladder the route does not use, planning again.");
+            replan(mc, w, feet, goal, reach, now);
         }
 
         if (path == null || path.isEmpty()) {
@@ -1221,103 +1516,127 @@ public class AutoMine {
             pathProgressAt = System.currentTimeMillis();
         }
         if (pathIndex >= path.size()) {
-            // Reached the end of a partial path but not the goal yet - re-plan from
-            // here right away (new chunks loaded as we walked), like PathWalker does,
-            // instead of standing frozen for the re-search throttle.
-            path = planTravelPath(mc, w, feet, goal, reach);
-            pathSearchAt = now;
-            pathIndex = 0;
+            BlockPos end = path.get(path.size() - 1);
+            double ex = end.getX() + 0.5 - mc.thePlayer.posX, ez = end.getZ() + 0.5 - mc.thePlayer.posZ;
+            if (endDistSq(path, goal) > reach * reach) {
+                // Reached the end of a partial path but not the goal yet - re-plan from
+                // here right away (new chunks loaded as we walked), like PathWalker does,
+                // instead of standing frozen for the re-search throttle. But not every
+                // tick: when the next route ends here as well, that is a whole search
+                // twenty times a second.
+                if (now - pathSearchAt < REPLAN_BROKEN) {
+                    stopWalk(mc);
+                    return;
+                }
+                replan(mc, w, feet, goal, reach, now);
+            } else if (ex * ex + ez * ez > 0.35 * 0.35) {
+                // A whole route, and its last waypoint was ticked off from up to 0.8
+                // away like any other. Walk it out: planning again from here only
+                // hands back "you are there" while the caller, who measures from the
+                // eyes, says not quite, every tick.
+                pathIndex = path.size() - 1;
+            } else if (now - pathSearchAt >= 1000) {
+                // Standing on the end of a whole route and still being sent on: the
+                // caller wants us nearer than the reach it asked for. Ask for less.
+                double tighter = Math.min(pathTighten + 0.5, Math.max(0.0, asked - 1.0));
+                if (tighter > pathTighten) {
+                    Pathfinder.log("[AutoMine-Path] at the end of the route and not there yet, planning "
+                            + tighter + " closer.");
+                }
+                pathTighten = tighter;
+                reach = asked - pathTighten;
+                replan(mc, w, feet, goal, reach, now);
+            } else {
+                stopWalk(mc);
+                return;
+            }
             if (path == null || path.isEmpty()) {
                 stopWalk(mc);
                 return; // no route from here - the throttled re-search above retries
             }
-            pathProgressAt = now;
         }
-        BlockPos step = Pathfinder.getLineOfSightTarget(w, feet, path, pathIndex);
+        BlockPos step = Pathfinder.getLineOfSightTarget(w, feet, path, pathIndex,
+                mc.thePlayer.posX, mc.thePlayer.posZ);
         BlockPos ladderPos = Pathfinder.getClimbableLadder(w, feet, step);
 
-        // If the path contains blocks we need to break through (not passable):
-        if (!Pathfinder.passable(w, step) || !Pathfinder.passable(w, step.up())) {
-            BlockPos toBreak = !Pathfinder.passable(w, step) ? step : step.up();
+        // A block in the way of the next move (Pathfinder rule 19): the step itself,
+        // the ceiling over us for a hop up, the column down to a lower step.
+        BlockPos toBreak = Pathfinder.obstruction(w, feet, step, pathMined);
+        if (toBreak != null) {
             stopWalk(mc);
+            if (!isMinableBlock(w, toBreak)) {
+                // Not ours to dig: it is outside the mine, so the route is stale.
+                // Punching at it got us nowhere and looked like a bot doing it.
+                if (now - pathSearchAt >= REPLAN_BROKEN) {
+                    Pathfinder.log("[AutoMine-Replan] " + toBreak + " is in the way and not a mine block, planning again.");
+                    replan(mc, w, feet, goal, reach, now);
+                }
+                return;
+            }
             if (ladderPos != null) {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
+            }
+            if (!toBreak.equals(pathDigging)) {
+                // On to the next block: that is progress, even though no waypoint
+                // has been ticked off.
+                pathDigging = toBreak;
+                pathDiggingSince = now;
+                pathProgressAt = now;
+            } else if (now - pathDiggingSince > DIG_GIVE_UP) {
+                // It will not break: protected, or the server keeps putting it back.
+                // Mark it and plan a way that does not go through it, or the bot
+                // stands here hitting it until someone notices.
+                Pathfinder.log("[AutoMine-Replan] " + toBreak + " will not break, planning a way round it.");
+                unbreakableBlacklist.add(toBreak);
+                unbreakableBlacklistTime.put(toBreak, now);
+                pathDigging = null;
+                stopMining(mc);
+                replan(mc, w, feet, goal, reach, now);
+                return;
             }
             aimAt(mc, toBreak);
             mineLookedAt(mc, toBreak, EnumFacing.UP);
             return;
         }
+        pathDigging = null;
 
-        // Climbing a ladder: the up/down DECISION is shared with PathWalker and
-        // AutoFollow (Pathfinder.climbDecision, rule 11 in Pathfinder) so the three
-        // bots can never drift apart again; only the key-pressing below stays local.
-        Pathfinder.Climb climb = Pathfinder.climbDecision(w, feet, step, ladderPos, mc.thePlayer.posY);
-        boolean up = climb == Pathfinder.Climb.UP;
-        boolean down = climb == Pathfinder.Climb.DOWN;
-
-        if (ladderPos != null) {
-            Pathfinder.log("[AutoMine-Ladder] feet=" + feet + " step=" + step + " ladderPos=" + ladderPos + " posY="
-                    + mc.thePlayer.posY + " up=" + up + " down=" + down);
+        // A gap to jump, or a ladder: which keys is settled in Pathfinder (rules 11,
+        // 27, 32 to 34), the same for all three bots, so they cannot drift apart.
+        Pathfinder.Keys keys = Pathfinder.leapKeys(w, mc.thePlayer, feet, path, pathIndex);
+        boolean leaping = keys != null;
+        if (keys == null) {
+            keys = Pathfinder.ladderKeys(w, mc.thePlayer, feet, path, pathIndex, step);
         }
-
-        if (up) {
-            EnumFacing into = Pathfinder.ladderInto(w, ladderPos);
-            Pathfinder.log("[AutoMine-Ladder] UP into=" + into);
-            if (into != null) {
-                // Snap to face the wall and push in EVERY tick. On a ladder, any tick
-                // we're not pushing into the wall we slide back down, so we can't
-                // afford an eased turn or a facing gate here.
-                float y = Pathfinder.yawOf(into);
-                mc.thePlayer.rotationYaw = y;
-                tYaw = y;
-                tPitch = 0f;
-                climbForward(mc);
-                // Bottom mount: the column's lowest rung can start a block above the
-                // floor. 1.8.9's isOnLadder() reads the FEET block, so standing under
-                // the rung pushing into the wall does nothing (the log showed 3s
-                // pinned at posY=40 until the stuck-jump saved it). Hop so the feet
-                // enter the rung cell and the climb engages.
-                if (!Pathfinder.isLadder(w, feet) && mc.thePlayer.onGround) {
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
-                }
-                return;
+        if (keys != null) {
+            if (tick % 5 == 0 || leaping && keys.jump) {
+                Pathfinder.log(String.format("[AutoMine-%s] at %.2f %.2f %.2f step=%s%s%s", leaping ? "Leap" : "Ladder",
+                        mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, step,
+                        keys.forward ? " forward" : "", keys.jump ? " jump" : ""));
             }
-        } else if (down) {
-            EnumFacing into = Pathfinder.ladderInto(w, ladderPos);
-            Pathfinder.log("[AutoMine-Ladder] DOWN into=" + into);
-            if (into != null) {
-                if (mc.thePlayer.onGround) {
-                    // Still standing on solid ground (the rim beside the shaft, or a
-                    // rung edge). Releasing all keys here just freezes on the ledge -
-                    // the 21:20 log showed the bot parked at (34,60) for 8+ seconds
-                    // this way. Walk toward the ladder cell until we drop into the
-                    // column; only then does sliding make sense.
-                    double cx = ladderPos.getX() + 0.5;
-                    double cz = ladderPos.getZ() + 0.5;
-                    float wy = (float) (Math.toDegrees(Math.atan2(cz - mc.thePlayer.posZ, cx - mc.thePlayer.posX))
-                            - 90.0);
-                    mc.thePlayer.rotationYaw = wy;
-                    tYaw = wy;
-                    tPitch = 0f;
-                    climbForward(mc);
-                } else {
-                    // Airborne in the column - face the wall and release everything
-                    // to slide down safely in 1.8.9.
-                    float y = Pathfinder.yawOf(into);
-                    mc.thePlayer.rotationYaw = y;
-                    tYaw = y;
-                    tPitch = 0f;
-                    stopWalk(mc);
-                }
-                return;
-            }
+            // At once, never eased: on a ladder a tick spent turning is a tick of sliding down.
+            mc.thePlayer.rotationYaw = keys.yaw;
+            tYaw = keys.yaw;
+            tPitch = leaping ? 20f : 0f;
+            stopWalk(mc);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
+            return;
         }
 
         aimAlong(mc, step);
-        // Sprint hysteresis: start on a 4-step straight, but once sprinting keep it
-        // across short 2-step jogs so the FOV doesn't pump on and off constantly.
-        approachPath(mc, step.getX() + 0.5, step.getZ() + 0.5,
-                Pathfinder.straightRun(path, pathIndex, pathSprinting ? 2 : 4));
+        if (Pathfinder.isLadder(w, feet) && !mc.thePlayer.onGround) {
+            // Stepping off a ladder sideways. Forward is held all the while on a
+            // ladder, so turn at once: eased round from facing the wall, the first
+            // half second of "forward" was into the wall, which is climbing.
+            mc.thePlayer.rotationYaw = tYaw;
+        }
+        // Pathfinder rule 23: run only where there is room to stop. More room is
+        // asked to start a sprint than to keep one, so the FOV doesn't pump.
+        double px = mc.thePlayer.posX, pz = mc.thePlayer.posZ;
+        boolean sprint = Pathfinder.sprintRoom(step, px, pz, pathSprinting);
+        approachPath(mc, step.getX() + 0.5, step.getZ() + 0.5, sprint,
+                sprint && Pathfinder.hopRoom(w, feet, step, px, pz), Pathfinder.routeClimbs(w, feet, step),
+                Pathfinder.hopStep(w, mc.thePlayer, feet, step));
     }
 
     private void clearPath() {
@@ -1327,6 +1646,8 @@ public class AutoMine {
         path = null;
         pathGoal = null;
         pathIndex = 0;
+        pathMined = false;
+        pathSound = false;
     }
 
     private void mineLookedAt(Minecraft mc, BlockPos pos, EnumFacing side) {
@@ -1363,11 +1684,19 @@ public class AutoMine {
     }
 
     public static boolean isMinableBlock(World w, BlockPos p) {
-        if (!inMineBox(p)) {
+        if (!mayDig(p)) {
             return false;
         }
         net.minecraft.block.Block b = w.getBlockState(p).getBlock();
         return b != Blocks.air && b != Blocks.barrier && b != Blocks.bedrock;
+    }
+
+    /**
+     * Inside the mine, and not a block that has already shown it will not
+     * break. The route planner asks this before it plans to dig through one.
+     */
+    public static boolean mayDig(BlockPos p) {
+        return INSTANCE != null && INSTANCE.inBox(p) && !INSTANCE.unbreakableBlacklist.contains(p);
     }
 
     /**
@@ -1518,6 +1847,7 @@ public class AutoMine {
     }
 
     private void doBuy(Minecraft mc) {
+        leftTheFace();
         stopMining(mc);
 
         if (hasPickaxe(mc)) {
@@ -1527,157 +1857,424 @@ public class AutoMine {
             stopWalk(mc);
             return;
         }
-        if (System.currentTimeMillis() - buyStart > 60000) {
+        if (System.currentTimeMillis() - errandSince > ERRAND_GIVE_UP) {
             buying = false;
-            stopAll(mc);
-            MassiveOsFreakyAddons.config.autoMineEnabled = false;
-            MassiveOsFreakyAddons.config.save();
-            mc.thePlayer.addChatMessage(new ChatComponentText(
-                    "§cAuto Mine: kunne ikke købe en ny hakke - slukket."));
+            giveUp(mc, "kunne ikke købe en ny hakke", shopSign());
+            return;
+        }
+        if (!walkToClick(mc, shopSign(), SignFinder.SHOP)) {
             return;
         }
 
-        if (eyeDist(mc, shopSign()) > 3.3) {
-            navigate(mc, shopSign(), 2.5); // pathfind over/around obstacles
+        // The new pickaxe needs somewhere to go. This used to throw away whatever
+        // was in the first slot, old pickaxe and all. Now an empty slot is held if
+        // there is one, and only a full bag loses anything, from the drop list.
+        if (inventoryFull(mc)) {
+            if (!AutoTrash.INSTANCE.makeRoom(mc)) {
+                buying = false;
+                switchOff(mc);
+                Toasts.say("§cAuto Mine: tasken er fuld, så der er ikke plads til en ny hakke - slukket.");
+            }
             return;
         }
-        stopWalk(mc);
-        clearPath();
-
-        ItemStack firstSlot = mc.thePlayer.inventory.mainInventory[0];
-        if (firstSlot != null) {
-            mc.thePlayer.inventory.currentItem = 0;
-            mc.thePlayer.dropOneItem(true);
-            return;
-        }
-
-        aimAt(mc, shopSign());
-
-        // Aimed at the sign and in reach - right-click it (throttled).
-        MovingObjectPosition mop = mc.objectMouseOver;
-        boolean lookingAtShop = false;
-        if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
-            BlockPos hit = mop.getBlockPos();
-            if (shopSign().equals(hit) ||
-                    (Math.abs(hit.getX() - shopSign().getX()) <= 1 &&
-                            Math.abs(hit.getY() - shopSign().getY()) <= 1 &&
-                            Math.abs(hit.getZ() - shopSign().getZ()) <= 1)) {
-                lookingAtShop = true;
+        for (int i = 0; i < 9; i++) {
+            if (mc.thePlayer.inventory.mainInventory[i] == null) {
+                mc.thePlayer.inventory.currentItem = i;
+                break;
             }
         }
-        if (lookingAtShop && System.currentTimeMillis() - lastBuyClick > 800) {
-            mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld,
-                    mc.thePlayer.getCurrentEquippedItem(), shopSign(), mop.sideHit, mop.hitVec);
-            mc.thePlayer.swingItem();
-            lastBuyClick = System.currentTimeMillis();
-        }
+
+        click(mc, 800);
     }
 
     /**
-     * Walk to the Skraldespand, open the deposit chest (a normal block
-     * interaction),
-     * then stand by and ping the player to shift-click the junk in. We never move
-     * items ourselves - that's what the server flags - so the player does that
-     * part.
+     * Called by every errand that takes the bot away from the block it was
+     * mining, so that coming back counts as arriving (and the stall timers
+     * start afresh) rather than as having stood there mining all along.
      */
-    private void doDeposit(Minecraft mc) {
-        stopMining(mc);
-        if (eyeDist(mc, depositSign()) > 3.3) {
-            navigate(mc, depositSign(), 2.5); // pathfind over/around obstacles
-            return;
+    private void leftTheFace() {
+        if (phase != Phase.DESTINATION) {
+            phase = Phase.DESTINATION;
+            travelSince = System.currentTimeMillis();
         }
-        stopWalk(mc);
-        clearPath();
-        aimAt(mc, depositSign());
-
-        // In reach - right-click the sign to open the Diposit chest (throttled), then
-        // ping the player. Once the chest opens, onTick pauses us (screen open) until
-        // they've deposited and closed it.
-        MovingObjectPosition mop = mc.objectMouseOver;
-        boolean lookingAtSign = false;
-        if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
-            BlockPos hit = mop.getBlockPos();
-            if (depositSign().equals(hit) ||
-                    (Math.abs(hit.getX() - depositSign().getX()) <= 1 &&
-                            Math.abs(hit.getY() - depositSign().getY()) <= 1 &&
-                            Math.abs(hit.getZ() - depositSign().getZ()) <= 1)) {
-                lookingAtSign = true;
-            }
-        }
-        if (lookingAtSign && System.currentTimeMillis() - lastDepositClick > 1000) {
-            mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld,
-                    mc.thePlayer.getCurrentEquippedItem(), depositSign(), mop.sideHit, mop.hitVec);
-            mc.thePlayer.swingItem();
-            lastDepositClick = System.currentTimeMillis();
-        }
-        notifyDeposit(mc);
     }
 
-    private void notifyDeposit(Minecraft mc) {
-        if (!notifiedDeposit) {
-            mc.thePlayer.addChatMessage(new ChatComponentText(
-                    "§eAuto Mine: inventory fuldt - shift-klik dit skrald i Skraldespanden, så fortsætter jeg."));
-            mc.thePlayer.playSound("random.orb", 1f, 1f);
-            notifiedDeposit = true;
+    // ---- errands: the pickaxe sign, the bin, the chest for iron ------------------
+
+    private static final long ERRAND_GIVE_UP = 75000; // no pickaxe and no bin after this long: something is wrong
+    private static final long SPOT_GIVE_UP = 15000;   // a place to stand that takes longer than this to get to
+    private static final int CLICKS_A_SPOT = 4;       // unanswered clicks before trying from another place
+    private static final int IDLE_JUNK = 3;           // stacks of junk worth a trip while the mine is empty
+
+    private BlockPos place = null;       // what is being clicked: the sign itself, not the block that was marked
+    private BlockPos spot = null;        // where to stand to do it
+    private Vec3 seen = null;            // the point on it that can be seen from here
+    private final Set<BlockPos> badSpots = new HashSet<BlockPos>();
+    private long errandSince, placeAt, spotAt, readySince, lastClick, cornerUntil;
+    private int aimedTicks, clicks, clicksHere;
+    private int leastLeft, refusals, fullTimes; // emptying the bag into a chest
+    private boolean idleTrip = false;    // this trip is only because the mine is empty
+    private boolean idleTried = false;
+
+    private void newErrand() {
+        place = null;
+        spot = null;
+        seen = null;
+        badSpots.clear();
+        errandSince = System.currentTimeMillis();
+        placeAt = spotAt = readySince = 0;
+        aimedTicks = clicks = clicksHere = 0;
+        leastLeft = Integer.MAX_VALUE;
+        refusals = fullTimes = 0;
+        idleTrip = false;
+        clearPath();
+    }
+
+    private static BlockPos feetOf(Minecraft mc) {
+        return new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
+                MathHelper.floor_double(mc.thePlayer.posY + 0.01), MathHelper.floor_double(mc.thePlayer.posZ));
+    }
+
+    /**
+     * Get to where {@code marked} can be clicked. True once it can be seen and
+     * reached from here, and the bot is standing still.
+     */
+    private boolean walkToClick(Minecraft mc, BlockPos marked, String[] words) {
+        World w = mc.theWorld;
+        long now = System.currentTimeMillis();
+        BlockPos feet = feetOf(mc);
+        if (!w.isBlockLoaded(marked, false) || eyeDist(mc, marked) > 24) {
+            navigate(mc, marked, 2.5); // too far off to see what is there
+            return false;
+        }
+        if (place == null || clicks == 0 && now - placeAt > 2000) {
+            BlockPos found = SignFinder.find(w, marked, words);
+            if (!found.equals(place)) {
+                Pathfinder.log("[AutoMine-Sign] marked " + marked + ", clicking " + found + " ("
+                        + w.getBlockState(found) + ")");
+                place = found;
+                spot = null;
+            }
+            placeAt = now;
+        }
+
+        Vec3 eyes = new Vec3(mc.thePlayer.posX, mc.thePlayer.posY + mc.thePlayer.getEyeHeight(), mc.thePlayer.posZ);
+        seen = mc.thePlayer.onGround && !badSpots.contains(feet) && eyeDist(mc, place) < SignFinder.REACH + 1
+                ? SignFinder.aim(w, eyes, place) : null;
+        if (seen != null) {
+            stopWalk(mc);
+            clearPath();
+            if (readySince == 0) {
+                readySince = now;
+            }
+            return true;
+        }
+        readySince = 0;
+        aimedTicks = 0;
+
+        if (spot != null && now - spotAt > SPOT_GIVE_UP) {
+            Pathfinder.log("[AutoMine-Sign] never got to " + spot + ", trying another place.");
+            badSpots.add(spot);
+            spot = null;
+            spotAt = 0;
+        }
+        if (spot == null && now - spotAt > 1500) {
+            spotAt = now;
+            spot = pickSpot(mc, w, feet);
+        }
+        if (spot != null) {
+            navigate(mc, spot, 0.5);
+        } else {
+            navigate(mc, place, 2.5); // no way there on foot: let the route dig, and look again nearer by
+        }
+        return false;
+    }
+
+    /** The best place to click from that there is a way to. */
+    private BlockPos pickSpot(Minecraft mc, World w, BlockPos feet) {
+        BlockPos from = new BlockPos(feet.getX(), Pathfinder.groundLevel(w, feet), feet.getZ());
+        List<BlockPos> all = SignFinder.spots(w, place, from, badSpots);
+        if (all.isEmpty() && !badSpots.isEmpty()) {
+            badSpots.clear(); // every place has been tried: start over
+            all = SignFinder.spots(w, place, from, badSpots);
+        }
+        int fall = Math.min(Pathfinder.safeFall(mc.thePlayer), Pathfinder.FREE_FALL);
+        for (int i = 0; i < all.size() && i < 5; i++) {
+            if (arrives(Pathfinder.findPath(w, from, all.get(i), 0.5, PATH_BUDGET, fall, false), all.get(i), 0.5)) {
+                Pathfinder.log("[AutoMine-Sign] standing at " + all.get(i) + " to click " + place + ", "
+                        + all.size() + " places to choose from.");
+                return all.get(i);
+            }
+        }
+        Pathfinder.log("[AutoMine-Sign] " + all.size() + " places to click " + place + " from, no way to them from " + from);
+        return null;
+    }
+
+    /**
+     * Look at the point that was found and right-click, once the crosshair has
+     * been on the sign itself for two ticks. Nothing else is ever clicked.
+     */
+    private void click(Minecraft mc, long pause) {
+        long now = System.currentTimeMillis();
+        double dx = seen.xCoord - mc.thePlayer.posX, dz = seen.zCoord - mc.thePlayer.posZ;
+        double dy = seen.yCoord - (mc.thePlayer.posY + mc.thePlayer.getEyeHeight());
+        tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        tPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
+
+        MovingObjectPosition hit = mc.thePlayer.rayTrace(4.5, 1f);
+        boolean somebody = mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY;
+        boolean on = hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                && place.equals(hit.getBlockPos()) && !somebody;
+        aimedTicks = on ? aimedTicks + 1 : 0;
+
+        boolean answered = now - lastClick > pause;
+        if (clicksHere >= CLICKS_A_SPOT && answered || clicksHere == 0 && now - readySince > 4000) {
+            // Four clicks and nothing, or somebody is standing in the way.
+            BlockPos feet = feetOf(mc);
+            Pathfinder.log("[AutoMine-Sign] no answer at " + feet + " after " + clicksHere + " clicks, trying another place.");
+            badSpots.add(feet);
+            spot = null;
+            spotAt = 0;
+            clicksHere = 0;
+            readySince = 0;
+            return;
+        }
+        if (aimedTicks >= 2 && answered) {
+            mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld,
+                    mc.thePlayer.getCurrentEquippedItem(), place, hit.sideHit, hit.hitVec);
+            mc.thePlayer.swingItem();
+            lastClick = now;
+            clicks++;
+            clicksHere++;
+            Pathfinder.log("[AutoMine-Sign] click " + clicks + " on " + place + " " + hit.sideHit);
+        }
+    }
+
+    /** Off, saying what went wrong, so it can be put right. */
+    private void giveUp(Minecraft mc, String what, BlockPos marked) {
+        BlockPos at = place == null ? marked : place;
+        boolean sign = !mc.theWorld.isBlockLoaded(at, false)
+                || SignFinder.isSign(mc.theWorld, at) || mc.theWorld.getTileEntity(at) != null;
+        String why = !sign ? "Der er intet skilt ved " + posStr(at) + ". Vælg det igen under Mine."
+                : clicks == 0 ? "Den kan ikke komme hen til " + posStr(at) + "."
+                : "Skiltet ved " + posStr(at) + " svarer ikke.";
+        Pathfinder.log("[AutoMine-Sign] gave up on " + at + " after " + clicks + " clicks.");
+        switchOff(mc);
+        Toasts.say("§cAuto Mine: " + what + " - slukket.");
+        Toasts.say("§c[Auto Mine] " + why);
+        mc.thePlayer.playSound("random.orb", 1f, 1f);
+    }
+
+    private void switchOff(Minecraft mc) {
+        stopAll(mc);
+        MassiveOsFreakyAddons.config.autoMineEnabled = false;
+        MassiveOsFreakyAddons.config.save();
+    }
+
+    /** An errand that was only to use the time ends quietly. */
+    private void endIdleTrip(Minecraft mc) {
+        idleTrip = false;
+        depositing = false;
+        storingIron = false;
+        clearPath();
+        stopWalk(mc);
+    }
+
+    /** Walk to the Skraldespand and open it. Once it is open, {@link #emptyInto} does the rest. */
+    private void doDeposit(Minecraft mc) {
+        leftTheFace();
+        stopMining(mc);
+        boolean late = System.currentTimeMillis() - errandSince > ERRAND_GIVE_UP;
+        if (late || fullTimes >= 3) {
+            if (idleTrip) {
+                idleTried = true;
+                endIdleTrip(mc);
+                return;
+            }
+            giveUp(mc, fullTimes >= 3 ? "skraldespanden tager ikke imod mere" : "kunne ikke åbne skraldespanden",
+                    depositSign());
+            return;
+        }
+        if (walkToClick(mc, depositSign(), SignFinder.BIN)) {
+            click(mc, 1000);
         }
     }
 
     /**
-     * Bag is full of iron: walk to the drop-off spot and ping the player to store
-     * it.
+     * Shift-click the junk, or the iron, into the chest that is open, a stack at
+     * a time, and close it when there is no more. A chest that is full gives the
+     * stack back, so when the pile has not got smaller for four clicks it is
+     * closed as well. Before, it clicked the same stack for ever.
+     */
+    private void emptyInto(Minecraft mc, boolean iron) {
+        long now = System.currentTimeMillis();
+        if (now - lastSlotClickTime <= 250) {
+            return;
+        }
+        net.minecraft.inventory.Container container = mc.thePlayer.openContainer;
+        net.minecraft.inventory.Slot first = null;
+        int left = 0;
+        for (net.minecraft.inventory.Slot slot : container.inventorySlots) {
+            if (slot != null && slot.inventory == mc.thePlayer.inventory && slot.getHasStack()
+                    && (iron ? isIron(slot.getStack()) : isJunk(slot.getStack()))) {
+                left += slot.getStack().stackSize;
+                first = first == null ? slot : first;
+            }
+        }
+        if (left < leastLeft) {
+            leastLeft = left;
+            refusals = 0;
+        }
+        if (first == null || refusals >= 4) {
+            if (first != null) {
+                fullTimes++;
+                refusals = 0;
+                Pathfinder.log("[AutoMine-Sign] it takes no more, " + left + " left over.");
+            }
+            mc.thePlayer.closeScreen();
+            clicksHere = 0;  // it did answer
+            lastClick = now; // give it a moment before it is opened again
+            return;
+        }
+        refusals++;
+        mc.playerController.windowClick(container.windowId, first.slotNumber, 0, 1, mc.thePlayer);
+        lastSlotClickTime = now;
+    }
+
+    private static boolean isIron(ItemStack s) {
+        return s != null && s.getItem() == Item.getItemFromBlock(Blocks.iron_ore);
+    }
+
+    /** The chest the player marked as the place for iron, or null when it is only a place. */
+    private static BlockPos ironChest(Minecraft mc) {
+        MineProfile p = profile();
+        BlockPos b = p == null ? null : p.ironPos();
+        return b != null && mc.theWorld.isBlockLoaded(b, false)
+                && mc.theWorld.getTileEntity(b) instanceof net.minecraft.inventory.IInventory ? b : null;
+    }
+
+    /** Full, and not even a begun stack of ore with room in it. */
+    private boolean noRoomForIron(Minecraft mc) {
+        Item ore = Item.getItemFromBlock(Blocks.iron_ore);
+        for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
+            if (s == null || s.getItem() == ore && s.stackSize < s.getMaxStackSize()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The bag is full of iron. If the place for iron is a chest, put it in there
+     * and go on mining. If not, walk to the place and stop, or leave the server.
      */
     private void doStoreIron(Minecraft mc) {
+        leftTheFace();
         stopMining(mc);
-        if (storeIronStart == 0) {
-            storeIronStart = System.currentTimeMillis();
-        }
-        double dx = (ironDrop().getX() + 0.5) - mc.thePlayer.posX;
-        double dz = (ironDrop().getZ() + 0.5) - mc.thePlayer.posZ;
-        if (Math.sqrt(dx * dx + dz * dz) > 1.8 && System.currentTimeMillis() - storeIronStart < 5000) {
-            navigate(mc, ironDrop(), 2.0);
+        boolean late = System.currentTimeMillis() - errandSince > ERRAND_GIVE_UP;
+        boolean chest = ironChest(mc) != null;
+        if (chest && !late && fullTimes < 1) {
+            if (walkToClick(mc, ironDrop(), new String[0])) {
+                click(mc, 1000);
+            }
             return;
         }
-        stopWalk(mc);
-        clearPath();
-        notifyIron(mc);
+        if (idleTrip) {
+            endIdleTrip(mc);
+            return;
+        }
+        if (chest && !noRoomForIron(mc)) {
+            storingIron = false; // the chest is full but the bag is not any more: mine on until it is
+            clearPath();
+            return;
+        }
+        // It used to give up walking after five seconds, wherever it had got to.
+        MineProfile p = profile();
+        if (p != null && p.ironPos() != null && !late && !chest) {
+            double dx = (ironDrop().getX() + 0.5) - mc.thePlayer.posX;
+            double dz = (ironDrop().getZ() + 0.5) - mc.thePlayer.posZ;
+            if (Math.sqrt(dx * dx + dz * dz) > 2.2) {
+                navigate(mc, ironDrop(), 2.0);
+                return;
+            }
+        }
+        Boolean off = MassiveOsFreakyAddons.config.autoMineFullLogOff;
+        if (off == null || off.booleanValue()) {
+            leaveServer(mc, "§c[Auto Mine] Inventaret er fuldt! Disconnecter fra serveren for at beskytte dine ting.");
+            return;
+        }
+        switchOff(mc);
+        Toasts.say("§eAuto Mine: tasken er fuld af jern - slukket.");
+        mc.thePlayer.playSound("random.orb", 1f, 1f);
     }
 
-    private void notifyIron(Minecraft mc) {
-        if (!notifiedIron) {
-            notifiedIron = true;
-            MassiveOsFreakyAddons.config.autoMineEnabled = false;
-            storingIron = false;
-            storeIronStart = 0;
-            stopMining(mc);
-            stopWalk(mc);
+    /** Why the server is to be left, until that has been done. */
+    private String leaving;
 
-            if (mc.thePlayer != null) {
-                mc.thePlayer.addChatMessage(new ChatComponentText(
-                        "§c[Auto Mine] Inventaret er fuldt af jern! Disconnecter fra serveren for at beskytte dit jern."));
-                mc.thePlayer.playSound("random.orb", 1f, 1f);
-            }
-
-            // Disconnect from server cleanly to Main Menu
-            if (mc.theWorld != null) {
-                mc.theWorld.sendQuittingDisconnectingPacket();
-            }
-            mc.loadWorld((net.minecraft.client.multiplayer.WorldClient) null);
-            mc.displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
-        }
+    /**
+     * Leaving takes the player and the world away, so it waits for the start of
+     * the next tick. It used to happen on the spot, and the rest of the tick
+     * went on to look in the bag of a player who was gone, which crashed the game.
+     */
+    private void leaveServer(Minecraft mc, String why) {
+        switchOff(mc);
+        leaving = why;
     }
 
-    private void notifyPickaxe(Minecraft mc) {
-        if (!notifiedPickaxe) {
-            mc.thePlayer.addChatMessage(new ChatComponentText(
-                    "§eAuto Mine: læg en hakke i hotbaren, så fortsætter jeg."));
-            mc.thePlayer.playSound("random.orb", 1f, 1f);
-            notifiedPickaxe = true;
+    private void leave(Minecraft mc) {
+        String why = leaving;
+        leaving = null;
+        if (mc.theWorld == null) {
+            return;
         }
+        mc.theWorld.sendQuittingDisconnectingPacket();
+        mc.loadWorld((net.minecraft.client.multiplayer.WorldClient) null);
+        // The reason stays on the screen. The main menu alone looked like a crash.
+        mc.displayGuiScreen(new net.minecraft.client.gui.GuiDisconnected(
+                new net.minecraft.client.gui.GuiMultiplayer(new net.minecraft.client.gui.GuiMainMenu()),
+                "Auto Mine", Lang.chat(why)));
+    }
+
+    /** When the mine has run out: off to the bin or the chest if there is something to bring. */
+    private boolean startIdleTrip(Minecraft mc) {
+        int stacks = 0;
+        for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
+            stacks += isJunk(s) ? 1 : 0;
+        }
+        boolean bin = stacks >= IDLE_JUNK && eyeDist(mc, depositSign()) < 64;
+        boolean iron = !bin && ironInBag() >= 64 && ironChest(mc) != null && eyeDist(mc, ironDrop()) < 64;
+        idleTried = !bin; // after the bin, look again: there may be iron to bring as well
+        if (!bin && !iron) {
+            return false;
+        }
+        depositing = bin;
+        storingIron = iron;
+        newErrand();
+        idleTrip = true;
+        Pathfinder.log("[AutoMine-Idle] the mine is empty, " + (bin ? "emptying the bag." : "bringing the iron."));
+        return true;
+    }
+
+    private int lastIron = -1;
+    private int ironGot = 0; // since it was switched on
+
+    private void countIron() {
+        int n = ironInBag();
+        if (lastIron >= 0 && n > lastIron) {
+            ironGot += n - lastIron;
+        }
+        lastIron = n;
+    }
+
+    /** Iron an hour since it was switched on, or -1 while it is too early to say. */
+    public static int ironPerHour() {
+        int minutes = minutesRunning();
+        return minutes < 3 ? -1 : INSTANCE.ironGot * 60 / minutes;
     }
 
     /**
-     * Cobblestone, sandstone and lapis are junk; everything else (picks, iron ore)
-     * is kept.
+     * Junk is what the player has put on the drop list, and never a pickaxe.
      */
     private boolean isJunk(ItemStack s) {
         return MassiveOsFreakyAddons.config.isTrash(s);
@@ -1768,9 +2365,9 @@ public class AutoMine {
         mc.displayGuiScreen(null);
         if (mc.thePlayer != null) {
             CelleConfig cfg = MassiveOsFreakyAddons.config;
-            mc.thePlayer.addChatMessage(new ChatComponentText(EnumChatFormatting.GOLD
+            Toasts.say(EnumChatFormatting.GOLD
                     + "[Auto Mine] Højreklik " + what + " for \""
-                    + cfg.activeMineProfile().displayName() + "\"."));
+                    + cfg.activeMineProfile().displayName() + "\".");
         }
     }
 
@@ -1799,8 +2396,7 @@ public class AutoMine {
         pendingCorner1 = null;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null) {
-            mc.thePlayer.addChatMessage(new ChatComponentText(
-                    EnumChatFormatting.GOLD + "[Auto Mine] Højreklik det 1. hjørne af mine-området."));
+            Toasts.say(EnumChatFormatting.GOLD + "[Auto Mine] Højreklik det 1. hjørne af mine-området.");
         }
     }
 
@@ -1809,8 +2405,13 @@ public class AutoMine {
         currentLayerY = MAX_Y;
         plan = new ArrayList<BlockPos>();
         boolean back = false;
-        for (int y = MAX_Y; y >= MIN_Y; y--) {
-            for (int x = MIN_X; x <= MAX_X; x++) {
+        // Each layer runs the other way along x from the one above. They all used to
+        // start at MIN_X, so a layer finished at one end of the mine and the next
+        // began at the other: a walk the length of the mine, 19 times a mine.
+        boolean east = true;
+        for (int y = MAX_Y; y >= MIN_Y; y--, east = !east) {
+            for (int i = 0; i <= MAX_X - MIN_X; i++) {
+                int x = east ? MIN_X + i : MAX_X - i;
                 if (!back) {
                     for (int z = MIN_Z; z <= MAX_Z; z++) {
                         plan.add(new BlockPos(x, y, z));
@@ -1863,8 +2464,17 @@ public class AutoMine {
 
         while (planIndex < plan.size()) {
             BlockPos p = plan.get(planIndex);
-            if (!mc.theWorld.isAirBlock(p) && !unbreakableBlacklist.contains(p)) {
-                currentLayerY = p.getY();
+            // A chunk that has not arrived yet reads as air. Counted as mined, the
+            // whole plan was "done" in the tick after a teleport or a login, and
+            // the bot stood idle until the next reset (unless the mine was more
+            // than half full). A block not known yet is a block still to do.
+            boolean unknown = !mc.theWorld.isBlockLoaded(p, false);
+            if ((unknown || !mc.theWorld.isAirBlock(p)) && !unbreakableBlacklist.contains(p)) {
+                // The layer is NOT moved on here. doMine does that, after sweeping
+                // the layer just finished for blocks that were skipped. A line that
+                // set currentLayerY at this point (added 2026-07-16) meant the layer
+                // had always "already changed" by the time doMine looked, so the
+                // sweep never ran once and skipped blocks stayed until the reset.
                 return p;
             }
             advanceIndex();
@@ -1911,16 +2521,6 @@ public class AutoMine {
             }
         }
         return closest;
-    }
-
-    private boolean isPassableHoleBlock(World w, BlockPos p) {
-        net.minecraft.block.state.IBlockState st = w.getBlockState(p);
-        net.minecraft.block.Block block = st.getBlock();
-        if (block == Blocks.air) {
-            return true;
-        }
-        net.minecraft.util.AxisAlignedBB box = block.getCollisionBoundingBox(w, p, st);
-        return box == null;
     }
 
     /** True if another player is standing directly on or occupying block position p. */
@@ -1973,34 +2573,116 @@ public class AutoMine {
 
     /**
      * True when the straight beeline from the player to the target crosses no
-     * hole (a 3+ deep drop under the walking level) and no standing player.
-     * When false, the caller routes with the pathfinder instead to detour around.
+     * hole and no standing player. When false, the caller routes with the
+     * pathfinder instead to detour around.
      */
     private boolean straightWalkSafe(Minecraft mc, BlockPos feet, BlockPos target) {
         if (isPathBlockedByPlayer(mc, feet, target)) {
             Pathfinder.log("[AutoMine-Detour] Player in walking path to " + target + ", routing detour with pathfinder...");
             return false; // player standing in path - route around them
         }
+        return groundHolds(mc, target.getX() + 0.5, target.getZ() + 0.5, 64.0);
+    }
+
+    private boolean inFootprint(int x, int z) {
+        return x >= MIN_X && x <= MAX_X && z >= MIN_Z && z <= MAX_Z;
+    }
+
+    /**
+     * The lowest feet level that is still "on the layer": standing on the layer
+     * below the one being mined. Lower than this, inside the mine, is a hole
+     * somebody dug.
+     */
+    private int workFloor() {
+        return currentLayerY;
+    }
+
+    /** Standing in a hole: inside the mine, on ground lower than the floor of the working layer. */
+    private boolean inHole(Minecraft mc, BlockPos feet) {
+        return inFootprint(feet.getX(), feet.getZ()) && feet.getY() >= MIN_Y
+                && Pathfinder.groundLevel(mc.theWorld, feet) < workFloor();
+    }
+
+    /**
+     * Can the bot walk the first {@code far} blocks of the straight line to
+     * (tx,tz) and keep its feet? The line is followed over the ground a column
+     * at a time, up and down single steps as the half-mined layer has them. It
+     * fails at a wall, at a drop of two or more, and at any step down below
+     * the floor of the working layer, which is how a pit somebody else dug
+     * looks from the edge. The columns either side of the line, where the
+     * player's shoulders are, must not be holes either: a line is never walked
+     * exactly.
+     *
+     * The old check only looked for drops three deep, on the line and nowhere
+     * else, and only when travelling. The short walks between one block and the
+     * next while mining had no check at all, and that is where the bot fell in.
+     */
+    private boolean groundHolds(Minecraft mc, double tx, double tz, double far) {
         World w = mc.theWorld;
-        double dx = (target.getX() + 0.5) - mc.thePlayer.posX;
-        double dz = (target.getZ() + 0.5) - mc.thePlayer.posZ;
+        double px = mc.thePlayer.posX, pz = mc.thePlayer.posZ;
+        BlockPos feet = new BlockPos(MathHelper.floor_double(px), MathHelper.floor_double(mc.thePlayer.posY),
+                MathHelper.floor_double(pz));
+        int level = Pathfinder.groundLevel(w, feet);
+        // Already down a hole: it may walk about in it, just not further down.
+        int floor = Math.min(level, workFloor());
+        double dx = tx - px, dz = tz - pz;
         double len = Math.sqrt(dx * dx + dz * dz);
-        if (len < 0.5) {
+        if (len < 0.3) {
             return true;
         }
-        int steps = (int) Math.ceil(len * 2); // sample every half block
-        for (int i = 1; i <= steps; i++) {
-            double t = (double) i / steps;
-            int cx = MathHelper.floor_double(mc.thePlayer.posX + dx * t);
-            int cz = MathHelper.floor_double(mc.thePlayer.posZ + dz * t);
-            BlockPos p1 = new BlockPos(cx, feet.getY() - 1, cz);
-            BlockPos p2 = new BlockPos(cx, feet.getY() - 2, cz);
-            BlockPos p3 = new BlockPos(cx, feet.getY() - 3, cz);
-            if (isPassableHoleBlock(w, p1) && isPassableHoleBlock(w, p2) && isPassableHoleBlock(w, p3)) {
-                return false; // 3+ deep drop on the line - go around it
+        dx /= len;
+        dz /= len;
+        double walk = Math.min(len, far);
+        int lastX = feet.getX(), lastZ = feet.getZ();
+        for (double d = 0.25; d <= walk + 0.01; d += 0.25) {
+            double cx = px + dx * d, cz = pz + dz * d;
+            int bx = MathHelper.floor_double(cx), bz = MathHelper.floor_double(cz);
+            if (bx != lastX || bz != lastZ) {
+                int next = Pathfinder.footing(w, bx, bz, level);
+                if (next == Pathfinder.WALL || next == Pathfinder.HOLE || (next < floor && inFootprint(bx, bz))) {
+                    return false;
+                }
+                level = next;
+                lastX = bx;
+                lastZ = bz;
+            }
+            for (int side = -1; side <= 1; side += 2) {
+                int ox = MathHelper.floor_double(cx - dz * 0.3 * side), oz = MathHelper.floor_double(cz + dx * 0.3 * side);
+                if (ox == bx && oz == bz) {
+                    continue;
+                }
+                int beside = Pathfinder.footing(w, ox, oz, level);
+                if (beside == Pathfinder.HOLE || (beside != Pathfinder.WALL && beside < floor && inFootprint(ox, oz))) {
+                    return false; // a wall beside the line is only a wall; a hole is somewhere to fall
+                }
             }
         }
         return true;
+    }
+
+    /**
+     * Would breaking this block drop the bot down a hole? True for the block
+     * it is standing on when that is all it is standing on and there is
+     * nothing under it for two blocks or more: somebody has tunnelled beneath.
+     */
+    private boolean wouldDropMe(Minecraft mc, BlockPos block) {
+        World w = mc.theWorld;
+        double px = mc.thePlayer.posX, pz = mc.thePlayer.posZ;
+        int under = MathHelper.floor_double(mc.thePlayer.posY - 0.01);
+        if (!mc.thePlayer.onGround || block.getY() != under || Pathfinder.canWalkOn(w, block.down())) {
+            return false;
+        }
+        boolean onIt = false;
+        for (int cx = MathHelper.floor_double(px - 0.3); cx <= MathHelper.floor_double(px + 0.3); cx++) {
+            for (int cz = MathHelper.floor_double(pz - 0.3); cz <= MathHelper.floor_double(pz + 0.3); cz++) {
+                if (cx == block.getX() && cz == block.getZ()) {
+                    onIt = true;
+                } else if (Pathfinder.canWalkOn(w, new BlockPos(cx, under, cz))) {
+                    return false; // another block under the feet would still hold
+                }
+            }
+        }
+        return onIt;
     }
 
     /**
@@ -2041,8 +2723,18 @@ public class AutoMine {
      */
     private void recordBroken(Minecraft mc) {
         if (mining != null && mc.theWorld.isAirBlock(mining)) {
-            broken.add(new long[] { mining.getX(), mining.getY(), mining.getZ(), System.currentTimeMillis() });
+            long broke = System.currentTimeMillis();
+            broken.add(new long[] { mining.getX(), mining.getY(), mining.getZ(), broke });
             mining = null;
+            blocksBroken++;
+            // A block broke: that is not a stall, whichever block it was. The block
+            // in the way of the target gets mined first, and the target's own clock
+            // ran on meanwhile, so a target three blocks in was written off as a
+            // ghost after 2.8s without ever being touched, and stayed unmined.
+            planIndexSince = broke;
+            if (leftoverStart > 0) {
+                leftoverStart = broke;
+            }
         }
         long now = System.currentTimeMillis();
         for (Iterator<long[]> it = broken.iterator(); it.hasNext();) {
@@ -2052,20 +2744,173 @@ public class AutoMine {
         }
     }
 
+    /** Look for iron ore in the working layer, within a dozen blocks. Twice a second. */
+    private void findOre(Minecraft mc, BlockPos feet) {
+        List<BlockPos> found = new ArrayList<BlockPos>();
+        for (int y = Math.max(MIN_Y, currentLayerY); y <= Math.min(MAX_Y, currentLayerY); y++) {
+            for (int x = Math.max(MIN_X, feet.getX() - 12); x <= Math.min(MAX_X, feet.getX() + 12); x++) {
+                for (int z = Math.max(MIN_Z, feet.getZ() - 12); z <= Math.min(MAX_Z, feet.getZ() + 12); z++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (mc.theWorld.getBlockState(p).getBlock() == Blocks.iron_ore) {
+                        found.add(p);
+                    }
+                }
+            }
+        }
+        ironOre = found;
+    }
+
+    // ---- for the window ---------------------------------------------------------
+
+    /** What the bot is doing right now, in a few words. */
+    public static String statusLine() {
+        AutoMine a = INSTANCE;
+        if (!MassiveOsFreakyAddons.config.autoMineEnabled) {
+            return "er slået fra";
+        }
+        Minecraft mc = a == null ? null : Minecraft.getMinecraft();
+        if (mc == null || mc.thePlayer == null || mc.theWorld == null) {
+            return "venter på serveren";
+        }
+        if (a.buying) {
+            return "henter ny hakke";
+        }
+        if (a.depositing) {
+            return "går ud med skrald";
+        }
+        if (a.storingIron) {
+            return "afleverer jern";
+        }
+        if (a.finished) {
+            return "minen er tom";
+        }
+        if (a.fetching != null) {
+            return "samler jern op";
+        }
+        if (a.climbingOut) {
+            return "på vej op af et hul";
+        }
+        if (!a.nearBox(mc, 1.0)) {
+            return "på vej til minen";
+        }
+        int layer = a.MAX_Y - a.currentLayerY + 1, layers = a.MAX_Y - a.MIN_Y + 1;
+        return (a.phase == Phase.MINING ? "miner lag " : "går til lag ") + layer + " af " + layers;
+    }
+
+    /** How far down the mine it has got, from 0 at the top to 1 at the bottom. 0 when it is off. */
+    public static Float progress() {
+        AutoMine a = INSTANCE;
+        if (a == null || !a.holding || a.plan == null || a.plan.isEmpty()) {
+            return Float.valueOf(0f);
+        }
+        return Float.valueOf(Math.min(1f, a.planIndex / (float) a.plan.size()));
+    }
+
+    /** Blocks broken since it was last switched on. */
+    public static int blocksBroken() {
+        return INSTANCE == null ? 0 : INSTANCE.blocksBroken;
+    }
+
+    /** Minutes since it was last switched on, or 0 when it is off. */
+    public static int minutesRunning() {
+        if (INSTANCE == null || !INSTANCE.holding || INSTANCE.startedAt == 0) {
+            return 0;
+        }
+        return (int) ((System.currentTimeMillis() - INSTANCE.startedAt) / 60000L);
+    }
+
+    /** Iron ore in the bag. */
+    public static int ironInBag() {
+        Minecraft mc = INSTANCE == null ? null : Minecraft.getMinecraft();
+        if (mc == null || mc.thePlayer == null) {
+            return 0;
+        }
+        int n = 0;
+        Item ore = Item.getItemFromBlock(Blocks.iron_ore);
+        for (ItemStack st : mc.thePlayer.inventory.mainInventory) {
+            if (st != null && st.getItem() == ore) {
+                n += st.stackSize;
+            }
+        }
+        return n;
+    }
+
+    /** How worn the pickaxe in hand is: percent left, or -1 with none in hand. */
+    public static int pickaxeLeft() {
+        Minecraft mc = INSTANCE == null ? null : Minecraft.getMinecraft();
+        ItemStack held = mc == null || mc.thePlayer == null ? null : mc.thePlayer.getHeldItem();
+        if (held == null || !(held.getItem() instanceof net.minecraft.item.ItemPickaxe) || held.getMaxDamage() <= 0) {
+            return -1;
+        }
+        return Math.round(100f * (held.getMaxDamage() - held.getItemDamage()) / held.getMaxDamage());
+    }
+
     /** Iron ore (the prize). Vanilla 1.8.9 iron_ore block. */
-    private boolean isIronDrop(EntityItem e) {
+    private static boolean isIronDrop(EntityItem e) {
         ItemStack s = e.getEntityItem();
         return s != null && s.getItem() == Item.getItemFromBlock(Blocks.iron_ore);
     }
 
     /**
-     * Claim iron items that just came out of a block WE broke, by entity id. Once
-     * claimed we follow them by id, so another player's iron near our spot is never
-     * taken. Also prunes ids for items that despawned or got picked up.
+     * An item entity reaches the client a moment before the packet that says
+     * what it is, and until then it reads as stone. Judged in that moment,
+     * iron was written off as not iron for good.
+     */
+    private static boolean stackKnown(EntityItem e) {
+        return e.getDataWatcher().getWatchableObjectItemStack(10) != null;
+    }
+
+    private static boolean takesLooseIron() {
+        return Boolean.TRUE.equals(MassiveOsFreakyAddons.config.autoMineCollectLoose);
+    }
+
+    /**
+     * Iron lying in the mine with nobody near it: left by the bot before it
+     * was last switched off, or by somebody who has gone. Not iron that has
+     * only just appeared, which is somebody's who is still standing there.
+     */
+    private boolean lyingLoose(Minecraft mc, EntityItem it) {
+        if (it.ticksExisted < LOOSE_AGE) {
+            return false;
+        }
+        int x = MathHelper.floor_double(it.posX), z = MathHelper.floor_double(it.posZ);
+        if (x < MIN_X - 1 || x > MAX_X + 1 || z < MIN_Z - 1 || z > MAX_Z + 1
+                || it.posY < MIN_Y - 1 || it.posY > MAX_Y + 3) {
+            return false;
+        }
+        for (EntityPlayer other : mc.theWorld.playerEntities) {
+            if (other != null && other != mc.thePlayer && !other.isDead
+                    && other.getDistanceSqToEntity(it) < LOOSE_CLEAR * LOOSE_CLEAR) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void claim(EntityItem it) {
+        ourIron.add(it.getEntityId());
+        ironAt.put(it.getEntityId(), new double[] { it.posX, it.posY, it.posZ, System.currentTimeMillis() });
+    }
+
+    /**
+     * Decide which iron on the ground is ours. Iron that has just come out of
+     * a block WE broke is claimed by entity id and followed by id after that,
+     * so another player's iron near our spot is never taken. Also forgets the
+     * ids of items that are gone.
      */
     private void claimDrops(Minecraft mc) {
         long now = System.currentTimeMillis();
+        if (mc.theWorld != ironWorld) {
+            // Entity ids start again in every world: what was ours in the last one is nothing here.
+            ironWorld = mc.theWorld;
+            seenItems.clear();
+            ourIron.clear();
+            ironAt.clear();
+            ironLeft.clear();
+        }
+        boolean loose = takesLooseIron();
         Set<Integer> present = new HashSet<Integer>();
+        List<EntityItem> notOurs = new ArrayList<EntityItem>();
         for (Object o : mc.theWorld.loadedEntityList) {
             if (!(o instanceof EntityItem)) {
                 continue;
@@ -2073,12 +2918,49 @@ public class AutoMine {
             EntityItem it = (EntityItem) o;
             int id = it.getEntityId();
             present.add(id);
-            if (seenItems.add(id) && isIronDrop(it) && bornFromOurBreak(it, now)) {
-                ourIron.add(id); // fresh iron from our break -> it's ours
+            if (ourIron.contains(id)) {
+                double[] at = ironAt.get(id);
+                if (at != null) {
+                    at[0] = it.posX;
+                    at[1] = it.posY;
+                    at[2] = it.posZ;
+                }
+                continue;
             }
+            if (!stackKnown(it) || !isIronDrop(it)) {
+                continue; // not known yet is judged next tick, not written off
+            }
+            boolean fresh = seenItems.add(id);
+            if ((fresh && bornFromOurBreak(it, now)) || (loose && lyingLoose(mc, it))) {
+                claim(it);
+            } else {
+                notOurs.add(it);
+            }
+        }
+        // Two piles of the same thing lying together become one, and it is not
+        // always ours that is left. Where one of ours has gone and there is still
+        // iron on the spot, that iron is ours now.
+        List<EntityItem> heirs = new ArrayList<EntityItem>();
+        for (Iterator<Map.Entry<Integer, double[]>> i = ironAt.entrySet().iterator(); i.hasNext();) {
+            Map.Entry<Integer, double[]> e = i.next();
+            if (present.contains(e.getKey())) {
+                continue;
+            }
+            double[] at = e.getValue();
+            i.remove();
+            for (EntityItem it : notOurs) {
+                if (Math.abs(it.posX - at[0]) < 1.0 && Math.abs(it.posY - at[1]) < 1.0
+                        && Math.abs(it.posZ - at[2]) < 1.0) {
+                    heirs.add(it);
+                }
+            }
+        }
+        for (EntityItem it : heirs) {
+            claim(it);
         }
         seenItems.retainAll(present);
         ourIron.retainAll(present);
+        ironLeft.keySet().retainAll(present);
     }
 
     private boolean bornFromOurBreak(EntityItem it, long now) {
@@ -2104,21 +2986,57 @@ public class AutoMine {
      * detour
      * for iron we've claimed as ours; junk is never chased.
      */
-    private EntityItem currentDrop(Minecraft mc) {
+    private EntityItem currentDrop(Minecraft mc, boolean leaving) {
         if (cachedDrop == null || cachedDrop.isDead || tick % 5 == 0) {
-            cachedDrop = findItem(mc);
+            cachedDrop = findItem(mc, leaving);
         }
         return cachedDrop;
     }
 
-    /** Nearest of OUR iron drops worth walking to, or null. */
-    private EntityItem findItem(Minecraft mc) {
+    /**
+     * Iron is walked to in a straight line, so only when the line holds: not
+     * out of a hole, not into one, and not after iron that has itself rolled
+     * into one. The bot used to follow its iron over the edge.
+     */
+    private boolean dropWorthTheWalk(Minecraft mc, BlockPos feet, EntityItem drop) {
+        if (inHole(mc, feet)) {
+            return false;
+        }
+        // Below the floor of the working layer, in the mine or in the shaft beside it.
+        if (drop.posY < workFloor() - 0.5) {
+            return false;
+        }
+        return groundHolds(mc, drop.posX, drop.posZ, 16.0);
+    }
+
+    /**
+     * True when the item is close enough to be picked up from where the bot
+     * stands: walking to it would be walking on the spot.
+     */
+    private static boolean comesByItself(Minecraft mc, EntityItem it) {
+        double dy = it.posY - mc.thePlayer.posY;
+        return Math.abs(it.posX - mc.thePlayer.posX) < PICKUP_SIDE && Math.abs(it.posZ - mc.thePlayer.posZ) < PICKUP_SIDE
+                && dy > -PICKUP_BELOW && dy < 2.0;
+    }
+
+    /**
+     * Nearest of OUR iron drops that has to be walked to, or null.
+     *
+     * While mining, not every piece out of reach is gone after at once. The
+     * bot works its way forward, and iron lying ahead of it is walked past in
+     * a few seconds anyway: fetching each piece the moment it dropped cost 7
+     * seconds a layer for iron that was coming regardless. A piece is fetched
+     * when the bot has gone past it, when it has lain there longer than the
+     * bot takes to come by, or when it is getting far off. {@code leaving}
+     * takes them all.
+     */
+    private EntityItem findItem(Minecraft mc, boolean leaving) {
         if (ourIron.isEmpty()) {
             return null;
         }
         boolean crazy = MassiveOsFreakyAddons.config.autoMineCrazy;
         double maxR = crazy ? 12.0 : COLLECT_R;
-        double ignoreNear = crazy ? 0.4 : IGNORE_NEAR;
+        long now = System.currentTimeMillis();
         double px = mc.thePlayer.posX, py = mc.thePlayer.posY, pz = mc.thePlayer.posZ;
         EntityItem best = null;
         double bestD = maxR * maxR;
@@ -2127,16 +3045,43 @@ public class AutoMine {
                 continue;
             }
             EntityItem it = (EntityItem) o;
-            if (!ourIron.contains(it.getEntityId())) {
+            if (!ourIron.contains(it.getEntityId()) || it.isDead) {
+                continue;
+            }
+            Long left = ironLeft.get(it.getEntityId());
+            if (left != null && now < left) {
+                continue;
+            }
+            // Iron within the pickup box comes by itself: the old test for this was
+            // a circle that took no account of height, so iron in the trench one
+            // block below the bot counted as "right next to us" and was never
+            // fetched and never picked up.
+            if (comesByItself(mc, it)) {
                 continue;
             }
             double dx = it.posX - px, dz = it.posZ - pz;
-            // Iron right next to us gets picked up automatically - don't walk for it.
-            if (dx * dx + dz * dz < ignoreNear * ignoreNear) {
+            double dy = it.posY - py;
+            // Only iron on the level the bot is on, or the one it steps down to as
+            // it works. Iron that has fallen further is not walked to, least of
+            // all iron that has gone down the ladder shaft beside the mine:
+            // walking "at" something straight below, on a ladder, is climbing the
+            // ladder. The bot went up it until the iron was out of range, slid
+            // back into range, and went up again, for as long as it was left on.
+            if (dy < -FETCH_LEVEL || dy > FETCH_LEVEL
+                    || Pathfinder.isLadder(mc.theWorld, new BlockPos(it))) {
                 continue;
             }
-            double dy = it.posY - py;
             double d = dx * dx + dy * dy + dz * dz;
+            if (!leaving && target != null && d < FETCH_FAR * FETCH_FAR) {
+                double[] at = ironAt.get(it.getEntityId());
+                boolean waited = at != null && now - (long) at[3] > FETCH_PATIENCE;
+                double tx = target.getX() + 0.5 - px, tz = target.getZ() + 0.5 - pz;
+                double tl = Math.sqrt(tx * tx + tz * tz);
+                boolean passed = tl > 0.5 && (dx * tx + dz * tz) / tl < -0.3;
+                if (!waited && !passed) {
+                    continue; // ahead of us and fresh: we are on our way past it
+                }
+            }
             if (d < bestD) {
                 bestD = d;
                 best = it;
@@ -2271,6 +3216,7 @@ public class AutoMine {
 
     private void walkForward(Minecraft mc) {
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
         // Auto-jump: if walking into something and on the ground, hop it (1.8.9 has
         // no auto-step). Walking down is just gravity once it can move off a ledge.
         BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
@@ -2316,12 +3262,9 @@ public class AutoMine {
         }
         target = null;
         cachedDrop = null;
-        chaseSince = 0;
+        fetching = null;
         depositing = false;
-        notifiedDeposit = false;
-        notifiedPickaxe = false;
         storingIron = false;
-        notifiedIron = false;
         buying = false;
         lastPosSet = false; // don't treat the next re-enable as a teleport
         clearPath();
@@ -2331,8 +3274,10 @@ public class AutoMine {
         planIndexSince = System.currentTimeMillis();
         currentLayerY = MAX_Y;
         broken.clear();
-        seenItems.clear();
-        ourIron.clear();
+        // Which iron is ours is NOT forgotten here. It used to be, so iron on
+        // the ground when the bot was switched off was nobody's when it came
+        // back on, and stayed where it lay.
+        ironOre = new ArrayList<BlockPos>();
         holding = false;
     }
 
@@ -2356,17 +3301,9 @@ public class AutoMine {
             }
             String name = other.getName();
             String displayName = other.getDisplayName() != null ? other.getDisplayName().getUnformattedText() : name;
-            boolean isStaff = false;
-            if (MassiveOsFreakyAddons.config.staffList != null) {
-                for (String tag : MassiveOsFreakyAddons.config.staffList) {
-                    if (tag != null && !tag.isEmpty()) {
-                        if (name.equalsIgnoreCase(tag) || displayName.toLowerCase().contains(tag.toLowerCase())) {
-                            isStaff = true;
-                            break;
-                        }
-                    }
-                }
-            }
+            boolean isStaff = StaffList.INSTANCE.contains(name) || !StaffList.INSTANCE.takenOff(name)
+                    && other.getDisplayName() != null
+                    && StaffList.rankIn(other.getDisplayName().getFormattedText()) != null;
             // Also detect spectator or invisible player hovering right nearby (< 6 blocks)
             if (!isStaff && (other.isInvisible() || other.isSpectator() || (other.posY > mc.thePlayer.posY + 2.0 && distSq < 16.0))) {
                 isStaff = true;
@@ -2374,45 +3311,24 @@ public class AutoMine {
 
             if (isStaff) {
                 if (dcOn) {
-                    if (mc.thePlayer != null) {
-                        mc.thePlayer.addChatMessage(new ChatComponentText(
-                                "§c[Staff Safeguard] Staff / spectator " + displayName + " detected nearby! Emergency disconnecting."));
-                    }
-                    notifyIron(mc); // triggers clean disconnect
+                    leaveServer(mc, "§c[Auto Mine] Staff tæt på: " + displayName);
                     return;
                 } else if (now - lastStaffAlertTime > 10000) {
                     lastStaffAlertTime = now;
-                    mc.thePlayer.addChatMessage(new ChatComponentText(
-                            "§c[Staff Alert] Staff / spectator detected nearby: " + displayName + "!"));
+                    Toasts.say("§c[Auto Mine] Staff tæt på: " + displayName);
                     mc.thePlayer.playSound("note.pling", 1.0f, 1.5f);
                 }
             }
         }
     }
 
-    private void checkPitEscape(Minecraft mc) {
-        if (mc.thePlayer == null || mc.theWorld == null || phase != Phase.MINING) {
-            return;
-        }
-        boolean scaffold = MassiveOsFreakyAddons.config.autoMineSmartScaffold == null || MassiveOsFreakyAddons.config.autoMineSmartScaffold;
-        if (!scaffold) {
-            return;
-        }
-        BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
-                MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
-        // Trapped in a deep hole dug by another player below currentLayerY
-        if (feet.getY() < currentLayerY - 1 && mc.thePlayer.onGround) {
-            // Auto-jump to step out of pit
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
-            // If we have building blocks in hotbar/inventory, select to place under feet while jumping
-            for (int i = 0; i < 9; i++) {
-                ItemStack stack = mc.thePlayer.inventory.mainInventory[i];
-                if (stack != null && stack.getItem() instanceof net.minecraft.item.ItemBlock) {
-                    mc.thePlayer.inventory.currentItem = i;
-                    break;
-                }
-            }
-        }
+    /**
+     * The "Hul-udbrud" setting: get back out of a hole and carry on with the
+     * layer, rather than start a new layer at the bottom of it.
+     */
+    private static boolean escapesHoles() {
+        Boolean on = MassiveOsFreakyAddons.config.autoMineSmartScaffold;
+        return on == null || on;
     }
 
     private static float clamp(float v, float lo, float hi) {

@@ -1,12 +1,12 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 
 /**
- * Opens the Massiveo's Freaky Addons hub (GuiAddonsHub) when the configured
- * keybind is pressed, so the player never has to type a chat command at all.
+ * The mod's keys: the window, and the few things worth a key of their own.
  */
 public class KeyHandler {
 
@@ -14,36 +14,36 @@ public class KeyHandler {
     public void onKeyInput(InputEvent.KeyInputEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.currentScreen != null) {
+            // Forget the presses too, or they all go off when the screen closes.
+            for (KeyBinding key : MassiveOsFreakyAddons.keys()) {
+                while (key.isPressed()) {
+                    // counted down to nothing
+                }
+            }
             return;
         }
 
         if (MassiveOsFreakyAddons.openMenuKey.isPressed()) {
-            mc.displayGuiScreen(new GuiAddonsHub());
+            CelleActions.openHub();
         }
         if (MassiveOsFreakyAddons.autoMineKey != null && MassiveOsFreakyAddons.autoMineKey.isPressed()) {
             CelleActions.toggleAutoMine();
         }
-        if (MassiveOsFreakyAddons.armorKey != null && MassiveOsFreakyAddons.armorKey.isPressed()) {
-            if (MassiveOsFreakyAddons.config != null && MassiveOsFreakyAddons.config.autoArmorEnabled) {
-                AutoArmor.toggleArmor();
-            }
+        if (MassiveOsFreakyAddons.aimAssistKey != null && MassiveOsFreakyAddons.aimAssistKey.isPressed()) {
+            AimAssist.toggle();
         }
         if (MassiveOsFreakyAddons.debugOverlayKey != null && MassiveOsFreakyAddons.debugOverlayKey.isPressed()) {
             if (MassiveOsFreakyAddons.config != null) {
                 MassiveOsFreakyAddons.config.debugOverlayEnabled = !MassiveOsFreakyAddons.config.debugOverlayEnabled;
                 MassiveOsFreakyAddons.config.save();
                 if (mc.thePlayer != null) {
-                    mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                            net.minecraft.util.EnumChatFormatting.AQUA + "[Debug Overlay] " + (MassiveOsFreakyAddons.config.debugOverlayEnabled ? "TIL" : "FRA")));
+                    Toasts.say(net.minecraft.util.EnumChatFormatting.AQUA + "[Debug Overlay] " + (MassiveOsFreakyAddons.config.debugOverlayEnabled ? "TIL" : "FRA"));
                 }
             }
         }
-        if (MassiveOsFreakyAddons.phoneKey != null && MassiveOsFreakyAddons.phoneKey.isPressed()) {
-            CelleActions.openPhoneGui();
+        if (MassiveOsFreakyAddons.profileKey != null && MassiveOsFreakyAddons.profileKey.isPressed()) {
+            Profiles.next();
         }
-        // if (MassiveOsFreakyAddons.majesticaKey != null && MassiveOsFreakyAddons.majesticaKey.isPressed()) {
-        //     mc.displayGuiScreen(new GuiWeaponSelector());
-        // }
         if (MassiveOsFreakyAddons.freecamKey != null && MassiveOsFreakyAddons.freecamKey.isPressed()) {
             Freecam.INSTANCE.toggle();
         }

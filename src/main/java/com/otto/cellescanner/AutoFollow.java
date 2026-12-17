@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockPos;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -27,11 +26,34 @@ public class AutoFollow {
     private static BlockPos lastGoal = null;
     private static long lastSearch = 0;
     private static long progressAt = 0;
+    private static int misses = 0;            // searches in a row that found nothing (spaces out the retries)
     private static boolean pathSprinting = false;
+    private static boolean pathSound = false; // the route was whole when planned, so a break in it is news
+    private static boolean walking = false;   // W held, for the hysteresis gate
+    private static boolean holding = false;   // close enough: standing until they move off
+
+    /**
+     * Stop this close, and set off again past FAR. One distance for both made
+     * it start and stop on every step they took.
+     */
+    private static double near() {
+        return MassiveOsFreakyAddons.config.followDistance + 0.2;
+    }
+    /**
+     * The route is redone when they have moved this far from where it ended.
+     * It used to aim 1.2 blocks to their side, which swung round them every
+     * time they turned their head, and every swing was a whole new search.
+     */
+    private static final double REPLAN_MOVED = 2.5;
 
     // Movement angles matching AutoMine/PathWalker
     private static final float WALK_ANGLE = 30f;
-    private static final float WALK_KEEP = 60f;
+    private static final float WALK_KEEP = 90f; // Pathfinder rule 43: W stays down through a turn
+    // With 5000, 2 of 19 walks through a town got only half a route, and one of those never arrived.
+    private static final int SEARCH_BUDGET = 20000;
+    private static boolean straight;
+    private static final float HOP_ANGLE = 10f; // sprint-jump only when aimed this closely (Pathfinder rule 23)
+    private static final float SPRINT_ANGLE = 30f; // sprinting through a gentle turn keeps the speed
 
     public static void start(String name) {
         targetName = name;
@@ -40,10 +62,14 @@ public class AutoFollow {
         pathIndex = 0;
         lastGoal = null;
         lastSearch = 0;
+        misses = 0;
+        walking = false;
+        holding = false;
         progressAt = System.currentTimeMillis();
         Minecraft mc = Minecraft.getMinecraft();
+        BotGuard.reset(mc);
         if (mc.thePlayer != null) {
-            mc.thePlayer.addChatMessage(new ChatComponentText("§aAuto-Følg: Fælger nu " + name));
+            Toasts.say("§aAuto-Følg: Følger nu " + name);
         }
     }
 
@@ -59,7 +85,7 @@ public class AutoFollow {
             if (mc != null) {
                 releaseKeys(mc);
                 if (mc.thePlayer != null) {
-                    mc.thePlayer.addChatMessage(new ChatComponentText("§cAuto-Følg: Stoppet."));
+                    Toasts.say("§aAuto-Følg: Stoppet.");
                 }
             }
         }
@@ -80,6 +106,8 @@ public class AutoFollow {
         }
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.theWorld == null || targetName == null) {
+            path = null;
+            releaseKeys(mc);
             return;
         }
         // Don't fight the Auto Mine bot
@@ -93,7 +121,17 @@ public class AutoFollow {
             return;
         }
 
-        // Stand still while any screen is open
+        if (BotGuard.stopForMenu(mc)) {
+            stop();
+            return;
+        }
+        if (BotGuard.stopForHit(mc)) {
+            Toasts.say("§cAuto-Følg: nogen slog dig.");
+            stop();
+            return;
+        }
+
+        // Stand still while any screen is open (when a menu does not stop it)
         if (mc.currentScreen != null && !(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiInventory) && !(mc.currentScreen instanceof net.minecraft.client.gui.GuiChat)) {
             releaseKeys(mc);
             return;
@@ -117,82 +155,83 @@ public class AutoFollow {
             return;
         }
 
-        // Calculate follow position: 1.2 blocks to the side of the teammate
-        double yawRad = Math.toRadians(target.rotationYaw);
-        // Perpendicular vector to the right side
-        double sideX = -Math.cos(yawRad);
-        double sideZ = -Math.sin(yawRad);
-
-        double destX = target.posX + sideX * 1.2;
-        double destZ = target.posZ + sideZ * 1.2;
-        double destY = target.posY;
-
         World w = mc.theWorld;
-        BlockPos goal = new BlockPos(destX, destY, destZ);
-
-        // If the right side is not standable, check the left side
-        if (!Pathfinder.canStand(w, goal)) {
-            sideX = Math.cos(yawRad);
-            sideZ = Math.sin(yawRad);
-            destX = target.posX + sideX * 1.2;
-            destZ = target.posZ + sideZ * 1.2;
-            goal = new BlockPos(destX, destY, destZ);
-            
-            // If neither side is standable, fallback to target's exact position
-            if (!Pathfinder.canStand(w, goal)) {
-                goal = new BlockPos(target.posX, target.posY, target.posZ);
-            }
-        }
-
-        double dx = goal.getX() + 0.5 - mc.thePlayer.posX;
-        double dz = goal.getZ() + 0.5 - mc.thePlayer.posZ;
-        double dy = goal.getY() - mc.thePlayer.posY;
-        double distSq = dx * dx + dz * dz;
+        double tdx = target.posX - mc.thePlayer.posX;
+        double tdz = target.posZ - mc.thePlayer.posZ;
+        double tdy = target.posY - mc.thePlayer.posY;
+        double dist = Math.sqrt(tdx * tdx + tdz * tdz + tdy * tdy * 0.25);
+        BlockPos goal = Pathfinder.startCell(w, target.posX, target.posY, target.posZ);
 
         if (BaritoneIntegration.isAvailable()) {
-            if (distSq < 1.2 * 1.2 && Math.abs(dy) < 2.0) {
+            if (dist < near()) {
                 BaritoneIntegration.cancel();
-                // Smoothly look at target player
-                double tdx = target.posX - mc.thePlayer.posX;
-                double tdz = target.posZ - mc.thePlayer.posZ;
-                mc.thePlayer.rotationYaw = (float) (Math.toDegrees(Math.atan2(tdz, tdx)) - 90.0);
-            } else {
-                boolean goalMoved = lastGoal == null || lastGoal.distanceSq(goal.getX(), goal.getY(), goal.getZ()) > 1.5 * 1.5;
-                if (goalMoved) {
-                    BaritoneIntegration.walkTo(goal);
-                    lastGoal = goal;
-                }
+                lastGoal = null;
+                face(mc, target);
+            } else if (lastGoal == null || lastGoal.distanceSq(goal) > REPLAN_MOVED * REPLAN_MOVED) {
+                BaritoneIntegration.walkTo(goal);
+                lastGoal = goal;
             }
             return;
         }
 
-        // If close enough horizontally and vertically, release keys and face the teammate
-        if (distSq < 1.2 * 1.2 && Math.abs(dy) < 2.0) {
+        // Close enough: stand beside them until they move off.
+        if (dist < near() || (holding && dist < near() + 1.0)) {
+            holding = true;
             releaseKeys(mc);
             path = null;
-            // Smoothly look at target player
-            double tdx = target.posX - mc.thePlayer.posX;
-            double tdz = target.posZ - mc.thePlayer.posZ;
-            mc.thePlayer.rotationYaw = (float) (Math.toDegrees(Math.atan2(tdz, tdx)) - 90.0);
+            face(mc, target);
+            return;
+        }
+        holding = false;
+
+        long now = System.currentTimeMillis();
+        BlockPos feet = Pathfinder.startCell(w, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
+
+        // In the open on the same level: straight at them, no search at all.
+        // Most following is this, and it turns with them at once instead of
+        // waiting for a route.
+        // Mid-hop it stays as it was: leaving this for the route every jump and
+        // coming back on landing turned the camera to and fro all the time.
+        boolean straightNow = mc.thePlayer.onGround
+                ? Math.abs(tdy) < 0.6 && dist < 24
+                    && Pathfinder.clearWalk(w, mc.thePlayer.posX, mc.thePlayer.posZ, feet.getY(), target.posX, target.posZ)
+                : straight && Math.abs(tdy) < 1.6 && dist < 24;
+        straight = straightNow;
+        if (straightNow) {
+            path = null;
+            lastGoal = null;
+            progressAt = now;
+            steer(mc, w, feet, target.posX, target.posZ, goal);
             return;
         }
 
-        // Search or follow A* path
-        long now = System.currentTimeMillis();
-        BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
-                MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
+        boolean goalMoved = lastGoal == null
+                || lastGoal.distanceSq(goal) > REPLAN_MOVED * REPLAN_MOVED;
+        // Stuck, or (Pathfinder rule 20) the world changed under the route.
+        boolean stale = path == null || now - progressAt > 3000
+                || (pathSound && Pathfinder.pathBroken(w, path, pathIndex, false))
+                || Pathfinder.offRoute(w, feet, mc.thePlayer.onGround, path, pathIndex);
 
-        boolean goalMoved = lastGoal == null || lastGoal.distanceSq(goal.getX(), goal.getY(), goal.getZ()) > 1.5 * 1.5;
-        boolean stale = path == null || now - progressAt > 3000;
-
-        if ((goalMoved || stale) && now - lastSearch >= 500) {
-            path = Pathfinder.findPath(w, feet, goal, 1.2, 5000, Pathfinder.safeFall(mc.thePlayer));
+        // A search that finds nothing has run its whole budget: 0.5s, 1s, 2s, then
+        // every 4s, as the other two do. A route that is only out of date waits 0.6s.
+        long gap = stale ? 500L << Math.min(misses, 3) : 600L;
+        if ((goalMoved || stale) && now - lastSearch >= gap) {
+            if (path != null && now - progressAt > 3000) {
+                Pathfinder.stuckOn(path, pathIndex);
+            }
+            long began = System.nanoTime();
+            path = Pathfinder.findPath(w, feet, goal, near() - 0.4, SEARCH_BUDGET, Pathfinder.safeFall(mc.thePlayer));
+            Pathfinder.log("[AutoFollow-Path] " + feet + " -> " + goal + ": "
+                    + (path == null || path.isEmpty() ? "no route" : path.size() + " waypoints")
+                    + ", " + Pathfinder.lastExpanded + " nodes, " + (System.nanoTime() - began) / 1000000 + " ms");
+            misses = path == null || path.isEmpty() ? misses + 1 : 0;
             lastSearch = now;
             pathIndex = 0;
             lastGoal = goal;
             if (path != null) {
                 progressAt = now;
             }
+            pathSound = path != null && Pathfinder.pathWhole(w, path, false);
         }
 
         if (path == null || path.isEmpty()) {
@@ -208,87 +247,89 @@ public class AutoFollow {
         }
 
         if (pathIndex >= path.size()) {
+            // The end of the route, and they are not here: straight on for them.
+            path = null;
             releaseKeys(mc);
             return;
         }
 
-        BlockPos step = Pathfinder.getLineOfSightTarget(w, feet, path, pathIndex);
+        BlockPos step = Pathfinder.getLineOfSightTarget(w, feet, path, pathIndex,
+                mc.thePlayer.posX, mc.thePlayer.posZ);
 
-        // Ladder mechanics: the up/down DECISION is shared across the three bots
-        // (Pathfinder.climbDecision, rule 11); only the key-pressing stays local.
-        BlockPos ladderPos = Pathfinder.getClimbableLadder(w, feet, step);
-        Pathfinder.Climb climb = Pathfinder.climbDecision(w, feet, step, ladderPos, mc.thePlayer.posY);
-        boolean up = climb == Pathfinder.Climb.UP;
-        boolean down = climb == Pathfinder.Climb.DOWN;
-
-        if (up) {
-            EnumFacing into = Pathfinder.ladderInto(w, ladderPos);
-            if (into != null) {
-                mc.thePlayer.rotationYaw = Pathfinder.yawOf(into);
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-                // Jump ONLY for the bottom mount (feet not in a ladder cell yet) -
-                // jumping while on the ladder causes bouncing.
-                boolean needMountHop = !Pathfinder.isLadder(w, feet) && mc.thePlayer.onGround;
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), needMountHop);
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
-                return;
-            }
-        } else if (down) {
-            EnumFacing into = Pathfinder.ladderInto(w, ladderPos);
-            if (into != null) {
-                if (mc.thePlayer.onGround) {
-                    // Standing on solid ground beside/above the shaft - releasing
-                    // keys freezes on the ledge. Walk into the ladder cell first.
-                    double cx = ladderPos.getX() + 0.5;
-                    double cz = ladderPos.getZ() + 0.5;
-                    mc.thePlayer.rotationYaw = (float) (Math.toDegrees(
-                            Math.atan2(cz - mc.thePlayer.posZ, cx - mc.thePlayer.posX)) - 90.0);
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-                    KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
-                } else {
-                    // Airborne in the column - face the wall and slide.
-                    mc.thePlayer.rotationYaw = Pathfinder.yawOf(into);
-                    releaseKeys(mc); // release keys to slide down safely in 1.8.9
-                }
-                return;
-            }
+        // A gap to jump, or a ladder: the keys are settled in Pathfinder, the same
+        // for all three bots (rules 11, 27, 32 to 34).
+        Pathfinder.Keys keys = Pathfinder.leapKeys(w, mc.thePlayer, feet, path, pathIndex);
+        if (keys == null) {
+            keys = Pathfinder.ladderKeys(w, mc.thePlayer, feet, path, pathIndex, step);
         }
+        if (keys != null) {
+            if (mc.thePlayer.onGround) {
+                Look.aim(keys.yaw);
+            } else {
+                Look.snap(keys.yaw); // in the air the aim is the landing: no time to ease
+            }
+            releaseKeys(mc);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), keys.sprint);
+            return;
+        }
+        if (Pathfinder.isLadder(w, feet) && !mc.thePlayer.onGround) {
+            // Stepping off a ladder sideways: turn at once. Standing with the keys
+            // up until lined up is, on a ladder, sliding down past the level.
+            Look.snap(yawTo(mc, step.getX() + 0.5, step.getZ() + 0.5));
+        }
+        steer(mc, w, feet, step.getX() + 0.5, step.getZ() + 0.5, step);
+    }
 
-        // Steer and Walk
-        double sdx = step.getX() + 0.5 - mc.thePlayer.posX;
-        double sdz = step.getZ() + 0.5 - mc.thePlayer.posZ;
-        float want = (float) (Math.toDegrees(Math.atan2(sdz, sdx)) - 90.0);
+    @SubscribeEvent
+    public void onRenderWorldLast(net.minecraftforge.client.event.RenderWorldLastEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!active || path == null || mc.thePlayer == null || !MassiveOsFreakyAddons.config.pathLine) {
+            return;
+        }
+        Pathfinder.renderRoute(path, pathIndex, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, event.partialTicks);
+    }
+
+    private static float yawTo(Minecraft mc, double x, double z) {
+        return (float) (Math.toDegrees(Math.atan2(z - mc.thePlayer.posZ, x - mc.thePlayer.posX)) - 90.0);
+    }
+
+    private static void face(Minecraft mc, EntityPlayer target) {
+        Look.aim(yawTo(mc, target.posX, target.posZ));
+    }
+
+    /** Turn towards (x,z) and walk, sprint and hop as the ground ahead allows. */
+    private static void steer(Minecraft mc, World w, BlockPos feet, double x, double z, BlockPos step) {
+        float want = yawTo(mc, x, z);
         float diff = MathHelper.wrapAngleTo180_float(want - mc.thePlayer.rotationYaw);
         float adiff = Math.abs(diff);
+        // The camera turns smoothly, each frame (Look), not in jumps each tick.
+        Look.aim(want);
 
-        // Smooth rotation yaw easing
-        float ease = adiff * 0.25f;
-        if (ease < 2f) {
-            ease = 2f;
-        }
-        if (adiff <= ease) {
-            mc.thePlayer.rotationYaw = want;
-        } else {
-            mc.thePlayer.rotationYaw += Math.copySign(ease, diff);
-        }
-
-        boolean walk = adiff < (pathIndex > 0 ? WALK_KEEP : WALK_ANGLE);
+        boolean walk = adiff < (walking ? WALK_KEEP : WALK_ANGLE);
         if (walk) {
+            walking = true;
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-            boolean sprintNow = Pathfinder.straightRun(path, pathIndex, pathSprinting ? 2 : 4) && adiff < 12f;
-            boolean autoJump = mc.thePlayer.isCollidedHorizontally && mc.thePlayer.onGround;
-            boolean ceilingClear = Pathfinder.passable(mc.theWorld, feet.up().up());
-            boolean doSprintJump = sprintNow && ceilingClear;
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
+            // Pathfinder rule 23: run only where there is room to stop.
+            boolean room = Pathfinder.sprintRoom(step, mc.thePlayer.posX, mc.thePlayer.posZ, pathSprinting);
+            boolean sprintNow = room && adiff < SPRINT_ANGLE;
+            boolean autoJump = Pathfinder.hopStep(w, mc.thePlayer, feet, step);
+            boolean ceilingClear = Pathfinder.passable(w, feet.up().up());
+            // A hop cannot be steered, so it wants the aim closer than a sprint does.
+            boolean doSprintJump = sprintNow && ceilingClear && adiff < HOP_ANGLE
+                    && Pathfinder.hopRoom(w, feet, step, mc.thePlayer.posX, mc.thePlayer.posZ);
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprintNow);
             // Rule 13: swimming - hold space to float up/out of water (Baritone-style).
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(),
                     doSprintJump || autoJump || Pathfinder.shouldSwimUp(mc.thePlayer));
             pathSprinting = sprintNow;
         } else {
+            // Stopped to swing round. Pathfinder rule 25: and stop, rather than coast on.
+            walking = false;
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
+            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
             KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         }
@@ -300,5 +341,6 @@ public class AutoFollow {
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         pathSprinting = false;
+        walking = false;
     }
 }

@@ -129,12 +129,12 @@ public class CelleEsp {
             drawBoxOutline(finderPos, 0.95f, 0.95f, 0.95f, 1.0f);
             GL11.glLineWidth(2.5f);
         }
-        // The buyer's picks, in a cycling rainbow so they are impossible to
-        // confuse with the green/amber status boxes. Also ignores maxDist.
+        // The buyer's picks, in a colour of their own so they are not
+        // confused with the green/amber status boxes. Also ignores maxDist.
         if (!picked.isEmpty()) {
             GL11.glLineWidth(4.0f);
             for (int i = 0; i < picked.size(); i++) {
-                drawRainbowBox(picked.get(i));
+                drawPickedBox(picked.get(i));
             }
             GL11.glLineWidth(2.5f);
         }
@@ -148,7 +148,7 @@ public class CelleEsp {
                 Celle c = visible.get(i);
                 float[] col = colorFor(c);
                 int color = ((int) (col[0] * 255) << 16) | ((int) (col[1] * 255) << 8) | (int) (col[2] * 255);
-                String label = c.timerConfirmed ? c.celleId : "~" + c.celleId;
+                String label = c.toTheMinute() ? c.celleId : "~" + c.celleId;
                 drawLabel(fr, rm, label, c.position.getX() + 0.5, c.position.getY() + 1.4, c.position.getZ() + 0.5, color);
             }
             if (finderPos != null) {
@@ -156,7 +156,7 @@ public class CelleEsp {
                 drawLabel(fr, rm, label, finderPos.getX() + 0.5, finderPos.getY() + 1.6, finderPos.getZ() + 0.5, 0xF0F0F0);
             }
         }
-        // Picks get their label whether or not espLabels is on, since a rainbow
+        // Picks get their label whether or not espLabels is on, since a
         // box with no id on it is not much use when several are picked.
         if (!picked.isEmpty()) {
             FontRenderer fr = mc.fontRendererObj;
@@ -165,7 +165,7 @@ public class CelleEsp {
                 BlockPos p = picked.get(i);
                 drawLabel(fr, rm, "* " + pickedIds.get(i),
                         p.getX() + 0.5, p.getY() + 1.6, p.getZ() + 0.5,
-                        rainbowColor(hueFor(p, 0)));
+                        PICKED);
             }
         }
 
@@ -223,7 +223,7 @@ public class CelleEsp {
                 continue;
             }
             CellePositions.Entry e = CellePositions.get(id);
-            if (e == null) {
+            if (e == null || !e.placed()) {
                 // Never scanned, so there is nothing to draw a box around yet.
                 continue;
             }
@@ -235,52 +235,11 @@ public class CelleEsp {
         }
     }
 
-    /**
-     * Hue for a picked box, cycling once every few seconds. Offset by position so
-     * two picks side by side are never the same colour at the same moment, and by
-     * vertex index so the colour runs around the box rather than flashing it.
-     */
-    private static float hueFor(BlockPos pos, int vertex) {
-        float t = (System.currentTimeMillis() % 3000L) / 3000.0f;
-        float spatial = ((pos.getX() * 31 + pos.getZ() * 17) % 100) / 100.0f;
-        float h = t + spatial + vertex * 0.07f;
-        return h - (float) Math.floor(h);
-    }
+    /** The buyer's picks: a calm violet, which no status box uses. */
+    private static final int PICKED = 0xA48BD0;
 
-    /** Fully saturated HSV to RGB, avoiding a java.awt dependency for three lines. */
-    private static float[] hsvToRgb(float h, float[] out) {
-        float i = (float) Math.floor(h * 6.0f);
-        float f = h * 6.0f - i;
-        float q = 1.0f - f;
-        switch ((int) i % 6) {
-            case 0: out[0] = 1f; out[1] = f;  out[2] = 0f; break;
-            case 1: out[0] = q;  out[1] = 1f; out[2] = 0f; break;
-            case 2: out[0] = 0f; out[1] = 1f; out[2] = f;  break;
-            case 3: out[0] = 0f; out[1] = q;  out[2] = 1f; break;
-            case 4: out[0] = f;  out[1] = 0f; out[2] = 1f; break;
-            default: out[0] = 1f; out[1] = 0f; out[2] = q; break;
-        }
-        return out;
-    }
-
-    private static final float[] RAINBOW_SCRATCH = new float[3];
-
-    private static int rainbowColor(float hue) {
-        float[] c = hsvToRgb(hue, RAINBOW_SCRATCH);
-        return ((int) (c[0] * 255) << 16) | ((int) (c[1] * 255) << 8) | (int) (c[2] * 255);
-    }
-
-    private static void rainbowVertex(BlockPos pos, int vertex, double x, double y, double z) {
-        float[] c = hsvToRgb(hueFor(pos, vertex), RAINBOW_SCRATCH);
-        GlStateManager.color(c[0], c[1], c[2], 1.0f);
-        GL11.glVertex3d(x, y, z);
-    }
-
-    /**
-     * Same wireframe as the status boxes, but coloured per vertex so the rainbow
-     * runs around the edges and drifts over time.
-     */
-    private void drawRainbowBox(BlockPos pos) {
+    /** Same wireframe as the status boxes, a little further out. */
+    private void drawPickedBox(BlockPos pos) {
         double pad = PAD + 0.03;
         double minX = pos.getX() - pad;
         double minY = pos.getY() - pad;
@@ -289,29 +248,31 @@ public class CelleEsp {
         double maxY = pos.getY() + 1 + pad;
         double maxZ = pos.getZ() + 1 + pad;
 
+        GlStateManager.color((PICKED >> 16 & 255) / 255.0f, (PICKED >> 8 & 255) / 255.0f,
+                (PICKED & 255) / 255.0f, 1.0f);
         GL11.glBegin(GL11.GL_LINE_LOOP);
-        rainbowVertex(pos, 0, minX, minY, minZ);
-        rainbowVertex(pos, 1, maxX, minY, minZ);
-        rainbowVertex(pos, 2, maxX, minY, maxZ);
-        rainbowVertex(pos, 3, minX, minY, maxZ);
+        GL11.glVertex3d(minX, minY, minZ);
+        GL11.glVertex3d(maxX, minY, minZ);
+        GL11.glVertex3d(maxX, minY, maxZ);
+        GL11.glVertex3d(minX, minY, maxZ);
         GL11.glEnd();
 
         GL11.glBegin(GL11.GL_LINE_LOOP);
-        rainbowVertex(pos, 4, minX, maxY, minZ);
-        rainbowVertex(pos, 5, maxX, maxY, minZ);
-        rainbowVertex(pos, 6, maxX, maxY, maxZ);
-        rainbowVertex(pos, 7, minX, maxY, maxZ);
+        GL11.glVertex3d(minX, maxY, minZ);
+        GL11.glVertex3d(maxX, maxY, minZ);
+        GL11.glVertex3d(maxX, maxY, maxZ);
+        GL11.glVertex3d(minX, maxY, maxZ);
         GL11.glEnd();
 
         GL11.glBegin(GL11.GL_LINES);
-        rainbowVertex(pos, 0, minX, minY, minZ);
-        rainbowVertex(pos, 4, minX, maxY, minZ);
-        rainbowVertex(pos, 1, maxX, minY, minZ);
-        rainbowVertex(pos, 5, maxX, maxY, minZ);
-        rainbowVertex(pos, 2, maxX, minY, maxZ);
-        rainbowVertex(pos, 6, maxX, maxY, maxZ);
-        rainbowVertex(pos, 3, minX, minY, maxZ);
-        rainbowVertex(pos, 7, minX, maxY, maxZ);
+        GL11.glVertex3d(minX, minY, minZ);
+        GL11.glVertex3d(minX, maxY, minZ);
+        GL11.glVertex3d(maxX, minY, minZ);
+        GL11.glVertex3d(maxX, maxY, minZ);
+        GL11.glVertex3d(maxX, minY, maxZ);
+        GL11.glVertex3d(maxX, maxY, maxZ);
+        GL11.glVertex3d(minX, minY, maxZ);
+        GL11.glVertex3d(minX, maxY, maxZ);
         GL11.glEnd();
     }
 

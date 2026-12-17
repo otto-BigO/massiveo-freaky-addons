@@ -3,7 +3,6 @@ package com.otto.cellescanner;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
-import net.minecraft.util.ChatComponentText;
 
 import java.util.Arrays;
 import java.util.List;
@@ -39,9 +38,9 @@ public class CommandFollow extends CommandBase {
     public void processCommand(ICommandSender sender, String[] args) throws CommandException {
         if (args.length == 0) {
             if (AutoFollow.isActive()) {
-                sender.addChatMessage(new ChatComponentText("§eAuto-Følg er i gang. Fælger: " + AutoFollow.getTargetName()));
+                Toasts.say("§eAuto-Følg: Følger nu " + AutoFollow.getTargetName());
             } else {
-                sender.addChatMessage(new ChatComponentText("§eAuto-Følg er ikke aktiv. Brug: /følg <navn>"));
+                Toasts.say("§eAuto-Følg: Ikke i gang. Brug /følg <navn>");
             }
             return;
         }

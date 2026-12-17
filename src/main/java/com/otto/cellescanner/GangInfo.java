@@ -26,16 +26,13 @@ import java.util.regex.Pattern;
  * be turned off entirely from the Gange screen.
  *
  * SHELVED: the Gange addon is intentionally parked. This class is not registered
- * on the event bus (see MassiveOsFreakyAddons.init) and the hub tile is commented out
- * in AddonList. Kept for when the addon is picked up again - do not delete.
+ * on the event bus (see MassiveOsFreakyAddons.init), and it is not in HubList.
+ * Kept for when the addon is picked up again - do not delete.
  */
 public class GangInfo {
 
     // The celle id inside an info-block header, e.g. "----={ B359 }=----".
     private static final Pattern HEADER = Pattern.compile("\\{\\s*([A-Za-z]{1,5}[0-9]{1,5})\\s*\\}");
-    // A number + Danish unit on the "Tid:" line: "14 dage, 3 timer, 0 minutter".
-    private static final Pattern TID_TOKEN = Pattern.compile("(\\d+)\\s*(dage?|timer?|minutter?|sekunder?)", Pattern.CASE_INSENSITIVE);
-
     // How long after a header line its follow-up Lokation:/Tid: lines are accepted.
     private static final long INFO_WINDOW_MS = 3500L;
 
@@ -70,34 +67,8 @@ public class GangInfo {
         if (lower.startsWith("lokation:")) {
             String gang = trimmed.substring(trimmed.indexOf(':') + 1).trim();
             if (!gang.isEmpty()) {
-                CellePositions.recordInfo(pendingInfoId, gang, -1L);
-            }
-        } else if (lower.startsWith("tid:")) {
-            long secs = parseTid(trimmed.substring(trimmed.indexOf(':') + 1));
-            if (secs >= 0) {
-                CellePositions.recordInfo(pendingInfoId, null, secs);
+                CellePositions.recordInfo(pendingInfoId, gang);
             }
         }
-    }
-
-    private static long parseTid(String value) {
-        Matcher m = TID_TOKEN.matcher(value);
-        long secs = 0L;
-        boolean any = false;
-        while (m.find()) {
-            any = true;
-            long v = Long.parseLong(m.group(1));
-            String u = m.group(2).toLowerCase(Locale.ROOT);
-            if (u.startsWith("dag")) {
-                secs += v * 86400L;
-            } else if (u.startsWith("tim")) {
-                secs += v * 3600L;
-            } else if (u.startsWith("min")) {
-                secs += v * 60L;
-            } else if (u.startsWith("sek")) {
-                secs += v;
-            }
-        }
-        return any ? secs : -1L;
     }
 }

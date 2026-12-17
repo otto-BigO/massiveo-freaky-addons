@@ -148,8 +148,7 @@ public class GuiArmorSkins extends GuiScreen {
         int cy = this.height / 2;
 
         // Title
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.GOLD + "" + EnumChatFormatting.BOLD + "RUSTNINGS PREVIEWS", cx, cy - 105, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.GRAY + "Vælg din foretrukne tekstur-pakke nedenfor.", cx, cy - 92, 0xCCCCCC);
+        drawCenteredString(this.fontRendererObj, Lang.t("Vælg hvordan rustning ser ud"), cx, cy - 112, Style.TEXT);
 
         // Draw selection cards
         String activePack = MassiveOsFreakyAddons.config.armorSkinPack;
@@ -157,8 +156,8 @@ public class GuiArmorSkins extends GuiScreen {
         // MesterHolm Card (Left)
         boolean hoveredA = mouseX >= cx - 115 && mouseX <= cx - 10 && mouseY >= cy - 75 && mouseY <= cy + 85;
         boolean selectedA = "mesterholm".equals(activePack);
-        int borderA = selectedA ? 0xCC4BE08C : (hoveredA ? 0x664BE08C : 0x44202026);
-        int cardBgA = selectedA ? 0xE61A1A22 : 0xE6141418;
+        int borderA = selectedA ? Style.getAccentColor() : (hoveredA ? 0xFF4A505E : 0xFF000000 | Style.LINE);
+        int cardBgA = selectedA ? 0xF0000000 | Style.BG : 0xF0000000 | Style.BG;
 
         Style.roundedRect(cx - 116, cy - 76, cx - 9, cy + 86, borderA);
         Style.roundedRect(cx - 115, cy - 75, cx - 10, cy + 85, cardBgA);
@@ -168,14 +167,14 @@ public class GuiArmorSkins extends GuiScreen {
             PlayerModelRenderer.draw(this.mc, previewEntity, cx - 115 + 2, cy - 75 + 10, 101, 120, mouseX, mouseY, null);
             CustomArmorLayer.previewPackOverride = null;
         }
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.WHITE + "MesterHolm", cx - 62, cy + 60, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.DARK_GRAY + "Standard", cx - 62, cy + 72, 0x888888);
+        drawCenteredString(this.fontRendererObj, Lang.t(EnumChatFormatting.WHITE + "MesterHolm"), cx - 62, cy + 60, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, Lang.t(EnumChatFormatting.DARK_GRAY + "Standard"), cx - 62, cy + 72, 0x888888);
 
         // Hypixel+ Card (Right)
         boolean hoveredB = mouseX >= cx + 10 && mouseX <= cx + 115 && mouseY >= cy - 75 && mouseY <= cy + 85;
         boolean selectedB = "hypixel".equals(activePack);
-        int borderB = selectedB ? 0xCC4BE08C : (hoveredB ? 0x664BE08C : 0x44202026);
-        int cardBgB = selectedB ? 0xE61A1A22 : 0xE6141418;
+        int borderB = selectedB ? Style.getAccentColor() : (hoveredB ? 0xFF4A505E : 0xFF000000 | Style.LINE);
+        int cardBgB = selectedB ? 0xF0000000 | Style.BG : 0xF0000000 | Style.BG;
 
         Style.roundedRect(cx + 9, cy - 76, cx + 116, cy + 86, borderB);
         Style.roundedRect(cx + 10, cy - 75, cx + 115, cy + 85, cardBgB);
@@ -185,8 +184,8 @@ public class GuiArmorSkins extends GuiScreen {
             PlayerModelRenderer.draw(this.mc, previewEntity, cx + 10 + 2, cy - 75 + 10, 101, 120, mouseX, mouseY, null);
             CustomArmorLayer.previewPackOverride = null;
         }
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.WHITE + "Hypixel+", cx + 62, cy + 60, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, EnumChatFormatting.DARK_GRAY + "Farveret", cx + 62, cy + 72, 0x888888);
+        drawCenteredString(this.fontRendererObj, Lang.t(EnumChatFormatting.WHITE + "Hypixel+"), cx + 62, cy + 60, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, Lang.t(EnumChatFormatting.DARK_GRAY + "Farveret"), cx + 62, cy + 72, 0x888888);
 
         super.drawScreen(mouseX, mouseY, partialTicks);
             screenIntro.end();

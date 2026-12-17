@@ -2,6 +2,449 @@
 
 Older releases are on the GitHub releases page.
 
+## 5.0.0
+
+Auto Mine er blevet klogere på huller og får nu alt sit jern med, det den
+tegner i verden har fået nye farver, og pathfinderen som Auto Mine, Gå til celle
+og Auto-Følg deler er skrevet om indeni. Botterne bliver nu prøvet af i det rigtige spil
+før en udgivelse: tallene herunder er målt der, gammel kode mod ny på de samme
+baner.
+
+### Ét vindue
+
+- **Alt ligger i ét vindue.** Automatik, Celler, Spillere og Skærm i toppen,
+  listen med Til og Fra til venstre, indstillingerne til højre. Før var det 33
+  skærme bag hinanden. Alle celle-skærmene er nu faner under Celle Scanner, og
+  ESP og navneskilte er faner under ESP. B åbner det, og det husker hvor du var.
+- **Søg** finder også indstillinger: skriv "staff", og du lander på den rigtige
+  fane.
+- **Roligt udseende.** Mørkt, med én dæmpet farve som du vælger mellem fire af
+  (Skifer, Salvie, Rav, Rosa). Regnbue, neon og partikler i menuen er væk, også
+  på de celler Celle Buyer holder øje med.
+- **Dansk og engelsk.** Skift under tandhjulet: vinduet, chatten og boksene på
+  skærmen følger med det samme. Søg finder ting på begge sprog.
+- **Lettere at læse.** Lysere tekst, en tynd linje under hver indstilling, og
+  teksten kan være lille, normal eller stor.
+- **Små bevægelser.** Vinduet glider op, linjen under fanen følger med, siderne toner
+  ind, og knapper svarer når du trykker. Kan slås fra under tandhjulet: Animationer.
+- **Mindre tekst.** Advarslen om egen risiko kommer én gang.
+- **Opdatering, beskeder og udseende** ligger under tandhjulet.
+- **Fjernet:** Troll Lyde, Iron door lyde, Flip Case, Last hit og
+  Prisguide. Hjemmesiden kræver login til priserne nu, så den kunne ikke hente dem.
+- Størrelsen du giver Rustning, Item Log og PvP Mine i HUD-editoren virker nu.
+
+### Nyt
+
+- **Gå til celle og Auto Følg stopper når du åbner en menu** eller når en
+  anden spiller slår dig. Begge kan slås fra under Auto Følg. Slået fra venter
+  den som før, til menuen er lukket. Startes turen inde fra modets menu, stopper
+  den først ved den næste menu.
+- **Auto Følg er hurtigere.** Den går lige mod spilleren når der er frit, og
+  regner kun ruten om når de har flyttet sig et par blokke. Før gik den efter
+  et punkt ved siden af dem, som flyttede sig hver gang de drejede hovedet, og
+  hver gang blev ruten regnet forfra. Den stopper 2 blokke fra dem og går
+  igen når de er 3 væk, og den drejer hurtigere.
+- **Hjerter over hovedet.** Hjerter over andre spillere med spillets egne hjerter,
+  som din egen livsbar: halve hjerter, gyldne for absorption, grønne og sorte
+  for gift og wither, rammerne blinker når de bliver ramt, og det de lige har
+  mistet står hvidt et sekund. Over fire rækker bliver det ét hjerte og et tal.
+  Afstand, tal og gennem vægge kan vælges. Erstatter den gamle Liv-streg i ESP.
+  Hjerterne sidder lige over navnet, og serverens egen livslinje skjules så
+  længe de er slået til.
+- **Navneskilte på deres normale plads.** Navnene tegnes nu dér hvor spillet
+  tegner dem og til sidst, så andre spillere og dyr ikke dækker dem, og navnet
+  står kun én gang, i samme størrelse og stil som spillets eget. **Vis altid
+  navneskilt** viser navnet som normalt, også når de sniger. **Nem at læse**
+  gør baggrunden lidt mørkere. Butiks-NPC'er får hverken hjerter eller ESP-navn.
+- **Flyt boksene fra menuen.** Hold på en boks på skærmen, som Celle Scanner,
+  mens menuen er åben: menuen toner ud, boksen følger musen med sit navn over
+  sig og lægger sig ved kanter og midten, og når du slipper toner menuen ind
+  igen.
+- **Private beskeder.** En besked til dig kommer som en boble. Klik på den
+  (tryk T først, hvis du spiller) og en lille boks åbner med samtalen og en
+  linje at svare på. Kan slås fra under Beskeder.
+- **Menuen i fokus.** Chat og scoreboard skjules mens menuen er åben, og en
+  liste til højre viser hvad der er slået til. Begge kan slås fra under
+  Udseende. Scoreboardet skjules også når LabyMod tegner det. Menuen er nu
+  lille med 80% baggrund fra start.
+- **Hurtigere at finde rundt.** Klik på en ting i listen over hvad der er slået
+  til, og den åbner i menuen. Søgningen åbner det du skriver med det samme:
+  "esp" går direkte til ESP. Små bevægelser på listerne når musen er over dem.
+- **Auto Follow ryster ikke kameraet.** Kameraet drejer nu blødt hver frame i
+  stedet for i hop 20 gange i sekundet, og det skifter ikke længere mellem to
+  måder at styre på hver gang botten hopper. Gælder også gå-til-celle.
+- **Hurtigere pathfinding.** Botten sprinter gennem bløde sving og sprint-hopper
+  på lige stræk. Den hopper nu også over huller der er 2 blokke brede, med
+  sprint. 3 brede prøves ikke, et miss er et fald.
+- **Mod-brugere.** Se hvem i nærheden der også har modden, med et lille
+  mærke over navnet og en liste under Spillere. Slå "Vis mig for andre" til,
+  så blinker et bukseben på dit skin kort. Det er skin-indstillingen der
+  sendes, ikke billedet, så det virker også med et skin uden outer layer.
+  Slået fra som standard.
+- **Piletaster i søgningen.** Op og ned går gennem det der er fundet.
+- **Auto Følg afstand.** Vælg hvor tæt den går på, 1 til 6 blokke.
+- **Ruten på jorden.** Gå til celle og Auto Følg viser ruten som en linje i
+  accentfarven, fra dine fødder, svag gennem vægge.
+- **Nulstil placering.** En knap under Udseende sætter alle bokse tilbage.
+- **Celle-deling er fjernet.** Modden sender ikke længere scannede celler
+  nogen steder hen, og den bruger ingen hjemmeside. Fanen Deling og
+  `/celler bot` er væk. Opdateringer kommer stadig fra GitHub.
+- **Spiller Info kan udvides.** Klik på boblen med musen fri, og hele Spiller
+  Info-skærmen åbner, nu i samme look som menuen.
+- **Aim Assist gennem vægge**, når du slår det til. **Vis hvem den er på**
+  tegner den, den har låst på, som figur, outline eller en outline der pulserer,
+  alle gennem vægge. **Reach-cirkel** viser på
+  jorden hvor langt den låser på, og bliver grøn når den er på nogen. Alle tre
+  ligger under Aim Assist, fanen Sigte.
+- **Spiller Info-boblen kan klikkes op.** Med en menu åben, også modets egen,
+  ligger boblerne oven på menuen. Klik på Spiller Info-boblen, så viser den
+  alle cellerne med gang. Klik igen for mindre.
+- **Click assist i Aim Assist.** Klikker med når du selv klikker og sigtet er
+  på dem, op til det antal klik i sekundet du vælger (6 til 16, dine egne
+  tæller med). Et klik der kommer lige før du rammer, venter op til to ticks
+  og går igennem når du er på dem. **W-tap efter et hit** slipper W kort efter
+  et slag mens du løber, så det næste slag giver sprint-knockback igen. Under
+  Aim Assist, fanen Klik. Begge er slået fra til at starte med.
+- **Figur-ESP viser rustning med skins og det de holder.** Rustningen bag en
+  væg har de samme skins som på spilleren selv, og sværd, bue eller blok i
+  hånden bliver tegnet med.
+- **Spiller Logger viser spilleren som de stod**, med skin, rustning og det de
+  holdt, gennem vægge som figur-ESP, i stedet for en hvid kasse. Udstyret huskes
+  mens de er i syne, så de står med det, selv om serveren tager det af dem når
+  de logger ud. Kassen kommer kun når spilleren aldrig blev set. Teksten over
+  dem viser ikke længere hvor mange meter væk de er.
+- Auto Armor har ikke længere sin egen tast (R).
+
+- **Profiler.** Gem det du har slået til og fra under et navn, for eksempel
+  "PvP" og "Mine", og skift mellem dem med P. Under tandhjulet. Lister og
+  bots som Auto Mine skifter aldrig med.
+- **Dine celler siger til før de løber ud**, 24 og 3 timer før, så du når at
+  betale. Listen under Mine viser også hvor lang tid der er tilbage.
+- **Spiller Logger** siger til når en der loggede af kommer igen, og hvor længe
+  de var væk. Boksene kan blive i op til 12 timer, viser afstanden, og der er en
+  liste over dem i vinduet.
+- **Beskeder i bobler, ikke i chatten.** Alt modet siger kommer i en boble nederst
+  til højre. Den fylder kun det teksten kræver, og lang tekst bliver stående
+  længere. Det samme to gange er én boble. Slår du Beskeder fra, kommer de i
+  chatten. Lister du selv beder om med en kommando, som /celler help, er stadig
+  i chatten.
+- **Spiller Info fylder ikke chatten.** Svaret fra serveren bliver skjult og samlet
+  i én boble med spilleren i 3D: hvor mange celler, hvilke og hvis. Før slap nogle af linjerne
+  igennem, og tal i andres beskeder kunne blive regnet for celler. Det samme
+  gælder Mine celler.
+- **Kun boble** (Spiller Info): shift + højreklik giver kun boblen i hjørnet, og
+  det store vindue bliver væk. Slået fra som standard.
+- **Staff-listen passer sig selv** (Spillere, Staff). Modet læser rangen foran navnet i
+  chatten: nye kommer på, og en der skriver med almindelig rang igen, ryger af. Du
+  kan selv tilføje og fjerne, og det bliver der ikke lavet om på. Du kan også
+  kopiere Vagter eller Staff fra hjemmesiden og trykke Indsæt. ESP, navneskilte og
+  Auto Mine bruger alle den samme liste.
+- **Aim Assist** hjælper sigtet hen på den du slår på. Styrke, afstand og
+  synsfelt kan sættes, og den rører aldrig bande og venner. Slået fra som
+  standard, på eget ansvar: serveren kan give ban for det.
+- **Modets taster virker ikke mens du skriver**: i chatten, på skilte, i bøger, ved
+  ambolten og i søgefelter. Før kunne Auto Mine gå i gang midt i et ord.
+- **Kill effekter.** Ti effekter når du slår nogen ihjel, eller en tilfældig.
+  Kun du kan se dem. "Prøv den" viser en foran dig.
+
+### Freecam
+
+- **Flyver blødt.** Kameraet flytter sig for hvert billede, ikke 20 gange i sekundet,
+  og det glider i gang og i stå. Glid kan være Fra, Lidt eller Meget.
+- **Kroppen står stille.** Gik du fremad, da du slog det til, gik kroppen videre af
+  sig selv, og serveren trak dig tilbage bagefter. Nu stopper alle taster med det
+  samme, også drop og hotbar.
+- **Du kan stadig blive rykket og slået.** Serveren ved hele tiden hvor du er, og
+  kameraet kommer tilbage til der hvor kroppen er nu. Bliver du teleporteret,
+  slukker freecam selv.
+- **Musehjulet ændrer farten**, mens du flyver. To taster på én gang er ikke
+  længere hurtigere end én.
+- **Flyv hvor du kigger** kan slås fra, så W holder højden.
+- **Renere billede.** Hånden og sigtet er væk, og du kan se din egen krop, hvor du
+  efterlod den.
+- Inde i en blok forsvinder resten af verden ikke længere.
+- Holdt du en museknap nede, da du slog det til, gravede spillet videre på det
+  kameraet pegede på. Det er rettet.
+
+### Auto Mine
+
+- **Crashen er væk.** Når den loggede af, fordi der var staff tæt på, crashede spillet
+  i samme øjeblik. Nu logger den af og skriver på skærmen hvorfor.
+- **Den finder selve skiltet.** Et skilt på en væg er en tynd plade, og botten
+  sigtede på midten af blokken. Fra to ud af tre steder at stå ramte den forbi.
+  Nu finder den et sted hvor skiltet kan ses, går derhen og klikker først når
+  sigtet er på det. Har du valgt væggen bag skiltet, finder den selv skiltet.
+  Svarer det ikke, prøver den fra et andet sted, og giver den op, siger den
+  hvorfor.
+- **En tur til skraldespanden bliver gjort færdig.** Før kunne den vende om og
+  om igen på stigen, når der blev plads til én ting mere på vejen.
+- **Er skraldespanden fuld**, lukker den og siger det, i stedet for at klikke på
+  den samme ting for evigt.
+- **Jern i en kiste.** Vælg en kiste som Jern-sted, så lægger den selv jernet i
+  og miner videre. Uden kiste kan du vælge om den skal logge af eller bare stoppe.
+- **Den bruger ventetiden.** Når minen er tom, tømmer den tasken før næste runde.
+- **Kortere vej tilbage.** Den går direkte til blokken, ikke først til minens hjørne.
+- **Jern i timen** står i vinduet.
+- **Den sidder ikke længere fast på stiger.** Kanten øverst på en stige blev
+  regnet for et gulv, så botten hang og hoppede dér for evigt. Nu skubber den
+  den vej den skal af, og en rute slutter ikke hængende på en stige.
+- **Huller bliver set mens den graver.** Den sniger sig ved kanten når et gravet
+  hul er ved at trække den ned, springer over huller på én blok, og finder en ny
+  vej med det samme hvis den er kommet væk fra ruten. På en kopi af minen: 1080
+  ture ind, ud og på tværs i alle dybder, og ingen af dem sad fast.
+- **"Minen er genopfyldt" kommer ikke igen og igen.** Det startede botten forfra
+  midt i arbejdet.
+- **Den får alt sit jern med.** Jern der faldt ud til siden blev liggende.
+  Botten gik kun efter jern når den alligevel skulle hen til en blok uden for
+  rækkevidde, og mens den miner er der næsten aldrig en. I minen, som er tre
+  blokke bred, kom det meste med alligevel, fordi botten går hen over det: i
+  to kørsler blev 0 og 2 af 19 stykker liggende. I en bred mine blev 15 af 37
+  liggende, og laget blev ikke gjort færdigt. Nu henter den et stykke når
+  blokken den er i gang med er færdig, og kun det den ikke alligevel går forbi
+  lige om lidt. Intet bliver liggende i minen mere (seks kørsler i den smalle,
+  fem i den brede), og et lag i minen tager under et sekund længere.
+- **Jern lige under botten blev aldrig samlet op.** "Lige ved siden af mig" blev
+  målt uden højde, så jern en blok nede i den udgravede rende talte som taget
+  og blev hverken hentet eller samlet op.
+- **Den husker sit jern når den bliver slukket og tændt.** Før var jernet på
+  jorden ingens, når botten kom i gang igen, og blev liggende.
+- **Jern der ligger alene i minen kan også komme med.** Det en anden har ladet
+  ligge og er gået fra. Står der en spiller inden for 8 blokke af det, bliver
+  det liggende. Slået fra som standard, for botten er bygget til at lade andres
+  jern være: "Saml jern" under Gravning har nu tre trin (fra, kun mit eget,
+  mit eget og løst jern).
+- **Jern nede i stigeskakten ved siden af minen bliver ladt i fred.** På en stige
+  er "gå hen mod det" det samme som at kravle op. Det er det eneste jern der
+  stadig går tabt: et stykke fra rækken ved stigen kan trille derned (1 af 19 i
+  én af seks kørsler).
+- **Den går i gang med det samme efter login.** Stod botten i minen i det øjeblik
+  verden blev indlæst, talte blokkene i de chunks der ikke var kommet endnu som
+  gravet væk. Hele planen var "færdig", og botten stod stille til næste reset,
+  medmindre minen var mere end halvt fuld.
+- **Nye omrids.** Hver streg har nu en mørk kant under sig, så den kan ses på
+  alle blokke: guld på sandstone og cyan på lapis kunne ikke. Hver ting har sin
+  egen farve (minen, blokken den er på vej til, blokken den graver i, jern,
+  ruten og blokke den har opgivet), hvor blokken før var cyan eller grøn, som
+  er svære at kende fra hinanden. Minen tegnes stille, med svage kanter,
+  tydelige hjørner og en ramme om det lag der arbejdes i, i stedet for at være
+  det mest larmende på skærmen. Jernmalm i laget og jernet på jorden er
+  markeret, med en streg hen til det stykke botten er på vej efter, og de tre
+  steder den går hen (hakke-skilt, skraldespand, jern-sted) har hjørnemærker.
+  Mens et sted bliver valgt, er blokken man peger på markeret.
+- **Fire farvesæt:** Klar, Flipnote, PS1 og Klassisk (de gamle farver). Og der
+  kan vælges mellem at se alt, kun blokken og jernet, eller intet. Under
+  fanen Omrids.
+
+- **Den går ikke længere i huller.** Hver lige gåtur, hen til en blok, hen til
+  sit jern eller det sidste skridt tættere på mens den miner, bliver nu fulgt
+  hen over jorden først. Fører den ned i et hul nogen har gravet, bliver turen
+  ikke taget: blokken mines derfra hvor botten står, eller pathfinderen finder
+  vejen udenom. Før blev der kun kigget efter huller på tre blokke eller
+  dybere, og kun når den var på vej et sted hen. På et lag med seks huller
+  nåede den gamle 43 af 60 blokke på 89 sekunder og stod 5 af dem i et hul. Den
+  nye rydder laget på 56 sekunder uden at være i et.
+- **Falder den i alligevel, graver den sig op.** Den gamle gjorde bunden af
+  hullet til sit nye lag og blev stående og hoppe. Nu graver den en trappe op
+  og fortsætter laget: fra to blokke nede er den oppe på 4 sekunder, fra syv
+  blokke nede på 19. Kan slås fra under Gravning ("Grav op af huller"), og så
+  tager den hullets lag som før.
+- **Den kommer over en grøft på tværs af minen** ved at gå ned i den og grave
+  et trin op på den anden side. Før blev den i grøften.
+- **Den tager stigen ned i minen i stedet for at hoppe.** Fjorten blokke ned
+  kostede fem et halvt hjerte ved hver tur fra skraldespanden, med stigen lige
+  ved siden af. Et fald der gør ondt bliver nu først valgt når intet andet
+  fører frem. Turen tilbage tager 10 sekunder i stedet for 6 og koster ingen
+  liv.
+- **Stigen ned virker.** Det gjorde den ikke: botten gik ind over stigen i fuld
+  fart, sejlede ud på den åbne side og faldt hele vejen. Ingen så det, fordi
+  den altid hoppede. Nu lister den det sidste stykke og holder sig midt i
+  stigen på vej ned.
+- **Lagene skifter retning.** Alle lag begyndte i samme ende, så botten gik
+  hele minens længde tilbage efter hvert lag. Nu begynder næste lag hvor det
+  forrige sluttede. De første 20 blokke af et nyt lag tager 18 sekunder mod 22.
+- **Oprydningen efter et lag virker igen.** En linje fra juli gjorde at laget
+  altid "allerede var skiftet", så blokke der var sprunget over blev stående
+  til minen blev nulstillet.
+- **Den sender ikke længere grave-pakker mod luft.** "Spøgelsesblok"-tjekket gik
+  i gang hver gang botten rørte et trin eller en væg, slog på luften over det
+  to gange i sekundet og smed sin rute væk efter 1,2 sekund.
+- **En blok bag en anden bliver ikke opgivet.** Blokken i vejen blev minet
+  først, mens uret for den egentlige blok løb, så efter 2,8 sekunder blev den
+  skrevet af uden at være rørt. Det samme skete med den første blok efter hver
+  tur til skraldespanden.
+- **Fanget i et hul med fuld taske** graver den en trappe op i stedet for en
+  tunnel hen til stigen: 9 blokke og 18 sekunder til skraldespanden mod 22
+  blokke og 28 sekunder.
+- **Den graver ikke gulvet væk under sig selv** når der er hult nedenunder, og
+  den går ikke efter jern der er trillet ned i et hul.
+- **En blok i vejen der ikke vil gå i stykker** bliver opgivet efter 5
+  sekunder, og ruten lægges udenom. Og den slår ikke længere på blokke uden for
+  minen.
+- **Ændrer minen sig under ruten, planlægges der med det samme.** Den bliver
+  fyldt op, eller en anden graver gulvet væk: før opdagede botten det først
+  efter tre sekunder som fastlåst.
+
+### Celle Scanner
+
+- **Præcise tider.** Skiltene skifter altid omkring 11, 31 og 51 minutter over hel, så
+  tiden passer nu på et minut, også når du ikke selv har set skiltet skifte. Før
+  kunne den være 20 minutter ved siden af. Har du set det skifte, er den på sekundet.
+- **De skjulte minutter.** Over 24 timer står der kun hele timer på skiltet, og tiden
+  kunne være 40 minutter for lav. Nu viser listen "~31h" og fra og til, indtil
+  minutterne er kendt. Højreklik på skiltet, så kender den dem med det samme.
+- **Husker listen** når du har lukket spillet.
+- **Klokkeslæt** på listen: nedtælling, klokkeslæt eller begge.
+- **Blok**: vis kun celler fra for eksempel BPRE.
+- **Alarm for alle på listen**, samlet i én boble med klokkeslæt og afstand.
+- **Ingen falske 0 sekunder.** Stod der det samme tal på skiltet som sidst, regnede
+  den videre fra den gamle måling, også når den var måneder gammel og cellen var
+  købt igen.
+- **Celler der er løbet ud, mens du var væk, forsvinder fra listen.** Ingen ved om
+  de er købt igen. En ledig celle ude af syne forsvinder efter to minutter.
+- **Listen skriver "Ledig nu" og "Hvert øjeblik"**, ikke 0 sekunder. "ER LEDIG NU!"
+  kommer først når skiltet siger det.
+- **Glem alle celler** sletter nu alt: listen, kasserne, filen med steder og tider,
+  og målingerne. Klik to gange. Dine egne lister bliver.
+- **Celler du følger står altid på listen**, og alarmen virker også når du ikke
+  står ved skiltet.
+- Den husker 5000 celler, før 1000, og gemmer også de sidste når du lukker spillet.
+- Et skilt bliver kun læst igen når teksten ændrer sig, og listen bliver skrevet ti
+  gange i sekundet, ikke for hvert billede.
+- Ejere med navne som "InfoKongen" gjorde at cellen ikke blev set.
+
+### Pathfinderen (alle tre bots)
+
+- **Botten går ikke længere ned i huller den selv planlagde udenom.** Ruten gik
+  rigtigt uden om hullet, men styringen sigtede bagefter i lige linje mod et
+  punkt længere fremme, og den linje blev kun tjekket for vægge, ikke for gulv.
+  På en testbane med søjler og huller gik den gamle bot i et hul. Den nye går
+  banen igennem på 8 sekunder.
+- **Den skærer ikke hjørner mere.** Linjen tog heller ikke højde for at spilleren
+  er 0,6 blok bred, så botten ramte hjørnet af væggen, hoppede på stedet og
+  mistede farten. I en gang på én bloks bredde med otte sving stod den gamle 36
+  ticks mast mod en væg. Den nye rører den ikke.
+- **Den løber kun hvor der er plads til at stoppe.** Før sprint-hoppede den ind i
+  hvert sving og slog mod den modsatte væg. Nu sprinter den når der er 3,5 blok
+  fri bane, sprint-hopper ved 5, går det sidste stykke hen til svinget og
+  bremser inden den drejer. I den smalle gang er turen blevet lidt langsommere
+  (18 sekunder mod 15). På åben mark er den hurtigere (7,0 mod 8,2).
+- **Den hopper ikke længere fordi den strejfer en væg.** Et hop kommer kun når
+  ruten faktisk går en blok op.
+- **Et fald der gør ondt koster.** Før talte kun faldets længde, så et langt
+  fald slog altid en kort omvej. Et lige fald slår stadig en kæmpe omvej.
+- **Gå til celle kan gå ned ad en stige**, og kan komme af en stige til siden.
+  Før blev den hængende og kravlede op og gled ned igen.
+- **Søgningen er meget billigere.** Hver blok blev slået op omkring 60 gange per
+  knudepunkt. En søgning der ikke fandt vej kostede 1,24 millioner opslag og gav
+  et hak i spillet, og botten prøvede igen hvert sekund. Nu huskes svaret mens
+  søgningen kører, så den samme søgning koster 82.000 opslag, og en søgning der
+  fejler venter 1, 2 og så 4 sekunder.
+- **Gå til celle finder vej rundt om lange vægge.** Den billigere søgning giver
+  råd til tre gange så stort et søgeområde. Før løb den tør, gik hen til væggen
+  og blev stående.
+- **Gå til celle mod en celle uden for synsvidde** går mod kanten af det indlæste
+  område ad den bedste vej, i stedet for mod det nærmeste punkt i fugleflugt,
+  som tit er en blindgyde.
+- **Gå til celle kan ikke længere hænge to blokke fra målet.** Planlæggeren og
+  ankomst-tjekket målte hver for sig, og var de uenige med en hårsbredde, blev
+  ruten planlagt forfra hvert tick mens spilleren stod stille.
+- **Hegn er ikke gulv.** 1.8.9 oplyser et hegn som 1,0 blok højt, men man støder
+  mod det i 1,5, så planlæggeren troede botten kunne hoppe op på et.
+- Loggen (`cellescanner-debug.txt`) får en linje per søgning med antal
+  knudepunkter og millisekunder, og en linje når botten falder i et hul og når
+  den er oppe igen.
+
+- **Den falder ikke i huller på ujævnt terræn.** Efter et hop eller et sving kunne
+  botten stå lidt ved siden af linjen og skære hjørnet over et hul. Nu går den
+  udenom på fast grund når den kan. På 354 tilfældige ture over bakker med huller
+  og søjler gik faldene fra 9 til 0, og gangene hvor den sad fast fra 55 til 1.
+- **Den hopper op ad en kant før den rammer den**, og går skråt op og ned ad
+  bakker. Turene er 11 % hurtigere.
+- **Auto-Følg** leder fire gange så langt efter en vej, så den ikke ender i en
+  blindgyde mellem huse.
+- **Den lærer af at sidde fast.** Står botten tre sekunder på det samme skridt
+  uden at komme videre, koster det skridt 30 blokkes omvej i de næste to
+  minutter, mere hver gang. Så går den udenom, hvad end der stoppede den: en
+  spiller i vejen, en blok den læste forkert, eller serveren der skubbede
+  tilbage. På en bane med en dør den ikke kan komme igennem stod den gamle bot
+  fast for altid. Den nye går rundt efter ét forsøg.
+- **Stiger:** den sigter midt ind i skakten i stedet for mod væggen ved siden
+  af, går ned ad den rigtige skakt når to stiger står side om side, hopper op på
+  trinnet under en stige der hænger over det, og kravler ikke op ad en stige når
+  ruten bare går hen over gulvet ved foden af den.
+- **Halve blokke og trapper:** fra en halv blok op på en trappe eller en hel
+  blok er 1,5 blok, og det kan man ikke hoppe. Den tager nu en anden vej. Den
+  starter også rigtigt når den står på en halv blok, et trin eller et hegn.
+- **Bryggestativ, gryde, lemme og kister bliver læst som spillet selv ser dem.**
+  Et bryggestativ blev før læst som 0,125 eller 1,0 høj, alt efter hvad der sidst
+  var tegnet, så botten gik ind i stangen. Glasruder og jerntremmer er ikke gulv.
+  En lukket lem går den hen over som et tæppe.
+- **Den holder W nede.** Den slipper ikke længere W for at stoppe et sprint,
+  og den holder W inde gennem sving op til 90 grader. Op ad en halv blok, et
+  snelag eller en trappe går den bare, uden at hoppe: man går selv 0,6 blok op.
+  På de tilfældige baner trykker den W halvt så tit (1,1 mod 2,3 gange per 10
+  blokke), hopper på trappebanerne en tredjedel så meget, og når 7 % hurtigere
+  frem.
+- **Testet med tilfældige baner.** Seks slags baner (bakker, rum, rod, mine,
+  grøfter, trapper) bygges tilfældigt og gås med de samme taster som botten
+  bruger i spillet. Før sad den fast på 23 af 360 ture. Nu kommer den frem på alle
+  10.800 af 10.800, og en søgning tager under 0,1 ms.
+
+### Auto Drop
+
+- **Den smider aldrig hakker.** Skraldefilteret smed træ- og stenhakker ud, og det
+  kunne ikke slås fra, for knappen var væk. Det skiftede også plads og smed i
+  samme tick, så serveren nåede at smide det man stod med, tit hakken. Auto Mine
+  smed desuden det der lå på plads 1 når tasken var fuld ved et køb.
+- **Du vælger selv hvad der ryger ud.** Klik på tingene i din taske eller på listen
+  under den. Ting med navn eller enchant bliver liggende, medmindre du vælger dem.
+- Ligger under Automatik.
+
+### ESP
+
+- **Outline virker.** Før hang den på spillets egen tegning af spilleren, og den
+  sker ikke når LabyMod springer spillere bag vægge over. Nu tegner modden selv
+  figuren, som i FastPlace.
+- **Fem nye valg**: skin gennem vægge, liv, streger, pile mod dem
+  uden for skærmen, og rustning og våben.
+- **Blok ESP**: vælg selv hvilke blokke du vil se gennem vægge, og om ting på jorden
+  skal med.
+- 2D-boksen hopper ikke længere når nogen går tæt forbi.
+- **Glow**: et skær rundt om spilleren, og skinnet som det er, også gennem vægge.
+  Farven følger spilleren, eller du vælger en af ni.
+- **Figur**: kun skinnet gennem vægge, uden noget rundt om.
+- **Rustningen kan ses på figuren gennem vægge.** Før blev det nøgne skin malet
+  hen over den, også på spillere du kunne se i forvejen.
+- **Omrids** er nu én streg uden om spilleren. Før blev alle kanter inde i
+  figuren også tegnet. Rustningen er med.
+- **Fyld**: farve inden i formen, eller kun stregen. Virker på alle fire former.
+- **Monstre, dyr og ting på jorden** kan få bokse med navn og afstand.
+- **Rød når de bliver ramt** kan slås til.
+
+### Rettet
+
+- Opdateringen hentede samme version igen ved hvert skift af verden. Den tjekker
+  nu filen den har hentet, og lægger den gamle tilbage hvis skiftet går galt.
+- Indstillingerne kan ikke længere gå tabt hvis spillet lukker mens de gemmes.
+- Auto Eat spiser ikke råddent kød, edderkoppeøjne eller guldæbler.
+- Auto Fish og Auto Crate holder pause mens et andet vindue er åbent.
+- Anti AFK, Auto-Følg og Gå til celle slipper tasterne når man forlader verden.
+- Loggen fylder højst 5 MB og skriver ikke til disken hvert tick.
+
+### Til dem der bygger modet
+
+- `./gradlew pathTest` kører planlæggeren uden for spillet mod 80 tjek, blandt
+  andet 300 tilfældige baner hvor hver rute skal være lovlig og den billigste.
+- `CELLE_GAMETEST=1 ./gradlew gameTest` laver en testverden i dev-klienten og
+  slipper botterne løs på tretten baner, to af dem med jern i minen.
+  `CELLE_GAMETEST_ONLY=mine` kører kun dem med det i navnet, og
+  `CELLE_GAMETEST=trace` skriver spillerens position for hvert tick. En bane
+  hvor nogen har haft en skærm åben imens, bliver mærket som forstyrret. Til
+  sidst åbner den vinduet og trykker på knapperne.
+- `./gradlew hubPreview` tegner alle sider i vinduet til billeder uden spillet, og
+  klikker, skriver og søger i det.
+- Ingen af testene kommer med i jar-filen.
+
 ## 4.18.1
 
 - **Rapportering er slået til igen.** Relayen er oppe, så rapporter går til

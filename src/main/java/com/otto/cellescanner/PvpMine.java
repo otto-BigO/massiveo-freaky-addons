@@ -4,11 +4,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntitySign;
 import net.minecraft.util.BlockPos;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -112,8 +112,7 @@ public class PvpMine {
         if (MassiveOsFreakyAddons.config.pvpMineAlert) {
             for (String n : now) {
                 if (!inMine.contains(n)) {
-                    mc.thePlayer.addChatMessage(new ChatComponentText(
-                            EnumChatFormatting.RED + "[PvP Mine] " + EnumChatFormatting.WHITE + n + " er i minen!"));
+                    Toasts.say(EnumChatFormatting.RED + "[PvP Mine] " + EnumChatFormatting.WHITE + n + " er i minen!");
                     MassiveOsFreakyAddons.playAlert(1.0F, 1.5F);
                 }
             }
@@ -152,19 +151,19 @@ public class PvpMine {
         FontRenderer fr = mc.fontRendererObj;
 
         List<String> lines = new ArrayList<String>();
-        lines.add(EnumChatFormatting.GOLD + "PvP Mine");
+        lines.add(Lang.t("PvP Mine"));
         long live = liveRemainingSeconds();
         if (live >= 0) {
-            lines.add(EnumChatFormatting.GRAY + "Drop om: " + EnumChatFormatting.WHITE + fmt(live));
+            lines.add(Lang.t(EnumChatFormatting.GRAY + "Drop om: " + EnumChatFormatting.WHITE + fmt(live)));
         } else if (signLines == null) {
-            lines.add(EnumChatFormatting.DARK_GRAY + "(timer ikke set endnu)");
+            lines.add(Lang.t(EnumChatFormatting.DARK_GRAY + "(timer ikke set endnu)"));
         } else {
-            lines.add(EnumChatFormatting.DARK_GRAY + "(ingen timer på skiltet)");
+            lines.add(Lang.t(EnumChatFormatting.DARK_GRAY + "(ingen timer på skiltet)"));
         }
         if (inMineList.isEmpty()) {
-            lines.add(EnumChatFormatting.GREEN + "Ingen i minen");
+            lines.add(Lang.t(EnumChatFormatting.GRAY + "Ingen i minen"));
         } else {
-            lines.add(EnumChatFormatting.RED + "" + inMineList.size() + " i minen:");
+            lines.add(Lang.t(EnumChatFormatting.RED + "" + inMineList.size() + " i minen:"));
             for (String nm : inMineList) {
                 lines.add(EnumChatFormatting.WHITE + " " + nm);
             }
@@ -181,14 +180,29 @@ public class PvpMine {
 
         ScaledResolution sr = new ScaledResolution(mc);
         int x = MassiveOsFreakyAddons.config.pvpMineX != null ? MassiveOsFreakyAddons.config.pvpMineX : 4;
-        int y = MassiveOsFreakyAddons.config.pvpMineY != null ? MassiveOsFreakyAddons.config.pvpMineY : sr.getScaledHeight() - boxH - 4;
+        int y = MassiveOsFreakyAddons.config.pvpMineY != null ? MassiveOsFreakyAddons.config.pvpMineY : Math.round(sr.getScaledHeight() - boxH * cfgScale() - 4);
 
-        Gui.drawRect(x - 3, y - 3, x + w + 3, y + boxH - 3, 0x88000000);
+        float k = cfgScale();
+        HudSpots.seen("PvP Mine", Math.round(x - 3 * k), Math.round(y - 3 * k), Math.round(x + (w + 3) * k),
+                Math.round(y + (boxH - 3) * k), (l, t) -> {
+                    MassiveOsFreakyAddons.config.pvpMineX = Math.round(l + 3 * cfgScale());
+                    MassiveOsFreakyAddons.config.pvpMineY = Math.round(t + 3 * cfgScale());
+                });
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0f);
+        GlStateManager.scale(cfgScale(), cfgScale(), 1f);
+        GlStateManager.translate(-x, -y, 0f);
+        Style.hudBox(x - 3, y - 3, x + w + 3, y + boxH - 3);
         int dy = y;
         for (String s : lines) {
             fr.drawStringWithShadow(s, x, dy, 0xFFFFFF);
             dy += lineH;
         }
+        GlStateManager.popMatrix();
+    }
+
+    private static float cfgScale() {
+        return MassiveOsFreakyAddons.config.pvpMineScale;
     }
 
     /** Seconds left on the cached timer, extrapolated to now and looped at 0. -1 if never read. */

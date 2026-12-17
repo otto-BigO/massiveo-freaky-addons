@@ -64,6 +64,17 @@ public class ArmorHud {
         }
         lastHeight = Math.max(20, pieces * ROW_H);
         lastWidth = pieces > 0 ? 70 : 20;
+        HudSpots.seen("Rustning", x, y, x + Math.round(lastWidth * cfg.armorHudScale),
+                y + Math.round(lastHeight * cfg.armorHudScale), (l, t) -> {
+                    cfg.armorHudX = l;
+                    cfg.armorHudY = t;
+                });
+
+        // As large as it was made in the editor, growing from its corner.
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0f);
+        GlStateManager.scale(cfg.armorHudScale, cfg.armorHudScale, 1f);
+        GlStateManager.translate(-x, -y, 0f);
 
         // Pass 1: item icons + vanilla durability bar (needs GUI item lighting).
         RenderHelper.enableGUIStandardItemLighting();
@@ -94,7 +105,7 @@ public class ArmorHud {
                 int max = s.getMaxDamage();
                 int remaining = max - s.getItemDamage();
                 int pct = max > 0 ? (remaining * 100 / max) : 100;
-                int color = pct <= cfg.armorHudWarnPercent ? 0xFF5555 : (pct <= 25 ? 0xFFFF55 : 0xFFFFFF);
+                int color = pct <= cfg.armorHudWarnPercent ? 0xC97B72 : (pct <= 25 ? 0xD9B36C : 0xE4E6EB);
                 fr.drawStringWithShadow(remaining + "/" + max, x + 20, ry + 4, color);
 
                 if (pct <= cfg.armorHudWarnPercent) {
@@ -104,6 +115,8 @@ public class ArmorHud {
             row++;
         }
 
+        GlStateManager.popMatrix();
+
         // Pass 3: Flashing screen alert & sound warning for low durability
         if (anyLowDurability) {
             long now = System.currentTimeMillis();
@@ -111,8 +124,8 @@ public class ArmorHud {
             if (flash) {
                 int cx = event.resolution.getScaledWidth() / 2;
                 int cy = event.resolution.getScaledHeight() / 2 + 16;
-                String alert = net.minecraft.util.EnumChatFormatting.RED + "ADVARSEL: LAV HOLDENHED!";
-                fr.drawStringWithShadow(alert, cx - fr.getStringWidth(alert) / 2, cy, 0xFF5555);
+                String alert = Lang.t("Din rustning er ved at gå i stykker");
+                fr.drawStringWithShadow(alert, cx - fr.getStringWidth(alert) / 2, cy, 0xC97B72);
             }
 
             if (now - lastWarnSoundTime > 8000L) { // Warn sound every 8 seconds

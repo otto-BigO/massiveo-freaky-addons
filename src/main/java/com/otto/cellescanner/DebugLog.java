@@ -10,7 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 
 /**
- * Writes debug messages from the debug addons (FlipDebug, debugDump, dumpNearestSign, etc.)
+ * Writes debug messages from the debug addons (debugDump, dumpNearestSign, etc.)
  * to a rotating log file in the config directory. Only writes when debug mode is enabled.
  *
  * Thread-safe: synchronized on the class, so the background webhook thread

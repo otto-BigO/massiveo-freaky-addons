@@ -108,6 +108,10 @@ public class CelleBuyer {
             if (celle == null) {
                 continue;
             }
+            double rx = pos.getX() + 0.5 - eyes.xCoord, ry = pos.getY() + 0.5 - eyes.yCoord, rz = pos.getZ() + 0.5 - eyes.zCoord;
+            if (rx * rx + ry * ry + rz * rz > (reach + 1) * (reach + 1)) {
+                continue; // most of them, without looking the block up
+            }
             Vec3 face = faceCenter(mc, pos);
             double dist = eyes.distanceTo(face);
             if (dist > reach) {
@@ -308,11 +312,8 @@ public class CelleBuyer {
      * When this celle should hit zero, in wall-clock millis, or -1 when there is
      * nothing worth predicting from.
      *
-     * remainingSeconds is the raw value read off the sign and valueUpdatedAt is
-     * when it changed, so the pair is a real anchor rather than an extrapolation.
-     * timerConfirmed means this client witnessed the change itself; without it the
-     * sign could have been read partway through a step and the anchor is optimistic
-     * by up to a full twenty minutes.
+     * timerConfirmed means this client saw the step the sign is in begin. Without
+     * it the moment is known to about a minute (see CelleGrid).
      */
     public static long predictedFreeAt(Celle celle, CelleConfig cfg) {
         if (celle == null || celle.valueUpdatedAt <= 0L) {
@@ -330,7 +331,7 @@ public class CelleBuyer {
         if (celle.remainingSeconds < 0L) {
             return -1L;
         }
-        return CelleGrid.freeAt(celle.remainingSeconds, celle.valueUpdatedAt);
+        return celle.soonest();
     }
 
     /**

@@ -10,7 +10,9 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,12 +43,12 @@ import java.util.Map;
  */
 public final class CellePositions {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().create();
 
     // Hard cap on remembered celler so the map can't grow without bound over a
     // very long session. Far more than the Finder's quick-pick ever shows; when
     // exceeded, the least-recently-seen entries are dropped first.
-    private static final int MAX_ENTRIES = 1000;
+    private static final int MAX_ENTRIES = 5000;
 
     private static File file;
     private static Map<String, Entry> known = new HashMap<String, Entry>();
@@ -69,16 +71,34 @@ public final class CellePositions {
         public long remainingSeconds;
         public long valueUpdatedAt;
         public boolean timerConfirmed;
+        /** See Celle: seconds left when that step began, at least and at most, and how far off the step can be. */
+        public long least, most, offMs;
+        public String owner;
+        /** Null in what was written before this was kept. */
+        public String server;
 
         // Which "gang" (corridor) this celle sits on, e.g. "Hvid cellegang".
         // The sign doesn't show it; it's learned from the server's "/ce info"
         // reply (see GangInfo) and powers the Gange screen. Null until looked up.
         public String gang;
 
-        /** remainingSeconds, extrapolated down to "now". Never negative. */
+        /** For sale when it was last seen. */
+        public boolean free;
+
+        /** Its sign has been seen. Without that only the server's word for its gang is here, and no place. */
+        public boolean placed() {
+            return x != 0 || y != 0 || z != 0;
+        }
+
+        /** What is left, counted down to now, or -1 when that is not known: it has run out since, or was for sale. */
         public long liveRemainingSeconds() {
-            long elapsed = (System.currentTimeMillis() - valueUpdatedAt) / 1000L;
-            return Math.max(0L, remainingSeconds - elapsed);
+            if (free || lastSeen <= 0L || remainingSeconds <= 0L && most <= 0L) {
+                return -1L;
+            }
+            Celle c = new Celle(new BlockPos(x, y, z));
+            c.restore(this);
+            long left = c.liveRemainingSeconds();
+            return left > 0L ? left : -1L;
         }
     }
 
@@ -88,6 +108,14 @@ public final class CellePositions {
     public static void init(File configDir) {
         file = new File(configDir, "cellescanner_positions.json");
         load();
+        Runtime.getRuntime().addShutdownHook(new Thread("CelleScanner last save") {
+            @Override
+            public void run() {
+                if (dirty) {
+                    write(new HashMap<String, Entry>(known));
+                }
+            }
+        });
     }
 
     private static void load() {
@@ -134,57 +162,68 @@ public final class CellePositions {
      * genuinely changed (a brand new id, a moved sign, or a real timer
      * update), not on every single repeated sighting of the same values.
      */
-    public static void record(String celleId, BlockPos pos, int dimension, long remainingSeconds, long valueUpdatedAt, boolean timerConfirmed) {
-        if (celleId == null || celleId.isEmpty() || pos == null) {
-            return;
+    static void record(String key, String id, BlockPos pos, int dimension, Celle c) {
+        Entry e = known.get(key);
+        boolean changed = false;
+        if (e == null) {
+            e = new Entry();
+            known.put(key, e);
+            changed = true;
         }
-        String key = normalizeKey(celleId);
-        String displayId = celleId.trim();
-        Entry existing = known.get(key);
-
-        boolean changed = existing == null
-                || existing.x != pos.getX() || existing.y != pos.getY() || existing.z != pos.getZ() || existing.dimension != dimension
-                || existing.remainingSeconds != remainingSeconds || existing.valueUpdatedAt != valueUpdatedAt || existing.timerConfirmed != timerConfirmed
-                || !displayId.equals(existing == null ? null : existing.displayId);
-
-        boolean isNew = (existing == null);
-        if (existing == null) {
-            existing = new Entry();
-            known.put(key, existing);
-        }
-        existing.displayId = displayId;
-        existing.x = pos.getX();
-        existing.y = pos.getY();
-        existing.z = pos.getZ();
-        existing.dimension = dimension;
-        existing.remainingSeconds = remainingSeconds;
-        existing.valueUpdatedAt = valueUpdatedAt;
-        existing.timerConfirmed = timerConfirmed;
-        existing.lastSeen = System.currentTimeMillis();
-
-        if (known.size() > MAX_ENTRIES) {
-            prune();
-        }
-
+        boolean sold = c.status == CelleStatus.SOLGT;
+        changed |= e.x != pos.getX() || e.y != pos.getY() || e.z != pos.getZ() || e.dimension != dimension
+                || e.remainingSeconds != c.remainingSeconds || e.valueUpdatedAt != c.valueUpdatedAt
+                || e.least != c.least || e.most != c.most || e.offMs != c.offMs
+                || e.timerConfirmed != c.timerConfirmed || e.free == sold || !id.equals(e.displayId);
+        e.displayId = id;
+        e.x = pos.getX();
+        e.y = pos.getY();
+        e.z = pos.getZ();
+        e.dimension = dimension;
+        e.remainingSeconds = c.remainingSeconds;
+        e.valueUpdatedAt = c.valueUpdatedAt;
+        e.timerConfirmed = c.timerConfirmed;
+        e.least = c.least;
+        e.most = c.most;
+        e.offMs = c.offMs;
+        e.owner = c.owner;
+        e.server = CelleScanner.server();
+        e.free = !sold;
+        e.lastSeen = c.lastSeen;
         if (changed) {
-            saveAsync();
+            dirty = true;
+            if (known.size() > MAX_ENTRIES) {
+                prune();
+            }
         }
     }
 
     private static boolean dirty = false;
     private static long lastSaveTime = 0;
-    private static final java.util.concurrent.ExecutorService SAVE_EXECUTOR = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final long SAVE_EVERY_MS = 10000L;
+    private static final java.util.concurrent.ExecutorService SAVE_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "CelleScanner save");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
 
-    public static void saveAsync() {
-        dirty = true;
-        long now = System.currentTimeMillis();
-        if (now - lastSaveTime > 3000) { // Throttle disk IO to once every 3s off-thread
-            flushAsync();
+    /**
+     * Called after every scan. What changed is written within ten seconds, and it
+     * is written: a change that came right after the last save used to wait for
+     * the next one, and was lost when the game was closed first.
+     */
+    static void flushIfDue() {
+        if (dirty && System.currentTimeMillis() - lastSaveTime > SAVE_EVERY_MS) {
+            save();
         }
     }
 
-    public static void flushAsync() {
-        if (!dirty || file == null) {
+    public static void save() {
+        if (file == null) {
             return;
         }
         dirty = false;
@@ -193,21 +232,39 @@ public final class CellePositions {
         SAVE_EXECUTOR.submit(new Runnable() {
             @Override
             public void run() {
-                try {
-                    if (file.getParentFile() != null) {
-                        file.getParentFile().mkdirs();
-                    }
-                    FileWriter writer = new FileWriter(file);
-                    try {
-                        GSON.toJson(snapshot, writer);
-                    } finally {
-                        writer.close();
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+                write(snapshot);
             }
         });
+    }
+
+    /** To a file next to it first, so a crash half way does not cost all of them. */
+    private static synchronized void write(Map<String, Entry> celler) {
+        File half = new File(file.getPath() + ".tmp");
+        try {
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
+            }
+            FileWriter writer = new FileWriter(half);
+            try {
+                GSON.toJson(celler, writer);
+            } finally {
+                writer.close();
+            }
+            java.nio.file.Files.move(half.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) {
+            System.err.println("[CelleScanner] Kunne ikke gemme celler: " + e);
+        }
+    }
+
+    /** All of them, here and in the file. */
+    static int forget() {
+        int n = known.size();
+        known = new HashMap<String, Entry>();
+        recent = new java.util.ArrayList<String>();
+        recentAt = 0L;
+        blocksAt = 0L;
+        save();
+        return n;
     }
 
     private static void prune() {
@@ -219,50 +276,58 @@ public final class CellePositions {
                 return Long.compare(b.getValue().lastSeen, a.getValue().lastSeen);
             }
         });
-        for (int i = MAX_ENTRIES; i < entries.size(); i++) {
+        for (int i = MAX_ENTRIES * 9 / 10; i < entries.size(); i++) {
             known.remove(entries.get(i).getKey());
         }
     }
 
-    public static void save() {
-        flushAsync();
-    }
-
-    /**
-     * Merges what a "/ce info" reply told us about a celle into its remembered
-     * entry: its gang (when non-null), and optionally a fresh timer reading from
-     * the reply's "Tid:" line (pass remainingSeconds &lt; 0 to leave the timer
-     * alone). No-op if we've never scanned this celle's sign, since there's no
-     * entry (and no position) to attach the gang to.
-     */
-    public static void recordInfo(String celleId, String gang, long remainingSeconds) {
+    /** Which gang a celle is on, from the server's answer. */
+    public static void recordInfo(String celleId, String gang) {
         if (file == null || celleId == null) {
             return;
         }
         String key = normalizeKey(celleId);
         Entry e = known.get(key);
-        boolean isNew = (e == null);
+        boolean changed = e == null;
         if (e == null) {
             e = new Entry();
             e.displayId = celleId.trim();
             known.put(key, e);
         }
-        boolean changed = isNew;
         if (gang != null && !gang.isEmpty() && !gang.equals(e.gang)) {
             e.gang = gang;
-            changed = true;
-        }
-        if (remainingSeconds >= 0) {
-            long now = System.currentTimeMillis();
-            e.remainingSeconds = remainingSeconds;
-            e.valueUpdatedAt = now;
-            e.timerConfirmed = true;
-            e.lastSeen = now;
             changed = true;
         }
         if (changed) {
             save();
         }
+    }
+
+    private static final java.util.regex.Pattern BLOCK = java.util.regex.Pattern.compile("^([a-z]+)-?[0-9]+$");
+    private static List<String> blocks = new ArrayList<String>();
+    private static long blocksAt = 0L;
+
+    /** "BPRE" for bpre104, or an empty text. */
+    static String blockOf(String celleId) {
+        java.util.regex.Matcher m = BLOCK.matcher(normalizeKey(celleId));
+        return m.matches() ? m.group(1).toUpperCase(java.util.Locale.ROOT) : "";
+    }
+
+    /** The blocks there are celler from. */
+    static List<String> blocks() {
+        long now = System.currentTimeMillis();
+        if (now - blocksAt > 2000L || now < blocksAt) {
+            java.util.TreeSet<String> all = new java.util.TreeSet<String>();
+            for (Map.Entry<String, Entry> e : known.entrySet()) {
+                if (e.getValue().placed()) {
+                    all.add(blockOf(e.getKey()));
+                }
+            }
+            all.remove("");
+            blocks = new ArrayList<String>(all);
+            blocksAt = now;
+        }
+        return blocks;
     }
 
     /** A shallow copy of every remembered celle, for the grouping screens. */
@@ -296,6 +361,18 @@ public final class CellePositions {
      * by an older build that didn't store it).
      */
     public static java.util.List<String> recentIds(int limit) {
+        long now = System.currentTimeMillis();
+        if (now - recentAt > 500L) { // the window asks every frame
+            recent = findRecent(limit);
+            recentAt = now;
+        }
+        return recent;
+    }
+
+    private static java.util.List<String> recent = new java.util.ArrayList<String>();
+    private static long recentAt = 0L;
+
+    private static java.util.List<String> findRecent(int limit) {
         java.util.List<Map.Entry<String, Entry>> entries =
                 new java.util.ArrayList<Map.Entry<String, Entry>>(known.entrySet());
         java.util.Collections.sort(entries, new java.util.Comparator<Map.Entry<String, Entry>>() {
@@ -308,6 +385,9 @@ public final class CellePositions {
         for (Map.Entry<String, Entry> e : entries) {
             if (limit > 0 && result.size() >= limit) {
                 break;
+            }
+            if (!e.getValue().placed()) {
+                continue;
             }
             String display = e.getValue().displayId;
             result.add(display != null && !display.isEmpty() ? display : e.getKey());

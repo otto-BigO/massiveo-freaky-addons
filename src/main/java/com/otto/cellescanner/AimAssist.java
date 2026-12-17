@@ -1,0 +1,461 @@
+package com.otto.cellescanner;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.item.EntityArmorStand;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemAxe;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraftforge.client.event.MouseEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+
+/**
+ * Pulls the crosshair towards the player you are fighting. It helps, it does
+ * not take over: only somebody in front of you, in range and in sight, and
+ * never a friend or somebody in your bande.
+ *
+ * It aims for the part of them closest to where you already look, so the
+ * camera turns as little as it has to. While you are on them it only follows
+ * along, and if you flick away it lets go, because who to fight is up to you.
+ */
+public final class AimAssist {
+
+    public static final AimAssist INSTANCE = new AimAssist();
+
+    /** How who it is on is shown, in the order of CelleConfig.aimAssistMark. */
+    static final String[] MARKS = {"Fra", "Figur", "Outline", "Puls"};
+
+    private EntityLivingBase target;
+    private long lastClick, letGoUntil, lastFrame;
+    private float lastYaw = Float.NaN, lastPitch;
+    private EntityLivingBase followed;
+    private float followedYaw, followedPitch;
+    // Click assist
+    private int yourClicks, held, heldFor, wUp, sprintDown;
+    private double credit;
+
+    private AimAssist() {
+    }
+
+    private static CelleConfig cfg() {
+        return MassiveOsFreakyAddons.config;
+    }
+
+    public static void toggle() {
+        cfg().aimAssistEnabled = !cfg().aimAssistEnabled;
+        cfg().save();
+        Toasts.show("Aim Assist", cfg().aimAssistEnabled ? "Til" : "Fra");
+    }
+
+    // ------------------------------------------------------------ who to aim at
+
+    @SubscribeEvent
+    public void onTick(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.START) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityPlayerSP me = mc.thePlayer;
+        if (me == null || mc.theWorld == null || !allowed(mc, me)) {
+            target = null;
+            if (me != null && mc.theWorld != null && cfg() != null) {
+                clicks(mc, me); // held clicks go through, and a W-tap under way puts the keys back
+            }
+            return;
+        }
+        Vec3 eye = me.getPositionEyes(1f), look = me.getLook(1f);
+        float cone = cfg().aimAssistFov / 2f;
+
+        // Stay on the one it is on, with a little slack, and only change to
+        // somebody clearly closer to the crosshair.
+        float best = Float.MAX_VALUE;
+        if (target != null) {
+            float a = wanted(mc, me, target) ? angle(me, target, eye, look, cone * 1.25f) : -1f;
+            if (a < 0f) {
+                target = null;
+            } else {
+                best = a * 0.6f;
+            }
+        }
+        for (Entity en : mc.theWorld.loadedEntityList) {
+            if (en == me || en == target || !(en instanceof EntityLivingBase)) {
+                continue;
+            }
+            EntityLivingBase le = (EntityLivingBase) en;
+            if (!wanted(mc, me, le)) {
+                continue;
+            }
+            float a = angle(me, le, eye, look, cone);
+            if (a >= 0f && a < best) {
+                best = a;
+                target = le;
+            }
+        }
+        clicks(mc, me);
+    }
+
+    // ------------------------------------------------------------ click assist
+
+    /** Is the crosshair on who it is aiming at? */
+    private boolean onTarget(Minecraft mc) {
+        MovingObjectPosition hit = mc.objectMouseOver;
+        return target != null && hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
+                && hit.entityHit == target;
+    }
+
+    /**
+     * Your own clicks, as they come in from the mouse. One that comes a hair
+     * before the crosshair is on them is held back for up to two ticks and let
+     * through when it is, so it lands instead of swinging at the air.
+     */
+    @SubscribeEvent
+    public void onMouse(MouseEvent e) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (e.button != 0 || !e.buttonstate || mc.thePlayer == null || mc.currentScreen != null
+                || cfg() == null || !cfg().aimAssistEnabled || !cfg().aimAssistClicks) {
+            return;
+        }
+        if (mc.gameSettings.keyBindAttack.getKeyCode() != -100) {
+            return; // attack is not on the left button: leave it alone
+        }
+        yourClicks++;
+        EntityPlayerSP me = mc.thePlayer;
+        if (target != null && !onTarget(mc) && held < 3
+                && angle(me, target, me.getPositionEyes(1f), me.getLook(1f), 6f) >= 0f) {
+            held++;
+            e.setCanceled(true);
+        }
+    }
+
+    /** Each tick, before the game reads the keys: let held clicks through, add its own, and the W-tap. */
+    private void clicks(Minecraft mc, EntityPlayerSP me) {
+        CelleConfig c = cfg();
+        int attack = mc.gameSettings.keyBindAttack.getKeyCode();
+        boolean on = onTarget(mc);
+        if (held > 0) {
+            heldFor++;
+            if (on || heldFor > 2 || target == null) {
+                for (int i = 0; i < held; i++) {
+                    KeyBinding.onTick(attack);
+                }
+                credit -= held;
+                held = 0;
+                heldFor = 0;
+            }
+        }
+        boolean clicking = System.currentTimeMillis() - lastClick < 250;
+        if (c.aimAssistEnabled && c.aimAssistClicks && target != null && clicking && on) {
+            // Yours count towards the clicks a second; it fills in the rest, one a tick at most.
+            credit = Math.max(-1.0, Math.min(1.5, credit + c.aimAssistCps / 20.0 - yourClicks));
+            if (credit >= 1.0) {
+                KeyBinding.onTick(attack);
+                credit -= 1.0;
+            }
+        } else {
+            credit = 0.0;
+        }
+        yourClicks = 0;
+
+        // W-tap: W up for two ticks after a hit, then back as you hold it, with sprint pressed for two.
+        int forward = mc.gameSettings.keyBindForward.getKeyCode(), sprint = mc.gameSettings.keyBindSprint.getKeyCode();
+        if (wUp > 0) {
+            KeyBinding.setKeyBindState(forward, false);
+            if (--wUp == 0) {
+                sprintDown = 2;
+            }
+        } else if (sprintDown > 0) {
+            KeyBinding.setKeyBindState(forward, held(forward));
+            KeyBinding.setKeyBindState(sprint, true);
+            if (--sprintDown == 0) {
+                KeyBinding.setKeyBindState(sprint, held(sprint));
+            }
+        }
+    }
+
+    /** A hit of yours on a player while you run: the W-tap that gives the next one sprint knockback. */
+    @SubscribeEvent
+    public void onAttack(AttackEntityEvent e) {
+        Minecraft mc = Minecraft.getMinecraft();
+        CelleConfig c = cfg();
+        if (c == null || !c.aimAssistEnabled || !c.aimAssistWTap || e.entityPlayer != mc.thePlayer
+                || !(e.target instanceof EntityPlayer) || !mc.thePlayer.isSprinting() || wUp > 0 || sprintDown > 0
+                || !held(mc.gameSettings.keyBindForward.getKeyCode()) || !allowed(mc, mc.thePlayer)) {
+            return;
+        }
+        wUp = 2;
+    }
+
+    private boolean allowed(Minecraft mc, EntityPlayerSP me) {
+        CelleConfig c = cfg();
+        if (c == null || !c.aimAssistEnabled || mc.currentScreen != null || me.getHealth() <= 0f || me.isSpectator()) {
+            return false;
+        }
+        // These turn the camera themselves.
+        if (c.autoMineEnabled || c.farmBotEnabled || AutoFollow.isActive() || PathWalker.isActive()
+                || Freecam.INSTANCE.isActive()) {
+            return false;
+        }
+        if (c.aimAssistWeaponOnly) {
+            ItemStack held = me.getHeldItem();
+            if (held == null || !(held.getItem() instanceof ItemSword || held.getItem() instanceof ItemAxe)) {
+                return false;
+            }
+        }
+        return !c.aimAssistOnlyClicking || System.currentTimeMillis() - lastClick < 450;
+    }
+
+    private static boolean wanted(Minecraft mc, EntityPlayerSP me, EntityLivingBase e) {
+        CelleConfig c = cfg();
+        if (e.isDead || e.getHealth() <= 0f || e instanceof EntityArmorStand || e.isInvisible()) {
+            return false;
+        }
+        if (!(e instanceof EntityPlayer)) {
+            return c.aimAssistMobs && e instanceof IMob;
+        }
+        EntityPlayer p = (EntityPlayer) e;
+        if (!c.aimAssistPlayers || p.isSpectator()) {
+            return false;
+        }
+        return !c.aimAssistIgnoreFriends
+                || !(PlayerEsp.relationOf(mc, p) == PlayerEsp.REL_BANDE || me.isOnSameTeam(p));
+    }
+
+    /** Degrees from the crosshair to the nearest part of them, or -1 if they do not count. */
+    private static float angle(EntityPlayerSP me, EntityLivingBase e, Vec3 eye, Vec3 look, float cone) {
+        Vec3 at = nearest(e.getEntityBoundingBox().expand(-0.05, -0.05, -0.05), eye, look);
+        if (eye.distanceTo(at) > cfg().aimAssistRange
+                || (!cfg().aimAssistThroughWalls && !me.canEntityBeSeen(e))) {
+            return -1f;
+        }
+        Vec3 to = at.subtract(eye).normalize();
+        float a = (float) Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, to.dotProduct(look)))));
+        return a <= cone ? a : -1f;
+    }
+
+    // ------------------------------------------------------------ the pull
+
+    @SubscribeEvent
+    public void onFrame(TickEvent.RenderTickEvent e) {
+        if (e.phase != TickEvent.Phase.START) {
+            return;
+        }
+        long nano = System.nanoTime();
+        float dt = Math.min(0.05f, (nano - lastFrame) / 1e9f);
+        lastFrame = nano;
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityPlayerSP me = mc.thePlayer;
+        if (me == null || cfg() == null || !cfg().aimAssistEnabled) {
+            lastYaw = Float.NaN;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (held(mc.gameSettings.keyBindAttack.getKeyCode())) {
+            lastClick = now;
+        }
+        EntityLivingBase t = target;
+        if (t == null || t.isDead || mc.currentScreen != null) {
+            lastYaw = Float.NaN;
+            followed = null;
+            return;
+        }
+
+        // What the mouse has done since the last frame.
+        float userYaw = Float.isNaN(lastYaw) ? 0f : MathHelper.wrapAngleTo180_float(me.rotationYaw - lastYaw);
+        float userPitch = Float.isNaN(lastYaw) ? 0f : me.rotationPitch - lastPitch;
+
+        float pt = e.renderTickTime;
+        AxisAlignedBB box = t.getEntityBoundingBox().offset(
+                (t.lastTickPosX - t.posX) * (1f - pt),
+                (t.lastTickPosY - t.posY) * (1f - pt),
+                (t.lastTickPosZ - t.posZ) * (1f - pt));
+        Vec3 eye = me.getPositionEyes(pt);
+        Vec3 look = direction(me.rotationYaw, me.rotationPitch);
+
+        // How they moved across the view since the last frame.
+        float[] mid = angles(eye, new Vec3((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2));
+        float followYaw = followed == t ? MathHelper.wrapAngleTo180_float(mid[0] - followedYaw) : 0f;
+        float followPitch = followed == t ? mid[1] - followedPitch : 0f;
+        followed = t;
+        followedYaw = mid[0];
+        followedPitch = mid[1];
+
+        boolean onThem = box.calculateIntercept(eye, eye.addVector(look.xCoord * 8, look.yCoord * 8, look.zCoord * 8)) != null;
+        double w = box.maxX - box.minX, h = box.maxY - box.minY;
+        double inX = onThem ? w * 0.32 : Math.min(0.12, w * 0.25), inY = onThem ? h * 0.3 : Math.min(0.25, h * 0.2);
+        float[] want = angles(eye, nearest(box.expand(-inX, -inY, -inX), eye, look));
+        float errYaw = MathHelper.wrapAngleTo180_float(want[0] - me.rotationYaw);
+        float errPitch = want[1] - me.rotationPitch;
+
+        // Flicked away from them: hands off for a moment.
+        float moved = MathHelper.sqrt_float(userYaw * userYaw + userPitch * userPitch);
+        float err = MathHelper.sqrt_float(errYaw * errYaw + errPitch * errPitch);
+        float towards = moved < 0.001f || err < 0.001f ? 0f : (userYaw * errYaw + userPitch * errPitch) / (moved * err);
+        if (!onThem && moved > 40f * dt && towards < -0.5f) {
+            letGoUntil = now + 280;
+        }
+        if (now >= letGoUntil) {
+            float strength = cfg().aimAssistStrength / 100f;
+            float share = 1f - (float) Math.exp(-dt * (2f + 14f * strength) * (onThem ? 0.35f : 1f));
+            float most = (60f + 340f * strength) * dt;
+            float stick = onThem || err < 8f ? 0.35f + 0.6f * strength : 0f;
+            float yaw = clamp(errYaw * share + followYaw * stick, most);
+            float pitch = cfg().aimAssistVertical ? clamp(errPitch * share * 0.7f + followPitch * stick, most) : 0f;
+            me.setAngles(yaw / 0.15f, -pitch / 0.15f); // the game's own way to turn the camera, in its units
+        }
+        lastYaw = me.rotationYaw;
+        lastPitch = me.rotationPitch;
+    }
+
+    // ------------------------------------------------------------ what it shows
+
+    /**
+     * The ring on the ground at the reach it locks on at, and who it is on,
+     * drawn as a figure through walls. The ring turns green while it is on
+     * somebody, so you can see when it will pull before it does.
+     */
+    @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+    public void onRenderWorld(net.minecraftforge.client.event.RenderWorldLastEvent e) {
+        Minecraft mc = Minecraft.getMinecraft();
+        CelleConfig c = cfg();
+        EntityPlayerSP me = mc.thePlayer;
+        if (c == null || !c.aimAssistEnabled || me == null || mc.theWorld == null || mc.gameSettings.hideGUI) {
+            return;
+        }
+        float pt = e.partialTicks;
+        Entity view = MassiveOsFreakyAddons.renderViewer();
+        double cx = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
+        double cy = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
+        double cz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
+
+        EntityLivingBase t = target;
+        if (c.aimAssistRing && me.onGround) {
+            ring(me.lastTickPosX + (me.posX - me.lastTickPosX) * pt - cx,
+                    me.lastTickPosY + (me.posY - me.lastTickPosY) * pt - cy + 0.02,
+                    me.lastTickPosZ + (me.posZ - me.lastTickPosZ) * pt - cz,
+                    horizontalReach(me, c.aimAssistRange), t != null);
+        }
+        // Last, because the outline leaves the depth buffer as it needs it.
+        if (c.aimAssistMark > 0 && !markBroken && t instanceof EntityPlayer && !t.isDead && mc.currentScreen == null) {
+            double x = t.lastTickPosX + (t.posX - t.lastTickPosX) * pt - cx;
+            double y = t.lastTickPosY + (t.posY - t.lastTickPosY) * pt - cy;
+            double z = t.lastTickPosZ + (t.posZ - t.lastTickPosZ) * pt - cz;
+            try {
+                if (c.aimAssistMark == 1) {
+                    EspModels.drawStill(mc, (EntityPlayer) t, x, y, z, pt);
+                    // drawStill leaves textures and depth off, the way the Spiller
+                    // Logger wants them. Left so here, the hand and the hotbar
+                    // were drawn with no texture: white, the moment it locked on.
+                    net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+                    net.minecraft.client.renderer.GlStateManager.enableDepth();
+                    net.minecraft.client.renderer.GlStateManager.depthMask(true);
+                    net.minecraft.client.renderer.GlStateManager.disableBlend();
+                    net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
+                } else {
+                    int rgb = 0xFF2A2A;
+                    if (c.aimAssistMark == 3) {
+                        // Twice a second from red to white and back.
+                        float k = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 4);
+                        rgb = Style.mix(0xFF2A2A, 0xFFFFFF, k * 0.8f) & 0xFFFFFF;
+                    }
+                    EspModels.outline(mc, (EntityPlayer) t, x, y, z, rgb, pt);
+                }
+            } catch (Throwable ex) {
+                markBroken = true; // a model this client will not draw: leave it off
+                System.err.println("[CelleScanner] Aim Assist mark switched off: " + ex);
+            }
+        }
+    }
+
+    private boolean markBroken;
+
+    /** How far along the ground the reach goes: it is measured from the eyes, to their middle. */
+    private static double horizontalReach(EntityPlayerSP me, double reach) {
+        double drop = me.getEyeHeight() - 0.9;
+        return Math.sqrt(Math.max(0.5, reach * reach - drop * drop));
+    }
+
+    private static void ring(double x, double y, double z, double r, boolean locked) {
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        try {
+            net.minecraft.client.renderer.GlStateManager.disableTexture2D();
+            net.minecraft.client.renderer.GlStateManager.disableLighting();
+            net.minecraft.client.renderer.GlStateManager.disableCull();
+            net.minecraft.client.renderer.GlStateManager.enableBlend();
+            net.minecraft.client.renderer.GlStateManager.tryBlendFuncSeparate(
+                    org.lwjgl.opengl.GL11.GL_SRC_ALPHA, org.lwjgl.opengl.GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+            net.minecraft.client.renderer.GlStateManager.enableDepth();
+            net.minecraft.client.renderer.GlStateManager.depthMask(false);
+            org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_LINE_SMOOTH);
+            org.lwjgl.opengl.GL11.glLineWidth(2f);
+            if (locked) {
+                net.minecraft.client.renderer.GlStateManager.color(0.35f, 1f, 0.45f, 0.85f);
+            } else {
+                net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 0.45f);
+            }
+            org.lwjgl.opengl.GL11.glBegin(org.lwjgl.opengl.GL11.GL_LINE_LOOP);
+            for (int i = 0; i < 72; i++) {
+                double a = i * Math.PI * 2 / 72;
+                org.lwjgl.opengl.GL11.glVertex3d(x + Math.cos(a) * r, y, z + Math.sin(a) * r);
+            }
+            org.lwjgl.opengl.GL11.glEnd();
+        } finally {
+            org.lwjgl.opengl.GL11.glLineWidth(1f);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_LINE_SMOOTH);
+            net.minecraft.client.renderer.GlStateManager.depthMask(true);
+            net.minecraft.client.renderer.GlStateManager.enableDepth();
+            net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+            net.minecraft.client.renderer.GlStateManager.enableCull();
+            net.minecraft.client.renderer.GlStateManager.disableBlend();
+            net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+        }
+    }
+
+    // ------------------------------------------------------------ geometry
+
+    private static boolean held(int key) {
+        if (key == 0) {
+            return false;
+        }
+        return key < 0 ? Mouse.isButtonDown(key + 100) : Keyboard.isKeyDown(key);
+    }
+
+    /** The point of a box nearest to the line you look along. */
+    private static Vec3 nearest(AxisAlignedBB b, Vec3 eye, Vec3 look) {
+        double cx = (b.minX + b.maxX) / 2 - eye.xCoord, cy = (b.minY + b.maxY) / 2 - eye.yCoord;
+        double cz = (b.minZ + b.maxZ) / 2 - eye.zCoord;
+        double t = Math.max(0, cx * look.xCoord + cy * look.yCoord + cz * look.zCoord);
+        return new Vec3(
+                MathHelper.clamp_double(eye.xCoord + look.xCoord * t, b.minX, b.maxX),
+                MathHelper.clamp_double(eye.yCoord + look.yCoord * t, b.minY, b.maxY),
+                MathHelper.clamp_double(eye.zCoord + look.zCoord * t, b.minZ, b.maxZ));
+    }
+
+    private static float[] angles(Vec3 eye, Vec3 at) {
+        double dx = at.xCoord - eye.xCoord, dy = at.yCoord - eye.yCoord, dz = at.zCoord - eye.zCoord;
+        return new float[] {(float) Math.toDegrees(Math.atan2(dz, dx)) - 90f,
+                (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))};
+    }
+
+    private static Vec3 direction(float yaw, float pitch) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch);
+        return new Vec3(-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p));
+    }
+
+    private static float clamp(float v, float most) {
+        return Math.max(-most, Math.min(most, v));
+    }
+}

@@ -62,6 +62,13 @@ public class AutoFish {
             return;
         }
 
+        if (mc.currentScreen != null && !(mc.currentScreen instanceof net.minecraft.client.gui.GuiChat)) {
+            return; // the click would go into the world behind the screen
+        }
+        if (AutoTrash.INSTANCE.isBusy()) {
+            return; // it has the hotbar for a moment
+        }
+
         ItemStack held = mc.thePlayer.getHeldItem();
         if (held == null || held.getItem() != Items.fishing_rod) {
             int rodSlot = -1;
@@ -75,12 +82,11 @@ public class AutoFish {
 
             if (rodSlot != -1) {
                 mc.thePlayer.inventory.currentItem = rodSlot;
+                return; // the server hears about the new slot on the next tick: cast then
             } else {
                 MassiveOsFreakyAddons.config.autoFishEnabled = false;
                 MassiveOsFreakyAddons.config.save();
-                mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                        net.minecraft.util.EnumChatFormatting.RED + "[Massiveo's addons] Du har ingen fiskestang i dit hotbar! Auto-Fish deaktiveret."
-                ));
+                Toasts.say(net.minecraft.util.EnumChatFormatting.RED + "[Massiveo's addons] Du har ingen fiskestang i dit hotbar! Auto-Fish deaktiveret.");
                 hadBobberLastTick = false;
                 castDelayTicks = -1;
                 return;

@@ -35,6 +35,8 @@ import java.util.UUID;
 public class GuiPlayerInfo extends GuiScreen {
 
     private final ScreenIntro screenIntro = new ScreenIntro();
+    private final AnimationValue btnHover = new AnimationValue(0f);
+    private int lastMouseX, lastMouseY;
 
     private static final int ID_BACK = 0;
     private static final int ID_FOLLOW = 1;
@@ -137,7 +139,26 @@ public class GuiPlayerInfo extends GuiScreen {
         followBtn.enabled = !offline;
         this.buttonList.add(followBtn);
 
-        PlayerInfo.lookup(rawName);
+        if (asked) {
+            asked = false; // opened from the bubble: the answer is in already
+            showCeller = PlayerInfo.getCelleCount() > 0;
+        } else {
+            lookup();
+        }
+    }
+
+    /** Set when it is opened again from its bubble, so it does not ask the server a second time. */
+    private boolean asked;
+
+    /** This window again, from the bubble, with the answer already in. */
+    GuiPlayerInfo reopened() {
+        asked = true;
+        return this;
+    }
+
+    /** Asks the server for the player's celler. The answer comes in a bubble with the figure in it. */
+    void lookup() {
+        PlayerInfo.lookup(rawName, this::drawInBubble);
     }
 
     @Override
@@ -210,7 +231,10 @@ public class GuiPlayerInfo extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+        // The same dim as behind the mod's window, not the game's grey gradient.
+        drawRect(0, 0, this.width, this.height, 0x66000000);
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         Minecraft mc = Minecraft.getMinecraft();
         int cardL = cardL();
@@ -240,12 +264,21 @@ public class GuiPlayerInfo extends GuiScreen {
             yawRotation += 0.5f; // continuous slow idle spin
         }
 
-        Style.panel(cardL, cardT, cardL + CARD_W, cardT + CARD_H);
-        drawCenteredString(this.fontRendererObj, playerName, this.width / 2, cardT + 8, 0xFFFFFF);
-        drawRect(cardL + 8, cardT + 20, cardL + CARD_W - 8, cardT + 21, Style.ACCENT);
+        // As the mod's window: one flat card, a header with the name on the
+        // left and what this is on the right, and a thin line under it.
+        int line = 0xFF000000 | Style.LINE;
+        Gui.drawRect(cardL, cardT, cardL + CARD_W, cardT + CARD_H, Style.background());
+        Style.drawOutline(cardL, cardT, cardL + CARD_W, cardT + CARD_H, line);
+        Gui.drawRect(cardL + 1, cardT + 1, cardL + 4, cardT + 20, 0xFF000000 | Style.getAccentColor());
+        this.fontRendererObj.drawString(playerName, cardL + 10, cardT + 7, Style.TEXT);
+        String what = Lang.t(offline ? "Spiller Info, offline" : "Spiller Info");
+        this.fontRendererObj.drawString(what, cardL + CARD_W - 10 - this.fontRendererObj.getStringWidth(what), cardT + 7,
+                Style.TEXT_DISABLED);
+        Gui.drawRect(cardL + 1, cardT + 20, cardL + CARD_W - 1, cardT + 21, line);
 
-        // Left: 3D model in its own panel.
-        Style.panel(mx0, my0, mx0 + MODEL_W, my0 + mh);
+        // Left: the figure, on a slightly darker floor of its own.
+        Gui.drawRect(mx0, my0, mx0 + MODEL_W, my0 + mh, 0x33000000);
+        Style.drawOutline(mx0, my0, mx0 + MODEL_W, my0 + mh, 0x66000000 | Style.LINE);
         drawModel(mc, mx0, my0, MODEL_W, mh, mouseX, mouseY);
 
         // Right: info column.
@@ -256,10 +289,10 @@ public class GuiPlayerInfo extends GuiScreen {
         y = drawCelle(x, y);
         y += 6;
 
-        drawString(this.fontRendererObj, EnumChatFormatting.GREEN + "Rustning", x, y, 0x55FF55);
+        this.fontRendererObj.drawString(Lang.t("Rustning"), x, y, Style.TEXT_DIM);
         y += 12;
         if (offline) {
-            drawString(this.fontRendererObj, EnumChatFormatting.DARK_GRAY + "Ikke tilg\u00e6ngelig (offline)", x + 4, y, 0x777777);
+            drawString(this.fontRendererObj, Lang.t(EnumChatFormatting.DARK_GRAY + "Ikke tilg\u00e6ngelig (offline)"), x + 4, y, 0x777777);
         } else {
             drawArmor(mc, x, y);
         }
@@ -280,15 +313,16 @@ public class GuiPlayerInfo extends GuiScreen {
         }
         int py = cardT();
         int pbottom = cardT() + CARD_H;
-        Style.panel(px, py, px + pw, pbottom);
+        Gui.drawRect(px, py, px + pw, pbottom, Style.background());
+        Style.drawOutline(px, py, px + pw, pbottom, 0xFF000000 | Style.LINE);
         panelX = px;
         panelW = pw;
         panelTop = py;
 
         FontRenderer fr = this.fontRendererObj;
         if (panelDetailId == null) {
-            drawString(fr, EnumChatFormatting.AQUA + "Alle celler (" + PlayerInfo.getCelleCount() + ")", px + 6, py + 6, 0x55FFFF);
-            drawRect(px + 6, py + 17, px + pw - 6, py + 18, Style.ACCENT);
+            fr.drawString(Lang.t("Alle celler (" + PlayerInfo.getCelleCount() + ")"), px + 6, py + 6, Style.TEXT_DIM);
+            drawRect(px + 6, py + 17, px + pw - 6, py + 18, 0xFF000000 | Style.LINE);
 
             List<String> ids = PlayerInfo.getCellerList();
             int listTop = py + 22;
@@ -296,7 +330,7 @@ public class GuiPlayerInfo extends GuiScreen {
             panelListTop = listTop;
             panelListBottom = listBottom;
             if (ids.isEmpty()) {
-                drawString(fr, EnumChatFormatting.GRAY + (PlayerInfo.isFindLoading() ? "henter..." : "ingen"), px + 6, listTop + 2, 0xAAAAAA);
+                drawString(fr, Lang.t(EnumChatFormatting.GRAY + (PlayerInfo.isFindLoading() ? "henter..." : "ingen")), px + 6, listTop + 2, 0xAAAAAA);
                 return;
             }
             int lineH = 11;
@@ -316,31 +350,31 @@ public class GuiPlayerInfo extends GuiScreen {
         }
 
         // Detail view for the clicked celle.
-        drawString(fr, EnumChatFormatting.GOLD + "< Tilbage", px + 6, py + 6, 0xFFD24B);
-        drawRect(px + 6, py + 17, px + pw - 6, py + 18, Style.ACCENT);
+        fr.drawString(Lang.t("< Tilbage"), px + 6, py + 6, 0xFF000000 | Style.getAccentColor());
+        drawRect(px + 6, py + 17, px + pw - 6, py + 18, 0xFF000000 | Style.LINE);
         int dy = py + 22;
-        drawString(fr, EnumChatFormatting.AQUA + panelDetailId, px + 6, dy, 0x55FFFF);
+        fr.drawString(panelDetailId, px + 6, dy, Style.TEXT);
         dy += 12;
 
         PlayerInfo.Celle c = PlayerInfo.getSelectedCelle();
         if (c == null) {
-            drawString(fr, EnumChatFormatting.GRAY + (PlayerInfo.isSelectedLoading() ? "henter..." : "ingen info"), px + 8, dy, 0xAAAAAA);
+            drawString(fr, Lang.t(EnumChatFormatting.GRAY + (PlayerInfo.isSelectedLoading() ? "henter..." : "ingen info")), px + 8, dy, 0xAAAAAA);
             return;
         }
         if (c.gang != null) {
-            drawString(fr, EnumChatFormatting.GRAY + "Gang: " + EnumChatFormatting.WHITE + trimToWidth(c.gang, pw - 40), px + 8, dy, 0xFFFFFF);
+            drawString(fr, Lang.t(EnumChatFormatting.GRAY + "Gang: " + EnumChatFormatting.WHITE + trimToWidth(c.gang, pw - 40)), px + 8, dy, 0xFFFFFF);
             dy += 10;
         }
         if (c.owner != null) {
-            drawString(fr, EnumChatFormatting.GRAY + "Ejer: " + EnumChatFormatting.WHITE + trimToWidth(c.owner, pw - 40), px + 8, dy, 0xFFFFFF);
+            drawString(fr, Lang.t(EnumChatFormatting.GRAY + "Ejer: " + EnumChatFormatting.WHITE + trimToWidth(c.owner, pw - 40)), px + 8, dy, 0xFFFFFF);
             dy += 10;
         }
         if (c.tid != null) {
-            drawString(fr, EnumChatFormatting.GRAY + "Tid: " + EnumChatFormatting.WHITE + trimToWidth(c.tid, pw - 34), px + 8, dy, 0xFFFFFF);
+            drawString(fr, Lang.t(EnumChatFormatting.GRAY + "Tid: " + EnumChatFormatting.WHITE + trimToWidth(c.tid, pw - 34)), px + 8, dy, 0xFFFFFF);
             dy += 10;
         }
         if (!c.members.isEmpty()) {
-            drawString(fr, EnumChatFormatting.GRAY + "Medlemmer:", px + 8, dy, 0xAAAAAA);
+            drawString(fr, Lang.t(EnumChatFormatting.GRAY + "Medlemmer:"), px + 8, dy, 0xAAAAAA);
             dy += 10;
             for (String m : c.members) {
                 if (dy > pbottom - 11) {
@@ -358,7 +392,7 @@ public class GuiPlayerInfo extends GuiScreen {
             SkinFetcher.Entry sk = SkinFetcher.get(rawName);
             if (sk.location == null) {
                 String msg = "fejl".equals(sk.status) ? "Ingen skin fundet" : "Henter skin...";
-                drawCenteredString(this.fontRendererObj, EnumChatFormatting.GRAY + msg, mx0 + mw / 2, my0 + mh / 2 - 4, 0xAAAAAA);
+                drawCenteredString(this.fontRendererObj, EnumChatFormatting.GRAY + Lang.t(msg), mx0 + mw / 2, my0 + mh / 2 - 4, 0xAAAAAA);
                 return;
             }
             this.skin = sk.location;
@@ -377,6 +411,41 @@ public class GuiPlayerInfo extends GuiScreen {
             drawSkinBody(mc, skin, mx0 + mw / 2, my0 + (mh - 32 * s) / 2, s, sk.slim, sk.legacy);
         } else {
             drawHead(mc, mx0 + mw / 2 - 16, my0 + 16, 32);
+        }
+    }
+
+    /** The same figure, small, in the bubble with the answer. It turns slowly. */
+    private void drawInBubble(int x, int y, int w, int h) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (modelEntity == null && offline) {
+            SkinFetcher.Entry sk = SkinFetcher.get(rawName);
+            if (sk.location != null) {
+                modelEntity = buildModel(sk.location, sk.slim, null);
+            }
+        }
+        if (modelEntity == null || modelBroken || modelEntity.worldObj != mc.theWorld) {
+            return;
+        }
+        boolean hide = mc.gameSettings.hideGUI;
+        mc.gameSettings.hideGUI = true; // no name over it
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.enableDepth();
+            GlStateManager.depthMask(true);
+            GlStateManager.color(1f, 1f, 1f, 1f);
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+            drawCustomEntityOnScreen(x + w / 2, y + h - 2, (int) (h / 2.15f),
+                    20f + (float) Math.sin(System.currentTimeMillis() / 900.0) * 25f, 0f, modelEntity);
+        } catch (Throwable t) {
+            modelBroken = true;
+        } finally {
+            mc.gameSettings.hideGUI = hide;
+            GlStateManager.popMatrix();
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GlStateManager.enableAlpha();
+            GlStateManager.color(1f, 1f, 1f, 1f);
         }
     }
 
@@ -503,6 +572,12 @@ public class GuiPlayerInfo extends GuiScreen {
             } catch (Throwable ignored) {}
         }
 
+        /** No name over the figure: LabyMod cannot make one for a player that is not in the world, and fails every frame. */
+        @Override
+        public boolean isInvisibleToPlayer(EntityPlayer viewer) {
+            return true;
+        }
+
         @Override
         public ResourceLocation getLocationSkin() {
             return skinLoc;
@@ -520,11 +595,11 @@ public class GuiPlayerInfo extends GuiScreen {
     }
 
     private int drawCelle(int x, int y) {
-        drawString(this.fontRendererObj, EnumChatFormatting.AQUA + "Celle", x, y, 0x55FFFF);
+        this.fontRendererObj.drawString(Lang.t("Celle"), x, y, Style.TEXT_DIM);
         y += 11;
         int count = PlayerInfo.getCelleCount();
         String countStr = count > 0 ? String.valueOf(count) : (PlayerInfo.isFindLoading() ? "henter..." : "0");
-        drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Celler i alt: " + EnumChatFormatting.WHITE + countStr, x + 4, y, 0xFFFFFF);
+        drawString(this.fontRendererObj, Lang.t(EnumChatFormatting.GRAY + "Celler i alt: " + EnumChatFormatting.WHITE + countStr), x + 4, y, 0xFFFFFF);
         y += 11;
 
         // Inline button to open the "all celler" side panel (click a celle there
@@ -533,8 +608,14 @@ public class GuiPlayerInfo extends GuiScreen {
         cbY = y;
         cbW = INFO_W - 8;
         cbH = 13;
-        Style.roundedRect(cbX, cbY, cbX + cbW, cbY + cbH, showCeller ? Style.BTN_BG_HOVER : Style.BTN_BG);
-        drawCenteredString(this.fontRendererObj, (showCeller ? "v " : "> ") + "Vis alle celler", cbX + cbW / 2, cbY + 3, 0xE0E0E0);
+        boolean overBtn = lastMouseX >= cbX && lastMouseX <= cbX + cbW && lastMouseY >= cbY && lastMouseY <= cbY + cbH;
+        btnHover.animateTo(overBtn || showCeller ? 1f : 0f, 120);
+        Style.roundedRect(cbX, cbY, cbX + cbW, cbY + cbH, Style.mix(Style.BTN_BG, Style.BTN_BG_HOVER, btnHover.getValue()));
+        if (showCeller) {
+            Gui.drawRect(cbX, cbY + 2, cbX + 2, cbY + cbH - 2, 0xFF000000 | Style.getAccentColor());
+        }
+        String cb = Lang.t((showCeller ? "v " : "> ") + "Vis alle celler");
+        this.fontRendererObj.drawString(cb, cbX + (cbW - this.fontRendererObj.getStringWidth(cb)) / 2, cbY + 3, Style.TEXT);
         y += cbH + 4;
         return y;
     }
@@ -558,7 +639,7 @@ public class GuiPlayerInfo extends GuiScreen {
             ItemStack s = armor[slot];
             int ry = y + idx * ROW_H;
             if (s == null) {
-                drawString(this.fontRendererObj, SLOT_NAMES[slot] + ": " + EnumChatFormatting.DARK_GRAY + "ingen", x + 22, ry + 4, 0x777777);
+                drawString(this.fontRendererObj, Lang.t(SLOT_NAMES[slot] + ": " + EnumChatFormatting.DARK_GRAY + "ingen"), x + 22, ry + 4, 0x777777);
                 continue;
             }
             try {
@@ -576,7 +657,7 @@ public class GuiPlayerInfo extends GuiScreen {
                     }
                     ench.append(line);
                 }
-                String enchLine = ench.length() > 0 ? ench.toString() : "ingen fortryllelser";
+                String enchLine = ench.length() > 0 ? ench.toString() : Lang.t("ingen fortryllelser");
                 drawString(this.fontRendererObj, EnumChatFormatting.GRAY + trimToWidth(enchLine, INFO_W - 24), x + 22, ry + 10, 0xAAAAAA);
             } catch (Throwable t) {
                 drawString(this.fontRendererObj, s.getDisplayName(), x + 22, ry, 0xFFFFFF);

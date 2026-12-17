@@ -90,8 +90,11 @@ public class GuiCelleHudMover extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+        if (Edition.LITE) {
+            LiteHud.mover(this.fontRendererObj, this.width, this.height, dragging, snappedX, snappedY);
+            return;
+        }
         drawDefaultBackground();
-        screenIntro.backdropOnly(this.width, this.height, mouseX, mouseY);
 
         // Draw Center Snap Grid Guides when dragging
         if (dragging) {
@@ -105,8 +108,8 @@ public class GuiCelleHudMover extends GuiScreen {
         }
 
         drawCenteredString(this.fontRendererObj,
-                "Træk HUD'et med musen. Snap-guide viser midterlinjer. Luk (Esc) for at gemme.",
-                this.width / 2, 12, Style.getAccentColor());
+                Lang.t("Træk listen derhen hvor den skal være. Esc gemmer."),
+                this.width / 2, 12, Style.TEXT);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 

@@ -303,8 +303,7 @@ public class AutoArmor {
     private void report(Minecraft mc) {
         if (mc.thePlayer != null && totalTasksExecuted > 0) {
             String actionStr = isEquipOperation ? "Iførte" : "Tog";
-            mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                    EnumChatFormatting.GREEN + "[Auto Armour] " + actionStr + " " + totalTasksExecuted + " rustningsdele."));
+            Toasts.say(EnumChatFormatting.GREEN + "[Auto Armour] " + actionStr + " " + totalTasksExecuted + " rustningsdele.");
         }
         totalTasksExecuted = 0;
     }

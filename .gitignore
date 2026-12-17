@@ -24,5 +24,9 @@ majestica_assets.zip
 # Local only. deploy.sh has this machine's paths and LabyMod instance id in it,
 # and the agent notes and scratch plans were never meant to be published.
 deploy.sh
+# The Discord webhook for reports, copied into the jar at build time.
 .agents/
 *_PLAN.md
+
+# Claude Code local settings (machine paths)
+.claude/

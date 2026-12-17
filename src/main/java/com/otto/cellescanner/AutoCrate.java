@@ -63,8 +63,12 @@ public class AutoCrate {
         // If a chest GUI is currently open, we are watching the opening animation.
         if (mc.currentScreen instanceof GuiChest) {
             guiWasOpen = true;
-            tickCooldown = 1; // Set 15-tick (750ms) cooldown to run after the GUI closes.
+            tickCooldown = 1; // on to the next one as soon as the screen closes
             return;
+        }
+
+        if (mc.currentScreen != null || AutoTrash.INSTANCE.isBusy()) {
+            return; // the player's own screen, or the hotbar is in use
         }
 
         // GUI is closed. Handle transition from open to closed.
@@ -100,9 +104,8 @@ public class AutoCrate {
                 // No keys left! Disable Auto-Crate and notify player
                 MassiveOsFreakyAddons.config.autoCrateEnabled = false;
                 MassiveOsFreakyAddons.config.save();
-                mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
-                        net.minecraft.util.EnumChatFormatting.RED
-                                + "[Massiveo's addons] Alle kasser åbnet / ingen nøgler fundet! Auto-Crate deaktiveret."));
+                Toasts.say(net.minecraft.util.EnumChatFormatting.RED
+                                + "[Massiveo's addons] Alle kasser åbnet / ingen nøgler fundet! Auto-Crate deaktiveret.");
                 return;
             }
         }

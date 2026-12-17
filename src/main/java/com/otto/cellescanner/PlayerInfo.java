@@ -6,6 +6,7 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.event.entity.player.EntityInteractEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -17,16 +18,18 @@ import java.util.regex.Pattern;
 
 /**
  * Player Info addon: shift + right-click a player (or search by name) opens a
- * menu (GuiPlayerInfo). On open it runs "/ce find &lt;name&gt;" to list/count
+ * menu (GuiPlayerInfo), or with "Kun boble" only the bubble. On open it runs "/ce find &lt;name&gt;" to list/count
  * the player's celler; clicking a celle in the side panel runs "/ce info
  * &lt;id&gt;" to show that celle's details. Both replies are read from chat and
- * hidden.
+ * hidden; the first is shown as one bubble.
  */
 public class PlayerInfo {
 
     private static final Pattern HEADER = Pattern.compile("\\{\\s*([A-Za-z]{1,5}[0-9]{1,5})\\s*\\}");
-    private static final Pattern CELLE_ID = Pattern.compile("\\b[A-Za-z]{1,5}[0-9]{1,5}\\b");
     private static final long WINDOW_MS = 4000L;
+    /** The lines of an answer come together: this long without one and it is over. */
+    private static final long QUIET_MS = 350L;
+    private static final String NOT_HERE = "Hey! Sorry, but you can't";
 
     /** Parsed "/ce info" block for a single celle. */
     public static final class Celle {
@@ -42,6 +45,12 @@ public class PlayerInfo {
     private static final Set<String> celleIds = new LinkedHashSet<String>();
     private static volatile boolean findActive = false;
     private static volatile long findDeadline = 0L;
+    private static FindReply reply = new FindReply();
+    private static String findName = "";
+    private static boolean findMine = false;
+    private static Bubbles.Figure figure;
+    private static long lastLine = 0L;
+    private static long clickedAt = 0L;
 
     // "/ce info <celleId>": the celle clicked in the side panel.
     private static volatile Celle selected = null;
@@ -50,7 +59,17 @@ public class PlayerInfo {
     private static volatile long infoDeadline = 0L;
 
     /** Runs "/ce find <name>" for the player's celler list + count. */
-    public static void lookup(String username) {
+    static void lookup(String username, Bubbles.Figure who) {
+        figure = who;
+        find(username, false);
+    }
+
+    /** The same for yourself, and what comes back is kept as your celler. */
+    static void lookupMine(String username) {
+        find(username, true);
+    }
+
+    private static void find(String username, boolean mine) {
         if (username == null || username.isEmpty()) {
             return;
         }
@@ -58,12 +77,21 @@ public class PlayerInfo {
         selected = null;
         selectedId = null;
         infoActive = false;
+        reply = new FindReply();
+        findName = username;
+        findMine = mine;
         findActive = true;
         findDeadline = System.currentTimeMillis() + WINDOW_MS;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null) {
             mc.thePlayer.sendChatMessage("/ce find " + username);
         }
+    }
+
+    static void forget() {
+        celleIds.clear();
+        selected = null;
+        selectedId = null;
     }
 
     /** Runs "/ce info <celleId>" for one celle's details (from clicking it in the panel). */
@@ -114,7 +142,66 @@ public class PlayerInfo {
             return;
         }
         event.setCanceled(true);
-        mc.displayGuiScreen(new GuiPlayerInfo((EntityPlayer) event.target));
+        long now = System.currentTimeMillis();
+        boolean held = now - clickedAt < HELD_MS; // the game clicks again and again while the button is down
+        clickedAt = now;
+        if (!held) {
+            open(new GuiPlayerInfo((EntityPlayer) event.target));
+        }
+    }
+
+    private static final long HELD_MS = 400L;
+
+    static boolean bubbleOnly(CelleConfig cfg) {
+        return cfg.playerInfoBubble && cfg.toastsEnabled; // without bubbles there is only the window
+    }
+
+    /** The window, or only the bubble, as it is set. */
+    /** The window behind the bubble, so a click on the bubble can open it. */
+    private static GuiPlayerInfo last;
+
+    static void open(GuiPlayerInfo who) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!bubbleOnly(MassiveOsFreakyAddons.config)) {
+            mc.displayGuiScreen(who);
+            return;
+        }
+        if (mc.currentScreen != null) {
+            mc.displayGuiScreen(null);
+        }
+        who.lookup();
+        last = who;
+        Toasts.show("Spiller Info", figure, findName, "Henter celler...");
+    }
+
+    /** The whole answer, in one bubble. */
+    @SubscribeEvent
+    public void onTick(TickEvent.ClientTickEvent event) {
+        long now = System.currentTimeMillis();
+        if (event.phase != TickEvent.Phase.END || !findActive
+                || !(reply.started && now - lastLine > QUIET_MS) && now <= findDeadline) {
+            return;
+        }
+        findActive = false;
+        for (FindReply.Found f : reply.found) {
+            if (!f.gang.isEmpty()) {
+                CellePositions.recordInfo(f.id, f.gang);
+            }
+        }
+        if (findMine) {
+            MineCeller.add(reply.found);
+        }
+        if (findMine) {
+            Toasts.show("Mine celler", reply.lines(findName));
+        } else {
+            final GuiPlayerInfo who = last;
+            if (who == null) {
+                Toasts.show("Spiller Info", figure, reply.lines(findName), reply.allLines(findName));
+            } else {
+                Toasts.act("Spiller Info", figure, reply.lines(findName), "Klik for at udvide",
+                        () -> Minecraft.getMinecraft().displayGuiScreen(who.reopened()));
+            }
+        }
     }
 
     @SubscribeEvent
@@ -125,11 +212,28 @@ public class PlayerInfo {
         long now = System.currentTimeMillis();
         boolean info = infoActive && now <= infoDeadline;
         boolean find = findActive && now <= findDeadline;
-        if (!info && !find) {
+        boolean clicked = now - clickedAt < 1500L;
+        if (!info && !find && !clicked) {
             return;
         }
         String text = EnumChatFormatting.getTextWithoutFormattingCodes(event.message.getUnformattedText());
         if (text == null || text.isEmpty()) {
+            return;
+        }
+
+        // The click on the player also reaches the server, which minds in some areas.
+        if (clicked && text.startsWith(NOT_HERE)) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if (find && reply.line(text)) {
+            lastLine = now;
+            celleIds.clear();
+            for (FindReply.Found f : reply.found) {
+                celleIds.add(f.id);
+            }
+            event.setCanceled(true);
             return;
         }
 
@@ -147,7 +251,7 @@ public class PlayerInfo {
                 String lo = tr.toLowerCase(Locale.ROOT);
                 if (lo.startsWith("lokation:")) {
                     selected.gang = value(tr);
-                    CellePositions.recordInfo(selected.id, selected.gang, -1L);
+                    CellePositions.recordInfo(selected.id, selected.gang);
                     CelleActions.checkPendingWalk(selected.id);
                     event.setCanceled(true);
                     return;
@@ -180,19 +284,6 @@ public class PlayerInfo {
                     event.setCanceled(true);
                     return;
                 }
-            }
-        }
-
-        // The "/ce find" list: collect celle ids.
-        if (find) {
-            Matcher fm = CELLE_ID.matcher(text);
-            boolean found = false;
-            while (fm.find()) {
-                celleIds.add(fm.group().toUpperCase(Locale.ROOT));
-                found = true;
-            }
-            if (found) {
-                event.setCanceled(true);
             }
         }
     }

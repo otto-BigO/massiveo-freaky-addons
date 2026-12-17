@@ -152,6 +152,12 @@ public final class PlayerModelRenderer {
             } catch (Throwable ignored) {}
         }
 
+        /** No name over the figure: LabyMod cannot make one for a player that is not in the world, and fails every frame. */
+        @Override
+        public boolean isInvisibleToPlayer(net.minecraft.entity.player.EntityPlayer viewer) {
+            return true;
+        }
+
         @Override public ResourceLocation getLocationSkin() { return skinLoc; }
         @Override public boolean hasSkin()                  { return skinLoc != null; }
         @Override public String getSkinType()               { return slim ? "slim" : "default"; }

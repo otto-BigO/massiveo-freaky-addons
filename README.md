@@ -1,8 +1,7 @@
 # Massiveo's Freaky Addons
 
-En client side Forge 1.8.9 addon-hub til prison serveren FreakyVille. Tryk **B**
-(eller skriv `/celler`) for at åbne dens hud og vælge et addon. Alt kører på din
-egen klient.
+En client side mod til Forge 1.8.9 og prison serveren FreakyVille. Tryk **B**
+(eller skriv `/celler`) for at åbne vinduet. Alt kører på din egen klient.
 
 ## Installation
 
@@ -10,76 +9,60 @@ egen klient.
 2. Hent jar filen fra [nyeste release](../../releases/latest) og læg den i din
    `mods`-mappe.
 3. Start spillet. Auto-opdatering holder den opdateret (kan slås fra under
-   Opdatering-addonen).
+   tandhjulet).
 
 ## Funktioner
 
 <details>
-<summary><b>Vis alle addons</b></summary>
+<summary><b>Vis alle</b></summary>
+
+### Automatik
+
+Det her spiller for dig. Det er slået fra som standard, og serveren kan give ban
+for det. Du bruger det på eget ansvar.
+
+- **Auto Mine**: miner et fast område, samler sit jern op, finder selv vej hen
+  for at aflevere, spiser undervejs og bruger stiger.
+- **Fast Mine**: graver med, mens du selv graver.
+- **Auto Fish**: fisker i fiske-zoner.
+- **Auto Crate**: åbner kasser så længe du har nøgler.
+- **Farm Bot**: høster og planter igen.
+- **Auto Følg**: går efter en anden spiller (`/følg <navn>`).
+- **Auto Drop**: smider det ud du selv har valgt. Aldrig hakker.
+- **Anti AFK**: små bevægelser med jævne mellemrum.
 
 ### Celler
 
-- **Celle Scanner**: scanner celle-skilte i indlæste chunks, HUD og ESP gennem
-  vægge på celler der snart bliver ledige, og kan dele fundene med de andre.
-- **Celle Finder**: søg efter en bestemt celle og få vist vej til den.
-- **Mine Celler**: se og find dine egne, delte og inviterede celler.
-- **Celle Bot**: deler dine scannede celler med de andre (til/fra).
-- **Celle Buyer**: køber cellen i det sekund den bliver ledig. Automatisering,
-  slået fra som standard, på eget ansvar.
-- **Celle Alarm**: lyd og nedtælling på skærmen når en fulgt celle udløber
-  (2m, 1m, 30s og countdown).
+- **Celle Scanner**: læser celle-skilte og viser hvilke der snart er ledige, på
+  skærmen og gennem vægge. Faner til alarm, find en celle, dine egne celler og
+  deling med de andre.
+- **Celle Buyer**: køber cellen i det sekund den bliver ledig. Slået fra som
+  standard, på eget ansvar.
+- **Kister**: venstreklik en kiste for at sætte et ikon på den.
 
-### Tracking
+### Spillere
 
-- **ESP**: se spillere gennem vægge, farvet efter bande, vagt eller andre.
-- **Navne ESP**: kun navneskilte gennem vægge, farvet på samme måde. Ingen
-  kasser, det er ESP-addonens opgave.
-- **Spiller Info**: shift + højreklik en spiller for at se 3D-model, rustning,
-  fortryllelser og celle-oplysninger. Virker også på spillere der er offline.
-- **Spiller Logger**: viser i 3D hvor andre spillere loggede ud.
-- **Chest Alarm**: notifikation og lyd når en kiste bliver åbnet i chatten.
-- **PvP Mine**: drop-timer på et HUD, plus alarm når nogen går ind i PvP-minen.
-- **Last hit**: tager sidste hit på vagter. Den venter til målet er lavt nok,
-  fordi der som regel står en flok og banker på den samme vagt, og det er sidste
-  hit der tæller. På eget ansvar.
+- **ESP**: spillere gennem vægge, farvet efter bande, vagt eller andre. Firkant,
+  hjørner, kasse, omrids, glow eller kun figuren, med eller uden fyld. Også
+  navneskilte, liv, rustning, streger og pile, og bokse om monstre, dyr og ting.
+- **Spiller Info**: shift + højreklik en spiller for at se rustning,
+  fortryllelser og celler. Virker også på spillere der er offline.
+- **Spiller Logger**: viser hvor andre loggede af.
+- **PvP Mine**: tid til drop, og alarm når nogen går ind.
+- **Aim Assist**: hjælper sigtet. Slået fra som standard, på eget ansvar.
+- **Kill effekter**: ti effekter når du slår nogen ihjel. Kun du kan se dem.
 
-### Automatisering
+### Skærm
 
-Alt herunder er automatisering. Det er slået fra som standard, og du bruger det
-på eget ansvar.
+- **Freecam**: flyv rundt med kameraet mens du selv står stille.
+- **Blok ESP**: de blokke du selv vælger gennem vægge, og ting på jorden.
+- **Chest Alarm**: besked og lyd når en kiste bliver åbnet i chatten.
+- **Item Log**: viser hvad du samler op og smider.
+- **Rustning**: holdbarhed på skærmen, advarsel når den er lav, og forskelligt
+  udseende på Protection 1 til 4.
 
-- **Auto Mine**: miner et fast mine-område i slangemønster, finder selv vej hen
-  for at aflevere når der er fyldt op, spiser undervejs og kravler på stiger.
-- **Auto Fish**: fisker automatisk i fiske-zoner, hiver ind på plask og kaster
-  ud igen.
-- **Auto Crate**: åbner kasser automatisk så længe du har nøgler.
-- **Fast Mine**: miner i takt med musen når du graver.
-- **Farm Bot**: høster og genplanter modne afgrøder automatisk.
-- **Auto Følg**: går og løber bag en anden spiller automatisk (`/følg <navn>`).
-- **Anti AFK**: små bevægelser med jævne mellemrum, så inaktivitets-timeren
-  aldrig når at slå til.
-
-### Quality of life
-
-- **Troll Lyde**: fjollede lyde på død, kill, hop og AFK. Kun du kan høre dem.
-- **Kiste Organisering**: venstreklik en kiste for at tilføje et flydende
-  3D-ikon.
-- **Armour HUD**: viser rustningens holdbarhed og advarer når den er lav.
-- **Armour Skins**: forskellige teksturer på Protection 1-4 jern og diamant, så
-  du kan kende dem fra hinanden uden en hel texture pack.
-- **Prisguide**: bladr i FreakyVilles prisguide inde i spillet, hentet live.
-- **Flip Case**: CS:GO-agtig case-åbning når du flipper, i stedet for
-  flip-kisten.
-- **Item Log**: en lille "+N item"-besked nede i hjørnet når du samler noget op.
-- **Freecam**: flyv rundt med kameraet mens du selv står stille. Alt sker
-  hos dig: din spiller bliver hvor den er, sender ingen bevægelse, og du
-  kan hverken slå eller bygge så længe kameraet er ude.
-- **Iron door lyde**: afspiller dør-lyde når jernlåger åbnes og lukkes.
-- **Opdatering**: auto-opdatering fra GitHub, med en valgfri test-kanal til
-  pre-releases.
-
-Tandhjulet i hubben åbner en HUD editor, hvor du kan trække hvert HUD derhen
-hvor du vil have det.
+Tandhjulet har sprog (dansk eller engelsk), farve, tekststørrelse, beskeder, opdatering og debug, og en HUD-editor hvor du
+flytter det der står på skærmen.
 
 </details>
 
@@ -96,5 +79,4 @@ Kræver Java 8. Jar-filen lander i `build/libs`.
 
 ## Licens
 
-Koden er udgivet under [MIT-licensen](LICENSE). De medfølgende lydeffekter
-tilhører deres respektive ejere og er kun med til personlig brug.
+Koden er udgivet under [MIT-licensen](LICENSE). 
