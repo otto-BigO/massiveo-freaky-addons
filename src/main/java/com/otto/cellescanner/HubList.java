@@ -72,6 +72,9 @@ final class HubList {
                         () -> AutoMine.beginPick(AutoMine.PICK_DEPOSIT, "skraldespanden"),
                         () -> mine().clearDeposit())
                         .hint("Ingen? Tryk x, så ryger skraldet på jorden."))
+                .with(new Hub.Button("Smides ud", () -> c().dropList == null ? "Vælg" : c().dropList.size() + " ting",
+                        () -> show(new GuiDropList()), false)
+                        .hint("Samme liste som Auto Drop."))
                 .with(pick("Jern-sted", () -> mine().ironSet,
                         () -> AutoMine.beginPick(AutoMine.PICK_IRON, "stedet hvor jern afleveres"),
                         () -> mine().clearIron())

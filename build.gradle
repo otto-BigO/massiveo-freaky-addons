@@ -11,7 +11,7 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle.forge'
 
-version = "5.0.1"
+version = "5.0.2"
 group = "com.otto.cellescanner"
 
 // Two jars from one set of sources. The full mod is the default; Lite is the

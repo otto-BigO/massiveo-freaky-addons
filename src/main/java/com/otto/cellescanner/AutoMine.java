@@ -18,15 +18,12 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
-import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
@@ -601,20 +598,6 @@ public class AutoMine {
         }
 
         MineOverlay.end();
-    }
-
-    @SubscribeEvent
-    public void onGuiOpen(GuiOpenEvent event) {
-        if (!MassiveOsFreakyAddons.config.autoMineEnabled) {
-            return;
-        }
-        // If the window loses focus (becomes inactive) and Minecraft tries to open
-        // the standard pause/ingame menu, cancel the event to allow background mining.
-        if (event.gui instanceof GuiIngameMenu) {
-            if (!Display.isActive()) {
-                event.setCanceled(true);
-            }
-        }
     }
 
     /**

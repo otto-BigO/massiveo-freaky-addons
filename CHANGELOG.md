@@ -2,6 +2,16 @@
 
 Older releases are on the GitHub releases page.
 
+## 5.0.2
+
+### Nyt
+
+- **Tab ud mens bots kører.** Pausemenuen kommer ikke op, når du tabber ud, mens
+  Auto Mine, Farm Bot, Auto Fish, Auto Crate, Anti AFK, Celle Buyer, Auto Følg
+  eller Gå til celle kører. Esc virker som normalt.
+- **Vælg hvad Auto Mine smider ud.** Ny række "Smides ud" under Skraldespand.
+  Samme liste som Auto Drop.
+
 ## 5.0.1
 
 ### Nyt

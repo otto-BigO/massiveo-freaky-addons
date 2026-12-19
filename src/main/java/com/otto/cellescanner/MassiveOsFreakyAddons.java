@@ -20,7 +20,7 @@ public class MassiveOsFreakyAddons {
     // the display name is the new hub brand. See HubList.
     public static final String MODID = "cellescanner";
     public static final String NAME = "Massiveo's Freaky Addons";
-    public static final String VERSION = "5.0.1";
+    public static final String VERSION = "5.0.2";
 
     public static CelleConfig config;
     public static CelleScanner scanner;
@@ -180,6 +180,7 @@ public class MassiveOsFreakyAddons {
         // Not in the list of seven, but one of Auto Mine's settings: without it
         // the bag fills with cobblestone and the bot walks to the bin instead.
         MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(new Background());
         MinecraftForge.EVENT_BUS.register(new FastMine());
         MinecraftForge.EVENT_BUS.register(new AutoFish());
         MinecraftForge.EVENT_BUS.register(new AutoCrate());
@@ -209,6 +210,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(new ChestAlarm());
         MinecraftForge.EVENT_BUS.register(new ArmorSkins());
         MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(new Background());
         MinecraftForge.EVENT_BUS.register(new MineCeller());
         MinecraftForge.EVENT_BUS.register(new PlayerInfo());
         MinecraftForge.EVENT_BUS.register(new ItemPickupNotify());

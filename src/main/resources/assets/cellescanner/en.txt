@@ -833,3 +833,4 @@ Auto Mine og de andre går videre, mens du flyver. => Auto Mine and the others k
 Bots kører videre, mens du flyver. => Bots keep going while you fly.
 Fjern det valgte => Remove the choice
 Høster, planter igen og samler op, kun i den celle du står i. => Harvests, replants and picks up, only in the cell you stand in.
+Samme liste som Auto Drop. => Same list as Auto Drop.
