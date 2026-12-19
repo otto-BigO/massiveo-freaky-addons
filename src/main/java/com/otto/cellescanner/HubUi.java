@@ -277,7 +277,7 @@ final class HubUi {
         for (int i = 0; i < Hub.GROUPS.length; i++) {
             final int g = i;
             if (i == Hub.GEAR) {
-                int gx = x + w - PAD - 11, gy = y + 8;
+                int gx = x + w - PAD - 27, gy = y + 8;
                 boolean on = !all && group == g, over = over(gx - 5, y, 20, HEAD);
                 gear(c, gx, gy, on || over ? 0xFFFFFFFF : 0xFFB0B0B8, over);
                 if (over) {
@@ -302,9 +302,54 @@ final class HubUi {
             });
             tx += tw + 14;
         }
-        int bw = Math.min(94, x + w - PAD - 22 - tx), bx = x + w - PAD - 20 - bw;
+        int hx = x + w - PAD - 12, hy = y + 7;
+        boolean overHub = over(hx - 4, y, 19, HEAD);
+        github(c, hx, hy, overHub);
+        if (overHub) {
+            hint = Lang.t("Åbn modden på GitHub");
+        }
+        spot(hx - 4, y, 19, HEAD, () -> {
+            motion.kick("github", 1);
+            Links.open(Links.REPO);
+        });
+        int bw = Math.min(94, x + w - PAD - 38 - tx), bx = x + w - PAD - 36 - bw;
         box(c, "search", bx, y + 5, bw, search, Lang.t("Søg"), searching);
         spot(bx, y + 5, bw, 14, () -> searching = true);
+    }
+
+    /** GitHub's cat in a circle, drawn from a mask: # is the disc, o the cat cut out of it. */
+    private static final String[] GITHUB = {
+            "...#####...",
+            ".#########.",
+            ".##o###o##.",
+            "##oo###oo##",
+            "##ooooooo##",
+            "##ooooooo##",
+            "##ooooooo##",
+            "###ooooo###",
+            ".#o##ooo##.",
+            ".##oooo###.",
+            "...#ooo#...",
+    };
+
+    /** The GitHub mark, lifting a pixel and going white when pointed at. */
+    private void github(HubCanvas c, int x, int y, boolean over) {
+        float lit = motion.to("githubLit", over ? 1f : 0f, 140f);
+        int argb = Style.mix(0xFFB0B0B8, 0xFFFFFFFF, lit);
+        int lift = Math.round(lit);
+        for (int r = 0; r < GITHUB.length; r++) {
+            String row = GITHUB[r];
+            int run = -1;
+            for (int col = 0; col <= row.length(); col++) {
+                boolean disc = col < row.length() && row.charAt(col) == '#';
+                if (disc && run < 0) {
+                    run = col;
+                } else if (!disc && run >= 0) {
+                    c.rect(x + run, y + r - lift, col - run, 1, argb);
+                    run = -1;
+                }
+            }
+        }
     }
 
     private void list(HubCanvas c, int x, int y, int h) {
@@ -552,6 +597,16 @@ final class HubUi {
                 }
                 b.press.run();
             });
+            if (b.clear != null && b.canClear.getAsBoolean()) {
+                int xx = bx - 19;
+                boolean overX = over(xx, y, 15, ROW);
+                c.rect(xx, y + 1, 15, 15, Style.mix(FILL, FILL_HOVER, motion.to(b.clear, overX, 120f)));
+                c.text("x", xx + (15 - c.textWidth("x")) / 2, y + 4, overX ? TEXT : DIM);
+                if (overX) {
+                    hint = Lang.t("Fjern det valgte");
+                }
+                spot(xx, y, 15, ROW, b.clear);
+            }
         } else if (r instanceof Hub.Field) {
             final Hub.Field f = (Hub.Field) r;
             int bw = 130, bx = x + w - bw;

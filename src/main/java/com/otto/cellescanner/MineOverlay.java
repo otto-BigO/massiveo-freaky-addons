@@ -12,8 +12,8 @@ import java.util.List;
  * It used to be three wire boxes: the mine in gold, the block in cyan or
  * green. Cyan and green are hard to tell apart at a glance, gold on sandstone
  * and cyan on lapis are hard to see at all, and the box round the whole mine
- * was the loudest thing on the screen. Now every line is drawn twice, a wide
- * dark one under a narrow bright one, so it reads on any block. Each thing
+ * was the loudest thing on the screen. Lines are plain coloured strokes,
+ * the same as the Celle Scanner boxes. Each thing
  * the bot knows about has its own colour, and the mine itself is drawn
  * quietly: faint edges, bright corners.
  *
@@ -21,7 +21,7 @@ import java.util.List;
  */
 final class MineOverlay {
 
-    /** One set of colours: a colour for each thing drawn, and the colour of the edge under every line. */
+    /** One set of colours: a colour for each thing drawn. */
     static final class Theme {
         final String name;
         /** The mine and the places the bot walks to. */
@@ -36,9 +36,8 @@ final class MineOverlay {
         final int path;
         /** A block it has given up on. */
         final int warn;
-        final int halo;
 
-        Theme(String name, int area, int goal, int dig, int iron, int path, int warn, int halo) {
+        Theme(String name, int area, int goal, int dig, int iron, int path, int warn) {
             this.name = name;
             this.area = area;
             this.goal = goal;
@@ -46,19 +45,18 @@ final class MineOverlay {
             this.iron = iron;
             this.path = path;
             this.warn = warn;
-            this.halo = halo;
         }
     }
 
     static final Theme[] THEMES = {
             // Bright on dark: the one to see everything by.
-            new Theme("Klar", 0xE6ECFF, 0xFFC83C, 0x5CFF7A, 0xFF8A3C, 0x5AC8FF, 0xFF4A4A, 0x0B0B12),
-            // Pen on paper, the colours of the Lite window: ink, blue and red on a white edge.
-            new Theme("Flipnote", 0x16151C, 0x0A39FF, 0x0A39FF, 0xFF2A2A, 0x0A39FF, 0x16151C, 0xFDFCF5),
+            new Theme("Klar", 0xE6ECFF, 0xFFC83C, 0x5CFF7A, 0xFF8A3C, 0x5AC8FF, 0xFF4A4A),
+            // Pen on paper, the colours of the Lite window: ink, blue and red.
+            new Theme("Flipnote", 0x16151C, 0x0A39FF, 0x0A39FF, 0xFF2A2A, 0x0A39FF, 0x16151C),
             // Loud, the way a menu on a 1997 demo disc was.
-            new Theme("PS1", 0x38E8D0, 0xFFE040, 0xFF4090, 0xFFA030, 0x8898FF, 0xFF3030, 0x10102A),
+            new Theme("PS1", 0x38E8D0, 0xFFE040, 0xFF4090, 0xFFA030, 0x8898FF, 0xFF3030),
             // What it looked like before.
-            new Theme("Klassisk", 0xFFD14A, 0x4DE6FF, 0x4DFF59, 0xFFD14A, 0x59E6FF, 0xFF5555, 0x000000),
+            new Theme("Klassisk", 0xFFD14A, 0x4DE6FF, 0x4DFF59, 0xFFD14A, 0x59E6FF, 0xFF5555),
     };
 
     private MineOverlay() {
@@ -98,15 +96,12 @@ final class MineOverlay {
         GlStateManager.color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
     }
 
-    /** The two passes every line gets: the edge first, wider, then the colour. */
+    /** One plain coloured stroke, the same kind of line as the Celle Scanner boxes. */
     private interface Strokes {
         void draw();
     }
 
-    private static void twice(Theme t, int rgb, float alpha, float width, Strokes strokes) {
-        GL11.glLineWidth(width + 2.5f);
-        colour(t.halo, alpha * 0.55f);
-        strokes.draw();
+    private static void stroke(Theme t, int rgb, float alpha, float width, Strokes strokes) {
         GL11.glLineWidth(width);
         colour(rgb, alpha);
         strokes.draw();
@@ -119,7 +114,7 @@ final class MineOverlay {
 
     static void edges(Theme t, final double x0, final double y0, final double z0, final double x1, final double y1,
             final double z1, int rgb, float alpha, float width) {
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x0, y0, z0);
@@ -158,7 +153,7 @@ final class MineOverlay {
         final double x0 = bx0, y0 = by0, z0 = bz0, x1 = bx1 + 1.0, y1 = by1 + 1.0, z1 = bz1 + 1.0;
         final double lx = Math.min(1.5, (x1 - x0) * 0.3), ly = Math.min(1.5, (y1 - y0) * 0.3),
                 lz = Math.min(1.5, (z1 - z0) * 0.3);
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 for (int i = 0; i < 8; i++) {
@@ -183,7 +178,7 @@ final class MineOverlay {
     static void topCorners(Theme t, BlockPos p, int rgb, float alpha, float width) {
         final double x0 = p.getX(), z0 = p.getZ(), x1 = x0 + 1.0, z1 = z0 + 1.0, y = p.getY() + 1.005;
         final double l = 0.28;
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 for (int i = 0; i < 4; i++) {
@@ -216,7 +211,7 @@ final class MineOverlay {
     /** A flat frame round a rectangle of blocks at one height: the layer being mined. */
     static void frame(Theme t, int bx0, int bz0, int bx1, int bz1, final double y, int rgb, float alpha, float width) {
         final double x0 = bx0, z0 = bz0, x1 = bx1 + 1.0, z1 = bz1 + 1.0;
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x0, y, z0);
@@ -231,7 +226,7 @@ final class MineOverlay {
     /** A small diamond round a point: an item on the ground. */
     static void diamond(Theme t, final double x, final double y, final double z, final double r, int rgb, float alpha,
             float width) {
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x - r, y, z);
@@ -254,7 +249,7 @@ final class MineOverlay {
 
     static void line(Theme t, final double x0, final double y0, final double z0, final double x1, final double y1,
             final double z1, int rgb, float alpha, float width) {
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 GL11.glVertex3d(x0, y0, z0);
@@ -269,7 +264,7 @@ final class MineOverlay {
         if (path == null || path.size() - from < 2) {
             return;
         }
-        twice(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Strokes() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_STRIP);
                 for (int i = Math.max(0, from); i < path.size(); i++) {

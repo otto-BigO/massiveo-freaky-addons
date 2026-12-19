@@ -158,6 +158,9 @@ public class Freecam {
         active = true;
         letGo(mc);
         Toasts.show("Freecam", "WASD, mellemrum og shift flyver.", "Musehjulet ændrer farten, ctrl er hurtigt.");
+        if (MassiveOsFreakyAddons.config.freecamBots) {
+            Toasts.show("Freecam", "Bots kører videre, mens du flyver.");
+        }
     }
 
     /**
@@ -513,6 +516,12 @@ public class Freecam {
      * above can tell ours from the real one, and so a stack trace naming it is
      * self-explanatory.
      */
+    /**
+     * Nothing the user presses moves the body. With "Bots kører videre" on, what
+     * a bot presses still does: the bots walk by setting key bindings, and a
+     * binding that is set while its real key is up can only be a bot. The keys
+     * the user flies with are held down for real, so they never reach the body.
+     */
     private static final class Frozen extends MovementInput {
         @Override
         public void updatePlayerMoveState() {
@@ -520,6 +529,28 @@ public class Freecam {
             this.moveForward = 0.0F;
             this.jump = false;
             this.sneak = false;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            if (c == null || !c.freecamBots) {
+                return;
+            }
+            GameSettings gs = Minecraft.getMinecraft().gameSettings;
+            this.moveForward = (bot(gs.keyBindForward) ? 1 : 0) - (bot(gs.keyBindBack) ? 1 : 0);
+            this.moveStrafe = (bot(gs.keyBindLeft) ? 1 : 0) - (bot(gs.keyBindRight) ? 1 : 0);
+            this.jump = bot(gs.keyBindJump);
+            this.sneak = bot(gs.keyBindSneak);
+            if (this.sneak) {
+                this.moveStrafe *= 0.3F;
+                this.moveForward *= 0.3F;
+            }
+            // Ctrl flies the camera faster. It must not make the body sprint.
+            int sprint = gs.keyBindSprint.getKeyCode();
+            if (down(sprint) || Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) {
+                KeyBinding.setKeyBindState(sprint, false);
+            }
+        }
+
+        private static boolean bot(KeyBinding k) {
+            return k.isKeyDown() && !down(k.getKeyCode());
         }
     }
 }

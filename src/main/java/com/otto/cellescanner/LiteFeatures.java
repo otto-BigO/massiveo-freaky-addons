@@ -312,7 +312,7 @@ public final class LiteFeatures {
                         new String[] {"Minen", "Blokken", "Graver", "Jern", "Ruten", "Opgivet"},
                         () -> {
                             MineOverlay.Theme t = MineOverlay.theme(cfg().autoMineOutlineTheme);
-                            return new int[] {t.halo, t.area, t.goal, t.dig, t.iron, t.path, t.warn};
+                            return new int[] {0x16151C, t.area, t.goal, t.dig, t.iron, t.path, t.warn};
                         })));
 
         list.add(new Feature("Fast Mine", "Graver med, mens du selv graver.",

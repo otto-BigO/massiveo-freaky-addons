@@ -20,7 +20,7 @@ public class MassiveOsFreakyAddons {
     // the display name is the new hub brand. See HubList.
     public static final String MODID = "cellescanner";
     public static final String NAME = "Massiveo's Freaky Addons";
-    public static final String VERSION = "5.0.0";
+    public static final String VERSION = "5.0.1";
 
     public static CelleConfig config;
     public static CelleScanner scanner;

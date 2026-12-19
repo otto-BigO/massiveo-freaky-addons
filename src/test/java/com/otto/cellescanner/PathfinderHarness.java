@@ -64,6 +64,8 @@ public class PathfinderHarness {
         pickaxesAreKept();
         updaterPicksTheRightJar();
         settingsSurvive();
+        farmBotStaysInItsCelle();
+        farmBotSeesTheSoil();
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
@@ -2056,5 +2058,80 @@ public class PathfinderHarness {
         w.fill(-5, 63, -5, 5, 63, 5, TestWorld.stone());
         List<BlockPos> path = Pathfinder.findPath(w, new BlockPos(0, 64, 0), new BlockPos(1, 64, 0), 2.0, 6000, 3);
         check("a route of one waypoint, the start", path != null && path.size() == 1, "");
+    }
+
+    /** Wheat one block away, behind the wall in the next celle, is left alone. */
+    private static void farmBotStaysInItsCelle() {
+        TestWorld w = TestWorld.create();
+        net.minecraft.block.state.IBlockState ripe = Blocks.wheat.getDefaultState()
+                .withProperty(net.minecraft.block.BlockCrops.AGE, 7);
+        for (int x = -2; x <= 10; x++) {
+            for (int z = -2; z <= 10; z++) {
+                w.set(x, 60, z, Blocks.farmland.getDefaultState());
+            }
+        }
+        for (int z = -2; z <= 10; z++) {
+            for (int y = 61; y <= 63; y++) {
+                w.set(4, y, z, Blocks.stone.getDefaultState());
+            }
+        }
+        double fx = 3.5, fy = 60.9375, fz = 1.5;
+        w.set(5, 61, 1, ripe);
+        check("farm bot: wheat in the next celle is not picked",
+                FarmBot.findCrop(w, fx, fy, fz) == null, "");
+        for (int y = 61; y <= 63; y++) {
+            w.set(4, y, 6, Blocks.air.getDefaultState());
+        }
+        check("farm bot: not even the long way round through an open door",
+                FarmBot.findCrop(w, fx, fy, fz) == null, "");
+        w.set(1, 61, 1, ripe);
+        BlockPos got = FarmBot.findCrop(w, fx, fy, fz);
+        check("farm bot: wheat in its own celle is picked",
+                new BlockPos(1, 61, 1).equals(got), String.valueOf(got));
+
+        // Where it aims has to be what the crosshair lands on, or it never clicks.
+        net.minecraft.util.Vec3 eye = new net.minecraft.util.Vec3(fx, fy + 1.62, fz);
+        net.minecraft.util.MovingObjectPosition onCrop = w.rayTraceBlocks(eye,
+                far(eye, new net.minecraft.util.Vec3(1.5, 61.12, 1.5)), false, false, true);
+        check("farm bot: aiming at the crop puts the crosshair on it",
+                onCrop != null && new BlockPos(1, 61, 1).equals(onCrop.getBlockPos()), String.valueOf(onCrop));
+        w.set(1, 61, 1, Blocks.air.getDefaultState());
+        net.minecraft.util.MovingObjectPosition onSoil = w.rayTraceBlocks(eye,
+                far(eye, new net.minecraft.util.Vec3(1.5, 60.85, 1.5)), false, false, true);
+        check("farm bot: aiming at the soil hits its top",
+                onSoil != null && new BlockPos(1, 60, 1).equals(onSoil.getBlockPos())
+                        && onSoil.sideHit == EnumFacing.UP, String.valueOf(onSoil));
+    }
+
+    /** Soil a few blocks off, with grown wheat in front of it, can still be planted on. */
+    private static void farmBotSeesTheSoil() {
+        TestWorld w = TestWorld.create();
+        net.minecraft.block.state.IBlockState ripe = Blocks.wheat.getDefaultState()
+                .withProperty(net.minecraft.block.BlockCrops.AGE, 7);
+        for (int x = -2; x <= 8; x++) {
+            for (int z = -2; z <= 8; z++) {
+                w.set(x, 60, z, Blocks.farmland.getDefaultState());
+                w.set(x, 61, z, ripe);
+            }
+        }
+        w.set(0, 61, 0, Blocks.air.getDefaultState()); // where the player stands
+        BlockPos soil = new BlockPos(3, 60, 1);
+        w.set(3, 61, 1, Blocks.air.getDefaultState()); // just harvested
+        net.minecraft.util.Vec3 eye = new net.minecraft.util.Vec3(0.5, 60.9375 + 1.62, 0.5);
+        net.minecraft.util.MovingObjectPosition centre = w.rayTraceBlocks(eye,
+                far(eye, new net.minecraft.util.Vec3(3.5, 60.85, 1.5)), false, false, true);
+        check("farm bot: the middle of far soil is behind the wheat in front (the old aim)",
+                centre == null || !soil.equals(centre.getBlockPos()), String.valueOf(centre));
+        net.minecraft.util.Vec3 aim = FarmBot.soilAim(w, eye, soil);
+        net.minecraft.util.MovingObjectPosition hit = aim == null ? null
+                : w.rayTraceBlocks(eye, far(eye, aim), false, false, true);
+        check("farm bot: it finds a part of the soil it can see",
+                hit != null && soil.equals(hit.getBlockPos()) && hit.sideHit == EnumFacing.UP, String.valueOf(hit));
+    }
+
+    /** 4.5 blocks from the eye through the point, as the crosshair reaches. */
+    private static net.minecraft.util.Vec3 far(net.minecraft.util.Vec3 eye, net.minecraft.util.Vec3 at) {
+        net.minecraft.util.Vec3 d = at.subtract(eye).normalize();
+        return eye.addVector(d.xCoord * 4.5, d.yCoord * 4.5, d.zCoord * 4.5);
     }
 }

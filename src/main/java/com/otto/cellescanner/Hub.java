@@ -79,11 +79,21 @@ final class Hub {
         final Runnable press;
         final boolean closes;
 
+        /** An X beside the button that takes the choice away again, or null. */
+        Runnable clear;
+        BooleanSupplier canClear = () -> false;
+
         Button(String label, Supplier<String> text, Runnable press, boolean closes) {
             super(label);
             this.text = text;
             this.press = press;
             this.closes = closes;
+        }
+
+        Button clearable(BooleanSupplier can, Runnable clear) {
+            this.canClear = can;
+            this.clear = clear;
+            return this;
         }
     }
 

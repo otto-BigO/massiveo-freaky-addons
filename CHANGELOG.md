@@ -2,6 +2,41 @@
 
 Older releases are on the GitHub releases page.
 
+## 5.0.1
+
+### Nyt
+
+- **GitHub-knap.** Et lille GitHub-ikon øverst til højre i menuen åbner moddens side.
+- **Farm Bot samler op.** Når der ikke er mere at høste, går den hen over det der
+  ligger på jorden. Den sniger, så den ikke falder i vandet.
+- **Farm Bot spiser selv**, ligesom Auto Mine.
+- **Bots under Freecam.** Ny indstilling under Freecam: Auto Mine og de andre går
+  videre mens kameraet flyver. Dine egne taster flytter kun kameraet.
+- **Fjern et valg i Auto Mine.** Et x ved Område, Hakke-skilt, Skraldespand og
+  Jern-sted. Erstatter knappen Ryd område.
+- **Minen uden skraldespand.** Har minen ingen, smider Auto Mine skraldet på jorden
+  i stedet for at gå efter en.
+
+### Ændret
+
+- **Aim Assist: Aldrig venner.** Bande er væk. Du skriver dine venner ind lige under
+  knappen, og ESP bruger samme liste (fanen hedder nu Venner).
+- **Auto Mine tegner som Celle Scanner.** Den sorte kant under stregerne er væk.
+- **Kister** ligger under Skærm.
+- **Reach-cirklen** bliver på jorden når du hopper, i stedet for at forsvinde.
+
+### Rettet
+
+- **Farm Bot høster kun i din egen celle.** Hvede bag væggen i cellen ved siden af
+  røres ikke, heller ikke gennem en åben dør.
+- **Farm Bot bruger ægte input.** Den klikker kun på det sigtekornet er på, med
+  frøene i hånden, ligesom Auto Mine.
+- **Farm Bot planter igen** også når jorden ligger et stykke væk bag anden hvede.
+
+### Fjernet
+
+- "Samme hold er bande", som ikke gjorde noget, og `/celler bandedump`.
+
 ## 5.0.0
 
 Auto Mine er blevet klogere på huller og får nu alt sit jern med, det den

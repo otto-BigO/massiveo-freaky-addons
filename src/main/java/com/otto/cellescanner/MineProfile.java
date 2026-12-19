@@ -31,6 +31,8 @@ public class MineProfile {
     /** The Skraldespand the bot opens when its inventory is full. */
     public boolean depositSet = false;
     public int depositX, depositY, depositZ;
+    /** Taken away with the X: this mine has no Skraldespand, so junk is dropped. */
+    public boolean noDeposit = false;
 
     /** Where mined iron is handed in. */
     public boolean ironSet = false;
@@ -64,6 +66,7 @@ public class MineProfile {
     public void setDeposit(BlockPos p, int dim) {
         depositX = p.getX(); depositY = p.getY(); depositZ = p.getZ();
         depositSet = true;
+        noDeposit = false;
         rememberDimension(dim);
     }
 
@@ -78,6 +81,19 @@ public class MineProfile {
         x2 = b.getX(); y2 = b.getY(); z2 = b.getZ();
         areaSet = true;
         dimension = dim;
+    }
+
+    public void clearShop() {
+        shopSet = false;
+    }
+
+    public void clearDeposit() {
+        depositSet = false;
+        noDeposit = true;
+    }
+
+    public void clearIron() {
+        ironSet = false;
     }
 
     /**

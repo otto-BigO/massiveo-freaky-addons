@@ -62,23 +62,24 @@ final class HubList {
                 .tab("Mine")
                 .with(whichMine())
                 .with(new Hub.Field("Navn", 24, () -> mine().displayName(), HubList::renameMine))
-                .with(pick("Område", () -> mine().areaSet, AutoMine::beginSetArea)
+                .with(pick("Område", () -> mine().areaSet, AutoMine::beginSetArea, HubList::clearArea)
                         .hint("Højreklik to modsatte hjørner af minen."))
                 .with(pick("Hakke-skilt", () -> mine().shopSet,
-                        () -> AutoMine.beginPick(AutoMine.PICK_SHOP, "skiltet hvor du køber hakker"))
+                        () -> AutoMine.beginPick(AutoMine.PICK_SHOP, "skiltet hvor du køber hakker"),
+                        () -> mine().clearShop())
                         .hint("Højreklik skiltet hvor du køber hakker."))
                 .with(pick("Skraldespand", () -> mine().depositSet,
-                        () -> AutoMine.beginPick(AutoMine.PICK_DEPOSIT, "skraldespanden"))
-                        .hint("Højreklik den."))
+                        () -> AutoMine.beginPick(AutoMine.PICK_DEPOSIT, "skraldespanden"),
+                        () -> mine().clearDeposit())
+                        .hint("Ingen? Tryk x, så ryger skraldet på jorden."))
                 .with(pick("Jern-sted", () -> mine().ironSet,
-                        () -> AutoMine.beginPick(AutoMine.PICK_IRON, "stedet hvor jern afleveres"))
+                        () -> AutoMine.beginPick(AutoMine.PICK_IRON, "stedet hvor jern afleveres"),
+                        () -> mine().clearIron())
                         .hint("Er det en kiste, lægger den selv jernet i."))
                 .with(new Hub.Choice("Fuld af jern", () -> on(c().autoMineFullLogOff) ? "Log af" : "Stop",
                         d -> save(() -> c().autoMineFullLogOff = !on(c().autoMineFullLogOff)))
                         .hint("Når der ikke er plads til mere, og ingen kiste."))
                 .with(button("Ny mine", "Opret", HubList::newMine))
-                .with(button("Ryd område", "Ryd", HubList::clearArea).when(() -> mine().areaSet)
-                        .hint("Så bruges den indbyggede mine igen."))
                 .with(button("Slet denne mine", "Slet", HubList::deleteMine).when(() -> c().mineProfiles.size() > 1))
 
                 .tab("Gravning")
@@ -126,7 +127,7 @@ final class HubList {
                                 MineOverlay.THEMES.length))))
                 .with(new Hub.Colours(new String[] {"Minen", "Blokken", "Graver", "Jern", "Ruten", "Opgivet"}, () -> {
                     MineOverlay.Theme t = MineOverlay.theme(c().autoMineOutlineTheme);
-                    return new int[] {t.halo, t.area, t.goal, t.dig, t.iron, t.path, t.warn};
+                    return new int[] {0x16151C, t.area, t.goal, t.dig, t.iron, t.path, t.warn};
                 }))
                 .with(key(() -> MassiveOsFreakyAddons.autoMineKey)));
 
@@ -141,7 +142,7 @@ final class HubList {
                 .about("Åbner dine kasser en efter en."));
         l.add(new Hub.Entry(AUTO, "Farm Bot", () -> c().farmBotEnabled,
                 () -> save(() -> c().farmBotEnabled = !c().farmBotEnabled))
-                .about("Høster og planter igen."));
+                .about("Høster, planter igen og samler op, kun i den celle du står i."));
 
         l.add(new Hub.Entry(AUTO, "Auto Følg", AutoFollow::isActive, () -> {
             if (AutoFollow.isActive()) {
@@ -282,11 +283,6 @@ final class HubList {
                         d -> save(() -> c().celleBuyerPreClickMs = between(c().celleBuyerPreClickMs + d * 50, 0, 1000))))
                 .with(new Hub.Choice("Mellem klik", () -> c().celleBuyerClickIntervalMs + " ms",
                         d -> save(() -> c().celleBuyerClickIntervalMs = between(c().celleBuyerClickIntervalMs + d * 10, 50, 500)))));
-
-        l.add(new Hub.Entry(CELLER, "Kister", () -> c().chestOrganizerEnabled,
-                () -> save(() -> c().chestOrganizerEnabled = !c().chestOrganizerEnabled))
-                .also("kiste organisering ikon")
-                .about("Venstreklik en kiste for at sætte et ikon på den."));
     }
 
     // ------------------------------------------------------------ Spillere
@@ -296,13 +292,13 @@ final class HubList {
 
     private static void spillere(List<Hub.Entry> l) {
         l.add(new Hub.Entry(SPILLERE, "ESP", () -> c().espAddonEnabled, CelleActions::toggleEspAddon)
-                .also("navne nametag bande vagt")
+                .also("navne nametag venner vagt")
 
                 .tab("Spillere")
                 .with(new Hub.Choice("Form", () -> ESP_NAMES[espMode()],
                         d -> save(() -> c().espMode = ESP_MODES[wrap(espMode() + d, ESP_MODES.length)])))
                 .with(flag("Alle spillere", () -> c().espAllPlayers, v -> c().espAllPlayers = v)
-                        .hint("Ellers kun din bande og vagter."))
+                        .hint("Ellers kun dine venner og vagter."))
                 .with(flag("Fyld", () -> c().espFill, v -> c().espFill = v)
                         .hint("Farve inden i formen. Fra: kun stregen.").when(() -> espMode() < 4))
                 .with(glowColour().when(() -> espMode() == 4))
@@ -322,8 +318,8 @@ final class HubList {
                 .with(flag("Gennem vægge", () -> c().nameEspThroughWalls, v -> c().nameEspThroughWalls = v)
                         .when(HubList::names))
                 .with(flag("Farver", () -> c().nameEspColorByRelation, v -> c().nameEspColorByRelation = v)
-                        .hint("Efter bande, vagt og andre.").when(HubList::names))
-                .with(flag("Kun bande og vagter", () -> c().nameEspOnlyKnown, v -> c().nameEspOnlyKnown = v)
+                        .hint("Efter venner, vagt og andre.").when(HubList::names))
+                .with(flag("Kun venner og vagter", () -> c().nameEspOnlyKnown, v -> c().nameEspOnlyKnown = v)
                         .when(HubList::names))
                 .with(new Hub.Choice("Størrelse langt væk", () -> String.valueOf(21 - c().nameEspScaleDivisor / 2),
                         d -> save(() -> c().nameEspScaleDivisor = between(c().nameEspScaleDivisor - d * 2, 2, 40)))
@@ -341,9 +337,8 @@ final class HubList {
                         d -> save(() -> c().espOtherRange = between(c().espOtherRange + d * 8, 8, 128)))
                         .when(HubList::others))
 
-                .tab("Bande")
-                .with(flag("Samme hold er bande", () -> c().espAutoTeam, v -> c().espAutoTeam = v))
-                .with(new Hub.Field("Tilføj", 32, null, CelleActions::addBandeMember))
+                .tab("Venner")
+                .with(new Hub.Field("Tilføj ven", 32, null, CelleActions::addBandeMember))
                 .with(button("Ryd listen", "Ryd", CelleActions::clearBandeMembers).when(() -> !c().bandeMembers.isEmpty()))
                 .with(new Hub.Items("Ingen på listen.", () -> c().bandeMembers, n -> "", "Fjern",
                         CelleActions::removeBandeMember)));
@@ -429,7 +424,12 @@ final class HubList {
                 .with(flag("Kun sværd og økse", () -> c().aimAssistWeaponOnly, v -> c().aimAssistWeaponOnly = v))
                 .with(flag("Spillere", () -> c().aimAssistPlayers, v -> c().aimAssistPlayers = v))
                 .with(flag("Monstre", () -> c().aimAssistMobs, v -> c().aimAssistMobs = v))
-                .with(flag("Aldrig bande og venner", () -> c().aimAssistIgnoreFriends, v -> c().aimAssistIgnoreFriends = v))
+                .with(flag("Aldrig venner", () -> c().aimAssistIgnoreFriends, v -> c().aimAssistIgnoreFriends = v)
+                        .hint("Skriv deres navn herunder. Samme liste som ESP."))
+                .with(new Hub.Field("Tilføj ven", 32, null, CelleActions::addBandeMember)
+                        .when(() -> c().aimAssistIgnoreFriends))
+                .with(new Hub.Items("Ingen venner endnu.", () -> c().bandeMembers, n -> "", "Fjern",
+                        CelleActions::removeBandeMember).when(() -> c().aimAssistIgnoreFriends))
                 .tab("Klik")
                 .with(new Hub.Note(() -> "Klikker med når du klikker og sigtet er på dem. Et klik lige før du rammer venter et øjeblik."))
                 .with(flag("Click assist", () -> c().aimAssistClicks, v -> c().aimAssistClicks = v))
@@ -464,6 +464,8 @@ final class HubList {
                         .hint("Hvor blødt den starter og stopper."))
                 .with(flag("Flyv hvor du kigger", () -> c().freecamFollowLook, v -> c().freecamFollowLook = v)
                         .hint("Slået fra holder W højden."))
+                .with(flag("Bots kører videre", () -> c().freecamBots, v -> c().freecamBots = v)
+                        .hint("Auto Mine og de andre går videre, mens du flyver."))
                 .with(key(() -> MassiveOsFreakyAddons.freecamKey)));
 
         l.add(new Hub.Entry(SKAERM, "Blok ESP", () -> c().blockEspEnabled,
@@ -475,6 +477,11 @@ final class HubList {
                 .with(flag("Ting på jorden", () -> c().blockEspItems, v -> c().blockEspItems = v))
                 .with(flag("Navne", () -> c().blockEspLabels, v -> c().blockEspLabels = v))
                 .with(flag("Streger", () -> c().blockEspTracers, v -> c().blockEspTracers = v)));
+
+        l.add(new Hub.Entry(SKAERM, "Kister", () -> c().chestOrganizerEnabled,
+                () -> save(() -> c().chestOrganizerEnabled = !c().chestOrganizerEnabled))
+                .also("kiste organisering ikon")
+                .about("Venstreklik en kiste for at sætte et ikon på den."));
 
         l.add(new Hub.Entry(SKAERM, "Chest Alarm", () -> c().chestAlarmEnabled, CelleActions::toggleChestAlarm)
                 .with(flag("Besked", () -> c().chestAlarmToast, v -> c().chestAlarmToast = v))
@@ -603,8 +610,9 @@ final class HubList {
     }
 
     /** Somewhere in the world to point at. */
-    private static Hub.Row pick(String label, BooleanSupplier set, Runnable press) {
-        return new Hub.Button(label, () -> set.getAsBoolean() ? "Skift" : "Sæt", press, true);
+    private static Hub.Button pick(String label, BooleanSupplier set, Runnable press, Runnable clear) {
+        return new Hub.Button(label, () -> set.getAsBoolean() ? "Skift" : "Sæt", press, true)
+                .clearable(set, () -> save(clear));
     }
 
     private static Hub.Row key(Supplier<KeyBinding> key) {
@@ -698,7 +706,7 @@ final class HubList {
         Hub.Choice row = new Hub.Choice("Glow farve", () -> GLOW_NAMES[glow()],
                 d -> save(() -> c().espGlowColor = GLOWS[wrap(glow() + d, GLOWS.length)]));
         row.swatch = () -> GLOWS[glow()];
-        return row.hint("Spillerens: blå bande, grøn vagt, rød andre.");
+        return row.hint("Spillerens: blå venner, grøn vagt, rød andre.");
     }
 
     private static int espMode() {

@@ -75,13 +75,10 @@ public class CelleConfig {
     public boolean antiAfkStrafe = false;
 
     // ESP addon: draws an outline through walls around players, coloured by who
-    // are in your bande. Membership is a manual name list (reliable on any
-    // server), optionally augmented by "same scoreboard team" auto-detection
-    // if the server happens to back bande membership with a real team.
+    // they are to you. Friends are a manual name list (bandeMembers, the old
+    // name kept so saved lists carry over).
     public boolean espAddonEnabled = true;
-    public boolean espAutoTeam = false;
-    // When on, the ESP boxes EVERY player - bande members green, everyone else
-    // red - so you can see all players through walls, not just your bande.
+    // When on, the ESP boxes EVERY player, not just friends and vagter.
     public boolean espAllPlayers = false;
     public String espMode = "2D"; // "2D", "Corners", "3D", "Outline", "Glow", "Figure"
 
@@ -307,6 +304,8 @@ public class CelleConfig {
     public int freecamGlide = 1;
     /** Forwards is where you look, up and down too. */
     public boolean freecamFollowLook = true;
+    /** The bots (Auto Mine, Auto Følg...) keep walking while the camera flies. */
+    public boolean freecamBots = false;
     /** The small movements in the window. */
     public boolean hubMotion = true;
 
@@ -702,8 +701,6 @@ public class CelleConfig {
                 // existed. Cleared afterwards so it never applies twice.
                 this.espAddonEnabled = loaded.bandeEspEnabled != null
                         ? loaded.bandeEspEnabled.booleanValue() : loaded.espAddonEnabled;
-                this.espAutoTeam = loaded.bandeAutoTeam != null
-                        ? loaded.bandeAutoTeam.booleanValue() : loaded.espAutoTeam;
                 this.espAllPlayers = loaded.bandeEspAll != null
                         ? loaded.bandeEspAll.booleanValue() : loaded.espAllPlayers;
                 if (loaded.bandeEspMode != null && !loaded.bandeEspMode.isEmpty()) {
@@ -838,6 +835,7 @@ public class CelleConfig {
                 this.freecamSpeed = loaded.freecamSpeed > 0 ? loaded.freecamSpeed : 1.5;
                 this.freecamGlide = Math.max(0, Math.min(2, loaded.freecamGlide));
                 this.freecamFollowLook = loaded.freecamFollowLook;
+                this.freecamBots = loaded.freecamBots;
                 this.hubMotion = loaded.hubMotion;
                 this.playerInfoBubble = loaded.playerInfoBubble;
                 this.debugEnabled = loaded.debugEnabled == null ? Boolean.FALSE : loaded.debugEnabled;

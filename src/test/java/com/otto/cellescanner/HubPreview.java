@@ -363,9 +363,9 @@ public class HubPreview {
         frame(ui, w, h, 0, 0).save(new File(out, "90-skriver.png"), 3);
         ui.click(x0 + 200, y0 + 12);
         check("B-minen".equals(c.activeMineProfile().displayName()), "the name is kept when you click away");
-        ui.open("ESP", "Bande");
+        ui.open("ESP", "Venner");
         frame(ui, w, h, 0, 0);
-        ui.click(right, y0 + 25 + 25 + 16 + 18 + 6);
+        ui.click(right, y0 + 25 + 25 + 16 + 6);
         ui.key((char) 22, Keyboard.KEY_V, "Sofus");
         ui.key('\r', Keyboard.KEY_RETURN, null);
         check(c.bandeMembers.contains("Sofus"), "a name that was pasted is added with Enter");

@@ -543,19 +543,4 @@ public class Esp {
             return null;
         }
     }
-
-    public static String bandeName(EntityPlayer target) {
-        String tag = bandeTag(target);
-        if (tag == null) {
-            return null;
-        }
-        int dash = tag.indexOf(" - ");
-        String b = dash >= 0 ? tag.substring(0, dash) : tag;
-        int br = b.indexOf('[');
-        if (br > 0) {
-            b = b.substring(0, br);
-        }
-        b = b.trim();
-        return b.isEmpty() ? null : b;
-    }
 }

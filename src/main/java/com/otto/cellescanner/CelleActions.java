@@ -336,107 +336,6 @@ public final class CelleActions {
     }
 
 
-    /**
-     * Diagnostic: dumps everywhere a bande could hide for a player - their
-     * scoreboard team (name/prefix/suffix), the below-name tag, their tab-list
-     * name, and the sidebar - so we can see where the bande name actually is.
-     */
-    public static void dumpScoreboard(String name) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null) {
-            message("Ingen verden.");
-            return;
-        }
-        net.minecraft.scoreboard.Scoreboard sc = mc.theWorld.getScoreboard();
-        list("Scoreboard-dump for " + name + ":");
-
-        net.minecraft.scoreboard.ScorePlayerTeam t = sc.getPlayersTeam(name);
-        if (t == null) {
-            list(" hold: (ingen)");
-        } else {
-            list(" hold.navn=" + t.getRegisteredName() + " visning=" + show(t.getTeamName()));
-            list(" hold.prefix=\"" + amp(t.getColorPrefix()) + "\" suffix=\"" + amp(t.getColorSuffix()) + "\"");
-        }
-
-        net.minecraft.scoreboard.ScoreObjective below = sc.getObjectiveInDisplaySlot(2);
-        if (below != null) {
-            int v = sc.getValueFromObjective(name, below).getScorePoints();
-            list(" underNavn: " + show(below.getDisplayName()) + " = " + v);
-        } else {
-            list(" underNavn: (ingen)");
-        }
-
-        try {
-            net.minecraft.client.network.NetworkPlayerInfo npi = mc.getNetHandler().getPlayerInfo(name);
-            if (npi != null && npi.getDisplayName() != null) {
-                list(" tab-navn: \"" + amp(npi.getDisplayName().getFormattedText()) + "\"");
-            }
-        } catch (Throwable ignored) {
-        }
-
-        net.minecraft.scoreboard.ScoreObjective side = sc.getObjectiveInDisplaySlot(1);
-        if (side != null) {
-            list(" sidebar: " + show(side.getDisplayName()));
-            int n = 0;
-            for (Object o : sc.getSortedScores(side)) {
-                net.minecraft.scoreboard.Score s = (net.minecraft.scoreboard.Score) o;
-                String pn = s.getPlayerName();
-                net.minecraft.scoreboard.ScorePlayerTeam st = sc.getPlayersTeam(pn);
-                String line = st != null ? st.formatString(pn) : pn;
-                list("  - \"" + amp(line) + "\" (" + s.getScorePoints() + ")");
-                if (++n >= 15) {
-                    break;
-                }
-            }
-        } else {
-            list(" sidebar: (ingen)");
-        }
-
-        net.minecraft.entity.player.EntityPlayer tp = null;
-        for (Object o : mc.theWorld.playerEntities) {
-            if (o instanceof net.minecraft.entity.player.EntityPlayer
-                    && ((net.minecraft.entity.player.EntityPlayer) o).getName().equalsIgnoreCase(name)) {
-                tp = (net.minecraft.entity.player.EntityPlayer) o;
-                break;
-            }
-        }
-        if (tp == null) {
-            list(" (spiller ikke i nærheden - kan ikke tjekke hologrammer)");
-            return;
-        }
-        list(" hologrammer nær " + name + ":");
-        int n = 0;
-        for (Object o : mc.theWorld.loadedEntityList) {
-            if (!(o instanceof net.minecraft.entity.item.EntityArmorStand)) {
-                continue;
-            }
-            net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) o;
-            if (!e.hasCustomName()) {
-                continue;
-            }
-            double dx = e.posX - tp.posX;
-            double dz = e.posZ - tp.posZ;
-            double dy = e.posY - tp.posY;
-            if (dx * dx + dz * dz > 6.0 || Math.abs(dy) > 4.0) {
-                continue;
-            }
-            list("  - \"" + amp(e.getCustomNameTag()) + "\" dxz="
-                    + String.format("%.2f", Math.sqrt(dx * dx + dz * dz)) + " dy=" + String.format("%.2f", dy));
-            if (++n >= 8) {
-                break;
-            }
-        }
-        list(" -> bande: \"" + Esp.bandeTag(tp) + "\"  (navn: \"" + Esp.bandeName(tp) + "\")");
-    }
-
-    private static String show(String s) {
-        return s == null ? "" : EnumChatFormatting.getTextWithoutFormattingCodes(s);
-    }
-
-    private static String amp(String s) {
-        return s == null ? "" : s.replace('§', '&');
-    }
-
     public static void toggleItemPickup() {
         MassiveOsFreakyAddons.config.itemPickupEnabled = !MassiveOsFreakyAddons.config.itemPickupEnabled;
         MassiveOsFreakyAddons.config.save();
@@ -562,12 +461,12 @@ public final class CelleActions {
             return;
         }
         if (MassiveOsFreakyAddons.config.isBandeMember(trimmed)) {
-            message(trimmed + " er allerede på bande-listen.");
+            message(trimmed + " er allerede på vennelisten.");
             return;
         }
         MassiveOsFreakyAddons.config.bandeMembers.add(trimmed);
         MassiveOsFreakyAddons.config.save();
-        message(trimmed + " tilføjet til banden.");
+        message(trimmed + " tilføjet til dine venner.");
     }
 
     public static void removeBandeMember(String name) {
@@ -583,16 +482,16 @@ public final class CelleActions {
         }
         if (removed) {
             MassiveOsFreakyAddons.config.save();
-            message(trimmed + " fjernet fra banden.");
+            message(trimmed + " fjernet fra dine venner.");
         } else {
-            message(trimmed + " var ikke på bande-listen.");
+            message(trimmed + " var ikke på vennelisten.");
         }
     }
 
     public static void clearBandeMembers() {
         MassiveOsFreakyAddons.config.bandeMembers.clear();
         MassiveOsFreakyAddons.config.save();
-        message("Bande-listen er ryddet.");
+        message("Vennelisten er ryddet.");
     }
 
     public static void toggleAntiAfk() {

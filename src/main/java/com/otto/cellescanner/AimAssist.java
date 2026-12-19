@@ -25,7 +25,7 @@ import org.lwjgl.input.Mouse;
 /**
  * Pulls the crosshair towards the player you are fighting. It helps, it does
  * not take over: only somebody in front of you, in range and in sight, and
- * never a friend or somebody in your bande.
+ * never somebody on your friends list.
  *
  * It aims for the part of them closest to where you already look, so the
  * camera turns as little as it has to. While you are on them it only follows
@@ -229,8 +229,7 @@ public final class AimAssist {
         if (!c.aimAssistPlayers || p.isSpectator()) {
             return false;
         }
-        return !c.aimAssistIgnoreFriends
-                || !(PlayerEsp.relationOf(mc, p) == PlayerEsp.REL_BANDE || me.isOnSameTeam(p));
+        return !c.aimAssistIgnoreFriends || PlayerEsp.relationOf(mc, p) != PlayerEsp.REL_BANDE;
     }
 
     /** Degrees from the crosshair to the nearest part of them, or -1 if they do not count. */
@@ -341,11 +340,15 @@ public final class AimAssist {
         double cz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
 
         EntityLivingBase t = target;
-        if (c.aimAssistRing && me.onGround) {
-            ring(me.lastTickPosX + (me.posX - me.lastTickPosX) * pt - cx,
-                    me.lastTickPosY + (me.posY - me.lastTickPosY) * pt - cy + 0.02,
-                    me.lastTickPosZ + (me.posZ - me.lastTickPosZ) * pt - cz,
-                    horizontalReach(me, c.aimAssistRange), t != null);
+        if (c.aimAssistRing) {
+            double feet = me.lastTickPosY + (me.posY - me.lastTickPosY) * pt;
+            double ground = me.onGround ? feet : groundUnder(mc, me, feet);
+            if (!Double.isNaN(ground)) {
+                ring(me.lastTickPosX + (me.posX - me.lastTickPosX) * pt - cx,
+                        ground - cy + 0.02,
+                        me.lastTickPosZ + (me.posZ - me.lastTickPosZ) * pt - cz,
+                        horizontalReach(me, c.aimAssistRange), t != null);
+            }
         }
         // Last, because the outline leaves the depth buffer as it needs it.
         if (c.aimAssistMark > 0 && !markBroken && t instanceof EntityPlayer && !t.isDead && mc.currentScreen == null) {
@@ -382,6 +385,22 @@ public final class AimAssist {
     private boolean markBroken;
 
     /** How far along the ground the reach goes: it is measured from the eyes, to their middle. */
+    /**
+     * The top of whatever is under the player while they are in the air, so the
+     * ring stays on the ground through a jump. NaN with nothing in 8 blocks.
+     */
+    private static double groundUnder(Minecraft mc, EntityPlayerSP me, double feet) {
+        AxisAlignedBB b = me.getEntityBoundingBox();
+        AxisAlignedBB below = new AxisAlignedBB(b.minX, feet - 8, b.minZ, b.maxX, feet, b.maxZ);
+        double best = Double.NaN;
+        for (AxisAlignedBB box : mc.theWorld.getCollidingBoundingBoxes(me, below)) {
+            if (box.maxY <= feet + 0.01 && (Double.isNaN(best) || box.maxY > best)) {
+                best = box.maxY;
+            }
+        }
+        return best;
+    }
+
     private static double horizontalReach(EntityPlayerSP me, double reach) {
         double drop = me.getEyeHeight() - 0.9;
         return Math.sqrt(Math.max(0.5, reach * reach - drop * drop));

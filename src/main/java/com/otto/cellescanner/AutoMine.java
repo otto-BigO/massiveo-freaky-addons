@@ -417,7 +417,10 @@ public class AutoMine {
             target = null;
             clearPath();
         }
-        if (inventoryFull(mc) && hasJunk(mc)) {
+        if (inventoryFull(mc) && hasJunk(mc) && noBin(mc)) {
+            dropJunk(mc);
+        } else if (inventoryFull(mc) && hasJunk(mc)) {
+            dropSince = 0;
             depositing = true;
             newErrand();
             doDeposit(mc);
@@ -426,8 +429,40 @@ public class AutoMine {
             newErrand();
             doStoreIron(mc);
         } else {
+            dropSince = 0;
             doMine(mc);
             holdTheEdge(mc);
+        }
+    }
+
+    private long dropSince = 0;
+
+    /**
+     * Not every mine has a Skraldespand. With none picked for this mine (and the
+     * built-in one far away) the bot does not walk off to look for one: it stands
+     * still and throws the junk on the ground, the same way Auto Drop does.
+     */
+    private boolean noBin(Minecraft mc) {
+        MineProfile p = profile();
+        if (p != null && p.depositSet) {
+            return false;
+        }
+        return p != null && p.noDeposit || eyeDist(mc, DEFAULT_DEPOSIT_SIGN) > 64;
+    }
+
+    private void dropJunk(Minecraft mc) {
+        stopMining(mc);
+        stopWalk(mc);
+        long now = System.currentTimeMillis();
+        if (dropSince == 0) {
+            dropSince = now;
+            Pathfinder.log("[AutoMine] no Skraldespand here, dropping the junk instead.");
+        }
+        if (!AutoTrash.INSTANCE.makeRoom(mc) || now - dropSince > 20000) {
+            dropSince = 0;
+            switchOff(mc);
+            Toasts.say("§cAuto Mine: tasken er fuld, og skraldet kan ikke smides ud - slukket.");
+            mc.thePlayer.playSound("random.orb", 1f, 1f);
         }
     }
 
@@ -2242,7 +2277,7 @@ public class AutoMine {
         for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
             stacks += isJunk(s) ? 1 : 0;
         }
-        boolean bin = stacks >= IDLE_JUNK && eyeDist(mc, depositSign()) < 64;
+        boolean bin = stacks >= IDLE_JUNK && !noBin(mc) && eyeDist(mc, depositSign()) < 64;
         boolean iron = !bin && ironInBag() >= 64 && ironChest(mc) != null && eyeDist(mc, ironDrop()) < 64;
         idleTried = !bin; // after the bin, look again: there may be iron to bring as well
         if (!bin && !iron) {
