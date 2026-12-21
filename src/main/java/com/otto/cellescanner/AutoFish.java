@@ -31,6 +31,8 @@ public class AutoFish {
     }
 
     private long lastRightClickTime = 0;
+    /** Bites reeled in since the game started; the bot HUD counts from when it was switched on. */
+    static int caught = 0;
     private long bobberSpawnTime = 0;
     private boolean hadBobberLastTick = false;
     private int castDelayTicks = -1;
@@ -153,6 +155,7 @@ public class AutoFish {
                 if (dist < 2.0) {
                     // Bite detected! Reel in immediately
                     rightClick();
+                    caught++;
                     lastRightClickTime = System.currentTimeMillis();
                     castDelayTicks = 20; // Wait 20 ticks (1 second) before recasting
                 }

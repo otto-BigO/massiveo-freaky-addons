@@ -346,6 +346,14 @@ public class CelleConfig {
     /** Cards in the corner of the screen when something happens. */
     public boolean toastsEnabled = true;
 
+    /** A sound and a desktop note when a bot stops while the game is in the background. */
+    public boolean botStopAlert = true;
+
+    /** The box with the running bots and what they are doing. */
+    public boolean botHudEnabled = true;
+    public Integer botHudX = null;
+    public Integer botHudY = null;
+
     // Aim Assist: pulls the crosshair towards a player while you fight. Off by
     // default, and it takes a setting of its own to make it stronger.
     public boolean aimAssistEnabled = false;
@@ -450,8 +458,10 @@ public class CelleConfig {
     public int followDistance = 2;
     /** Gå til celle: a line on the ground along the route. */
     public boolean pathLine = true;
-    /** Mod-brugere: blink a skin layer so others with the mod see you (off until chosen). */
-    public boolean modSignalSend = false;
+    /** Mod-brugere: blink a skin layer so others with the mod see you . On unless turned off. */
+    public boolean modSignalSend = true;
+    /** Whether the player has been told it is on, or has set it themselves. Nothing is sent before that. */
+    public boolean modSignalTold = false;
     /** Mod-brugere: watch the others for it. */
     public boolean modSignalFind = true;
     /** Mod-brugere: a small mark over their name. */
@@ -864,6 +874,10 @@ public class CelleConfig {
                 this.themeAccentColor = Style.preset(loaded.themeAccentColor);
                 this.riskSeen = loaded.riskSeen;
                 this.toastsEnabled = loaded.toastsEnabled;
+                this.botStopAlert = loaded.botStopAlert;
+                this.botHudEnabled = loaded.botHudEnabled;
+                this.botHudX = loaded.botHudX;
+                this.botHudY = loaded.botHudY;
                 this.aimAssistEnabled = loaded.aimAssistEnabled;
                 this.aimAssistFov = clamp(loaded.aimAssistFov, 20, 180);
                 this.aimAssistRange = Math.max(3.0, Math.min(6.0, loaded.aimAssistRange));
@@ -929,7 +943,10 @@ public class CelleConfig {
                 this.heartsRange = clamp(loaded.heartsRange == 0 ? 32 : loaded.heartsRange, 8, 64);
                 this.followDistance = clamp(loaded.followDistance == 0 ? 2 : loaded.followDistance, 1, 6);
                 this.pathLine = loaded.pathLine;
-                this.modSignalSend = loaded.modSignalSend;
+                // It used to be off from the start, and that was saved for everybody. Turned
+                // on once; from then on it is whatever the player has set it to.
+                this.modSignalSend = loaded.modSignalSend || !loaded.modSignalTold;
+                this.modSignalTold = loaded.modSignalTold;
                 this.modSignalFind = loaded.modSignalFind;
                 this.modSignalTag = loaded.modSignalTag;
                 this.espTracers = loaded.espTracers;

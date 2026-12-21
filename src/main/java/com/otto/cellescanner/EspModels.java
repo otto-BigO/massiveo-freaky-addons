@@ -24,7 +24,9 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The part of the player ESP that has the player's own shape: the figure seen
@@ -50,10 +52,14 @@ final class EspModels {
 
     private static final float[] PROJ = new float[16], VIEW = new float[16];
     private static final FloatBuffer BUFFER = BufferUtils.createFloatBuffer(16);
+    /** The pressing in {@link #hidden}, filled in each time instead of made anew. */
+    private static final float[] PRESS = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
     private static float widest = 0f;
     private static LayerBipedArmor armour;
     private static RendererLivingEntity<?> armourOf;
     private static boolean armourBroken;
+    /** Every figure on its own, as it was before {@link EspCrowd}. Only for measuring the one against the other. */
+    static boolean oneByOne;
 
     private EspModels() {
     }
@@ -100,7 +106,8 @@ final class EspModels {
             if (skin) {
                 matrix(GL11.GL_PROJECTION_MATRIX, PROJ);
                 matrix(GL11.GL_MODELVIEW_MATRIX, VIEW);
-                for (int i = far.size() - 1; i >= 0; i--) {
+                boolean done = !oneByOne && EspCrowd.draw(mc, rm, far, pt, PROJ, VIEW);
+                for (int i = far.size() - 1; i >= 0 && !done; i--) {
                     ModelBiped m = modelOf(rm, far.get(i).p);
                     GlStateManager.enableTexture2D();
                     GlStateManager.enableAlpha(); // see-through pixels in the skin must not count
@@ -159,6 +166,23 @@ final class EspModels {
      * be, so that nobody behind is painted over them.
      */
     private static void hidden(Minecraft mc, ModelBiped m, Esp.Seen s, float pt) {
+        if (!press(s)) {
+            return;
+        }
+        try {
+            GlStateManager.matrixMode(GL11.GL_PROJECTION);
+            BUFFER.clear();
+            BUFFER.put(PROJ).flip();
+            GlStateManager.multMatrix(BUFFER);
+            GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+            figure(mc, m, s, pt, true);
+        } finally {
+            unpress();
+        }
+    }
+
+    /** Puts only the pressing on as the projection, or false for somebody too near. {@link #unpress} takes it off. */
+    static boolean press(Esp.Seen s) {
         // Depth is a + b / distance. Both are read out of the matrix, where the bobbing of the view is mixed in.
         double n = PROJ[3] * PROJ[3] + PROJ[7] * PROJ[7] + PROJ[11] * PROJ[11];
         double a = (PROJ[2] * PROJ[3] + PROJ[6] * PROJ[7] + PROJ[10] * PROJ[11]) / n, b = PROJ[14] - a * PROJ[15];
@@ -167,7 +191,7 @@ final class EspModels {
             far += PROJ[3 + 4 * k] * (VIEW[k] * s.x + VIEW[4 + k] * (s.y + 0.9) + VIEW[8 + k] * s.z + VIEW[12 + k]);
         }
         if (far < 0.3) {
-            return;
+            return false;
         }
         double middle = a + b / far, shown = a + b / Math.max(far - BEFORE, far * 0.3);
 
@@ -175,20 +199,19 @@ final class EspModels {
         GlStateManager.pushMatrix();
         GlStateManager.loadIdentity();
         BUFFER.clear();
-        BUFFER.put(new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, (float) -FLAT, 0, 0, 0, (float) (shown + FLAT * middle), 1});
+        PRESS[10] = (float) -FLAT;
+        PRESS[14] = (float) (shown + FLAT * middle);
+        BUFFER.put(PRESS);
         BUFFER.flip();
         GlStateManager.multMatrix(BUFFER);
-        BUFFER.clear();
-        BUFFER.put(PROJ).flip();
-        GlStateManager.multMatrix(BUFFER);
         GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        try {
-            figure(mc, m, s, pt, true);
-        } finally {
-            GlStateManager.matrixMode(GL11.GL_PROJECTION);
-            GlStateManager.popMatrix();
-            GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-        }
+        return true;
+    }
+
+    static void unpress() {
+        GlStateManager.matrixMode(GL11.GL_PROJECTION);
+        GlStateManager.popMatrix();
+        GlStateManager.matrixMode(GL11.GL_MODELVIEW);
     }
 
     private static void matrix(int which, float[] into) {
@@ -197,24 +220,64 @@ final class EspModels {
         BUFFER.get(into);
     }
 
-    /** Whether there is nothing at all between the eye and somebody. Then the game's own drawing is left alone. */
+    /** How many ticks an answer from {@link #inTheOpen} is kept: looking costs up to 8 rays a player. */
+    private static final int OPEN_TICKS = 3;
+    /** Per player: the tick it was looked at, and what {@link #sight} made of it. */
+    private static final Map<Integer, int[]> OPEN = new HashMap<Integer, int[]>();
+
+    /**
+     * Whether there is nothing at all between the eye and somebody. Then the
+     * game's own drawing is left alone. Kept for a few ticks: tracing rays
+     * every frame for everybody around cost a good part of the frame rate.
+     */
     private static boolean inTheOpen(Minecraft mc, EntityPlayer p, float pt) {
+        return sight(mc, p, pt) == EspCrowd.OPEN;
+    }
+
+    /** New looks allowed this frame. In a crowd they are spread out, so no single frame gets them all. */
+    static final int LOOKS = 24;
+    static int looksLeft = LOOKS;
+
+    /** Whether the walls hide all of somebody, some of them or nothing. */
+    static int sight(Minecraft mc, EntityPlayer p, float pt) {
         Entity view = mc.getRenderViewEntity();
         if (view == null || mc.gameSettings.thirdPersonView != 0) {
-            return false;
+            return EspCrowd.PARTLY;
         }
+        int now = (int) mc.theWorld.getTotalWorldTime();
+        int[] known = OPEN.get(p.getEntityId());
+        if (known != null && now - known[0] >= 0 && (now - known[0] < OPEN_TICKS
+                || looksLeft <= 0 && now - known[0] < OPEN_TICKS * 3)) {
+            return known[1];
+        }
+        looksLeft--;
+        if (known == null) {
+            if (OPEN.size() > 512) {
+                OPEN.clear();
+            }
+            known = new int[2];
+            OPEN.put(p.getEntityId(), known);
+        }
+        known[0] = now;
+        known[1] = looked(mc, view, p, pt);
+        return known[1];
+    }
+
+    private static int looked(Minecraft mc, Entity view, EntityPlayer p, float pt) {
         Vec3 eye = view.getPositionEyes(pt);
         double x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt, y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt;
         double z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt;
+        // The middle of the body first: that is the one most often hidden, and one hit is enough.
+        boolean hid = mc.theWorld.rayTraceBlocks(eye, new Vec3(x, y + 1.0, z), false, true, false) != null;
         for (double up = 0.1; up < 2.0; up += 0.85) {
             for (int side = 0; side < 4; side++) {
                 Vec3 at = new Vec3(x + (side % 2 == 0 ? -0.45 : 0.45), y + up, z + (side < 2 ? -0.45 : 0.45));
-                if (mc.theWorld.rayTraceBlocks(eye, at, false, true, false) != null) {
-                    return false;
+                if (mc.theWorld.rayTraceBlocks(eye, at, false, true, false) != null != hid) {
+                    return EspCrowd.PARTLY;
                 }
             }
         }
-        return true;
+        return hid ? EspCrowd.HIDDEN : EspCrowd.OPEN;
     }
 
     /** The body and the armour on it, in their own colours or as a bare shape. */
@@ -258,7 +321,7 @@ final class EspModels {
         }
     }
 
-    private static LayerBipedArmor armour(RenderManager rm, EntityPlayer p) {
+    static LayerBipedArmor armour(RenderManager rm, EntityPlayer p) {
         RendererLivingEntity<?> r = (RendererLivingEntity<?>) (Render<?>) rm.getEntityRenderObject(p);
         if (armour == null || armourOf != r) {
             armour = new CustomArmorLayer(r); // the armour skins too, as on the player itself
@@ -285,6 +348,13 @@ final class EspModels {
         GlStateManager.disableAlpha();
         GlStateManager.depthFunc(GL11.GL_LESS);
         GL11.glDepthRange(0.0, 0.0);
+        if (!oneByOne) {
+            matrix(GL11.GL_MODELVIEW_MATRIX, VIEW);
+            if (EspLines.draw(mc, rm, far, pt, PROJ, VIEW, outline, fill, glowRgb, RINGS, RING_DEPTH, widest)) {
+                return;
+            }
+            GL11.glDepthRange(0.0, 0.0);
+        }
         boolean colour = outline && fill;
         for (Esp.Seen s : far) {
             if (colour) {
@@ -311,7 +381,7 @@ final class EspModels {
         }
     }
 
-    private static void paint(int rgb, float alpha) {
+    static void paint(int rgb, float alpha) {
         GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, alpha);
     }
 
@@ -325,8 +395,10 @@ final class EspModels {
         // Wider than the card can draw: the widest it can, moved round in a circle,
         // which rounds the corners off by itself.
         float r = (width - widest) / 2f;
-        for (int i = 0; i < 8; i++) {
-            double a = Math.PI * i / 4;
+        // Four steps close up as long as they lie less than a line apart; else eight.
+        int steps = r * 1.42f < widest ? 4 : 8;
+        for (int i = 0; i < steps; i++) {
+            double a = 2 * Math.PI * i / steps + (steps == 4 ? Math.PI / 4 : 0);
             GlStateManager.matrixMode(GL11.GL_PROJECTION);
             GlStateManager.pushMatrix();
             GlStateManager.loadIdentity();
@@ -388,6 +460,21 @@ final class EspModels {
         float amount = Math.min(1f, p.prevLimbSwingAmount + (p.limbSwingAmount - p.prevLimbSwingAmount) * pt);
         float swing = p.limbSwing - p.limbSwingAmount * (1f - pt);
         ItemStack held = p.getHeldItem();
+        stance(m, p, pt);
+        m.setLivingAnimations(p, swing, amount, pt);
+        m.render(p, swing, amount, p.ticksExisted + pt, head - yaw, pitch, 0.0625f);
+        if (withItem && s.cape) {
+            EspCape.draw(m, (AbstractClientPlayer) p, pt);
+        }
+        if (withItem && held != null && !itemBroken) {
+            heldItem(m, p, held);
+        }
+        GlStateManager.popMatrix();
+    }
+
+    /** What somebody is doing, for the model to bend to. */
+    static void stance(ModelBiped m, EntityPlayer p, float pt) {
+        ItemStack held = p.getHeldItem();
         boolean using = held != null && p.getItemInUseCount() > 0;
         m.swingProgress = p.getSwingProgress(pt);
         m.isSneak = p.isSneaking();
@@ -396,12 +483,6 @@ final class EspModels {
         m.heldItemLeft = 0;
         m.heldItemRight = held == null ? 0 : (using && held.getItemUseAction() == EnumAction.BLOCK ? 3 : 1);
         m.aimedBow = using && held.getItemUseAction() == EnumAction.BOW;
-        m.setLivingAnimations(p, swing, amount, pt);
-        m.render(p, swing, amount, p.ticksExisted + pt, head - yaw, pitch, 0.0625f);
-        if (withItem && held != null && !itemBroken) {
-            heldItem(m, p, held);
-        }
-        GlStateManager.popMatrix();
     }
 
     private static boolean itemBroken;
@@ -563,7 +644,7 @@ final class EspModels {
         }
     }
 
-    private static float turned(float from, float to, float pt) {
+    static float turned(float from, float to, float pt) {
         return from + pt * MathHelper.wrapAngleTo180_float(to - from);
     }
 }

@@ -10,6 +10,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.Vec3;
 import net.minecraft.util.MovementInput;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
@@ -169,8 +170,8 @@ public class Freecam {
      * points at.
      */
     private static void letGo(Minecraft mc) {
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), BotKeys.holds(mc.gameSettings.keyBindAttack));
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), BotKeys.holds(mc.gameSettings.keyBindUseItem));
     }
 
     public void disable() {
@@ -314,6 +315,14 @@ public class Freecam {
         bodyZ = body.posZ;
     }
 
+    /** Also without the camera out, so that nothing a bot held before is remembered into it. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onScreen(GuiOpenEvent event) {
+        if (event.gui != null) {
+            BotKeys.letGo();
+        }
+    }
+
     /** The keys that do something with the body besides walking: drop, the hotbar, and hitting if that is on a key. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onKey(InputEvent.KeyInputEvent event) {
@@ -332,7 +341,7 @@ public class Freecam {
 
     private static void swallow(KeyBinding k) {
         if (down(k.getKeyCode())) {
-            KeyBinding.setKeyBindState(k.getKeyCode(), false);
+            KeyBinding.setKeyBindState(k.getKeyCode(), BotKeys.holds(k));
             while (k.isPressed()) {
                 // counted presses, which would be used one by one
             }
@@ -384,7 +393,8 @@ public class Freecam {
             return;
         }
         if (event.button >= 0) {
-            if (event.buttonstate) {
+            // Pressing does nothing to the body, and letting go must not let go for a bot (eating, say).
+            if (event.buttonstate || BotKeys.holds(event.button - 100)) {
                 event.setCanceled(true);
             }
         } else if (event.dwheel != 0) {
@@ -518,9 +528,8 @@ public class Freecam {
      */
     /**
      * Nothing the user presses moves the body. With "Bots kører videre" on, what
-     * a bot presses still does: the bots walk by setting key bindings, and a
-     * binding that is set while its real key is up can only be a bot. The keys
-     * the user flies with are held down for real, so they never reach the body.
+     * a bot presses still does, also when the user is holding or letting go of the
+     * very same key to fly: BotKeys knows which of them are the bot's.
      */
     private static final class Frozen extends MovementInput {
         @Override
@@ -542,15 +551,12 @@ public class Freecam {
                 this.moveStrafe *= 0.3F;
                 this.moveForward *= 0.3F;
             }
-            // Ctrl flies the camera faster. It must not make the body sprint.
-            int sprint = gs.keyBindSprint.getKeyCode();
-            if (down(sprint) || Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) {
-                KeyBinding.setKeyBindState(sprint, false);
-            }
+            // Ctrl flies the camera faster. It must not make the body sprint, nor stop a bot that does.
+            KeyBinding.setKeyBindState(gs.keyBindSprint.getKeyCode(), bot(gs.keyBindSprint));
         }
 
         private static boolean bot(KeyBinding k) {
-            return k.isKeyDown() && !down(k.getKeyCode());
+            return BotKeys.holds(k);
         }
     }
 }

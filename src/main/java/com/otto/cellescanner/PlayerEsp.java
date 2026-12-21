@@ -11,11 +11,9 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
-import java.util.UUID;
 
 /**
  * Nametag ESP: draws player names through walls and keeps them readable at a
@@ -38,7 +36,7 @@ public class PlayerEsp {
         int color;
         float scale;
         boolean laby;
-        Object voice;
+        int voice;              // which speaker, or LabyTags.SILENT
     }
 
     private final java.util.List<Tag> tags = new java.util.ArrayList<Tag>();
@@ -80,11 +78,11 @@ public class PlayerEsp {
                 return;
             }
             event.setCanceled(true);
-            String label = EnumChatFormatting.getTextWithoutFormattingCodes(stand.getCustomNameTag()).trim();
+            String label = plain(stand.getCustomNameTag());
             // Where the game puts a name: the top of the entity and half a block.
             // The server spaced its lines for names of the normal size, so these
             // keep that size: grown, they ran into each other.
-            queue(event.x, event.y + stand.height + 0.5, event.z, label, nameColor(mc, owner), 1f, false, null);
+            queue(event.x, event.y + stand.height + 0.5, event.z, label, nameColor(mc, owner), 1f, false, LabyTags.SILENT);
             return;
         }
         if (!(event.entity instanceof EntityPlayer) || event.entity == mc.thePlayer
@@ -108,7 +106,7 @@ public class PlayerEsp {
         double up = player.isSneaking() ? 0.125 : 0.0; // the game lowers a sneaking player by this
         queue(event.x, event.y + up + player.height + 0.5, event.z, name,
                 esp ? nameColor(mc, player) : 0xFFFFFF, esp ? grow(player.getDistanceToEntity(mc.thePlayer)) : 1f,
-                isLabyModUser(player.getUniqueID()), getVoiceUser(player.getUniqueID()));
+                LabyTags.badge(player.getUniqueID()), LabyTags.voice(player.getUniqueID()));
     }
 
     /**
@@ -147,7 +145,7 @@ public class PlayerEsp {
         return grow(p.getDistanceToEntity(mc.thePlayer));
     }
 
-    private void queue(double x, double y, double z, String text, int color, float scale, boolean laby, Object voice) {
+    private void queue(double x, double y, double z, String text, int color, float scale, boolean laby, int voice) {
         Tag t = new Tag();
         t.x = x;
         t.y = y;
@@ -210,7 +208,35 @@ public class PlayerEsp {
         if (raw == null) {
             return false;
         }
-        String s = EnumChatFormatting.getTextWithoutFormattingCodes(raw).trim();
+        Boolean known = HEALTH.get(raw);
+        if (known == null) {
+            if (HEALTH.size() > 2000) {
+                HEALTH.clear();
+            }
+            known = onlyHealth(plain(raw));
+            HEALTH.put(raw, known);
+        }
+        return known;
+    }
+
+    // The same few hundred lines are asked about several times a frame.
+    private static final java.util.Map<String, Boolean> HEALTH = new java.util.HashMap<String, Boolean>();
+    private static final java.util.Map<String, String> PLAIN = new java.util.HashMap<String, String>();
+
+    /** A line without its colours. */
+    private static String plain(String raw) {
+        String s = PLAIN.get(raw);
+        if (s == null) {
+            if (PLAIN.size() > 2000) {
+                PLAIN.clear();
+            }
+            s = EnumChatFormatting.getTextWithoutFormattingCodes(raw).trim();
+            PLAIN.put(raw, s);
+        }
+        return s;
+    }
+
+    private static boolean onlyHealth(String s) {
         if (s.isEmpty() || (s.indexOf('\u2764') < 0 && s.indexOf('\u2665') < 0)) {
             return false;
         }
@@ -252,10 +278,27 @@ public class PlayerEsp {
             } else {
                 GlStateManager.enableDepth();
             }
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableAlpha();
+            TagBatch.face(mc.getRenderManager());
             for (Tag t : tags) {
+                if (through && TagBatch.takes(mc.fontRendererObj, t.text)) {
+                    int half = mc.fontRendererObj.getStringWidth(t.text) / 2;
+                    int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != LabyTags.SILENT ? 10 : 1);
+                    if (TagBatch.add(mc, t.x, t.y, t.z, 0.016666668F * 1.6F * t.scale, t.text, left, right, -half,
+                            t.color, solid ? 0.45F : 0.25F)) {
+                        if (t.laby || t.voice != LabyTags.SILENT) {
+                            TagBatch.flush();
+                            marks(mc, t, half);
+                        }
+                        continue;
+                    }
+                }
+                TagBatch.flush();
                 draw(mc, t, solid, through);
             }
         } finally {
+            TagBatch.flush();
             tags.clear();
             GlStateManager.enableDepth();
             GlStateManager.depthMask(true);
@@ -264,6 +307,25 @@ public class PlayerEsp {
             GlStateManager.enableLighting();
             GlStateManager.color(1f, 1f, 1f, 1f);
         }
+    }
+
+    /** LabyMod's badge and speaker beside a name that went in the row. */
+    private static void marks(Minecraft mc, Tag t, int half) {
+        RenderManager rm = mc.getRenderManager();
+        float f1 = 0.016666668F * 1.6F * t.scale;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(t.x, t.y, t.z);
+        GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
+        GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
+        GlStateManager.scale(-f1, -f1, f1);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        if (t.laby) {
+            LabyTags.drawBadge(-half - 9, 0);
+        }
+        if (t.voice != LabyTags.SILENT) {
+            LabyTags.drawVoice(t.voice, half + 1, 0);
+        }
+        GlStateManager.popMatrix();
     }
 
     /**
@@ -283,7 +345,7 @@ public class PlayerEsp {
             GlStateManager.scale(-f1, -f1, f1);
 
             int half = fr.getStringWidth(t.text) / 2;
-            int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != null ? 10 : 1);
+            int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != LabyTags.SILENT ? 10 : 1);
             // The game's own card: black, a quarter see-through, one pixel round
             // the text. Nem at læse only makes it a little darker.
             GlStateManager.disableTexture2D();
@@ -300,26 +362,10 @@ public class PlayerEsp {
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
             if (t.laby) {
-                mc.getTextureManager().bindTexture(new ResourceLocation("labymod", "themes/vanilla/textures/labymod.png"));
-                drawTexturedQuad(-half - 9, 0, 8, 8, 0.5D, 1.0D, 0.0D, 1.0D);
+                LabyTags.drawBadge(-half - 9, 0);
             }
-            if (t.voice != null) {
-                mc.getTextureManager().bindTexture(new ResourceLocation("voicechat", "textures/tag.png"));
-                double vMin = 0.0D, vMax = 0.125D; // grey speaker: listening
-                try {
-                    boolean talking = (boolean) t.voice.getClass().getMethod("isCommunicating").invoke(t.voice);
-                    boolean muted = (boolean) t.voice.getClass().getMethod("isMuted").invoke(t.voice);
-                    if (talking) {
-                        vMin = 0.125D;
-                        vMax = 0.250D;
-                    } else if (muted) {
-                        vMin = 0.375D;
-                        vMax = 0.500D;
-                    }
-                } catch (Throwable ignored) {
-                    // keep the idle speaker
-                }
-                drawTexturedQuad(half + 1, 0, 8, 8, 0.0D, 1.0D, vMin, vMax);
+            if (t.voice != LabyTags.SILENT) {
+                LabyTags.drawVoice(t.voice, half + 1, 0);
             }
             // As the game does it: no shadow. Through walls the name is drawn in
             // full; otherwise a faint copy shows through and the real one sits
@@ -358,7 +404,27 @@ public class PlayerEsp {
         if (mc.theWorld == null) {
             return null;
         }
-        String label = EnumChatFormatting.getTextWithoutFormattingCodes(stand.getCustomNameTag()).trim();
+        // Nobody moves between two ticks, and it is asked several times a frame.
+        if (mc.theWorld != ownersWorld || mc.thePlayer == null || mc.thePlayer.ticksExisted != ownersTick) {
+            OWNERS.clear();
+            ownersWorld = mc.theWorld;
+            ownersTick = mc.thePlayer == null ? -1 : mc.thePlayer.ticksExisted;
+        }
+        EntityPlayer owner = OWNERS.get(stand);
+        if (owner == null && !OWNERS.containsKey(stand)) {
+            owner = findOwner(mc, stand);
+            OWNERS.put(stand, owner);
+        }
+        return owner;
+    }
+
+    private static final java.util.Map<EntityArmorStand, EntityPlayer> OWNERS =
+            new java.util.IdentityHashMap<EntityArmorStand, EntityPlayer>();
+    private static net.minecraft.world.World ownersWorld;
+    private static int ownersTick = -1;
+
+    private static EntityPlayer findOwner(Minecraft mc, EntityArmorStand stand) {
+        String label = plain(stand.getCustomNameTag());
         if (label.isEmpty()) {
             return null;
         }
@@ -367,11 +433,11 @@ public class PlayerEsp {
         for (Object o : mc.theWorld.playerEntities) {
             if (!(o instanceof EntityPlayer)) continue;
             EntityPlayer p = (EntityPlayer) o;
-            if (p == mc.thePlayer || !realPlayer(p)) continue;
+            if (p == mc.thePlayer) continue;
             double dx = stand.posX - p.posX;
             double dz = stand.posZ - p.posZ;
             double h = dx * dx + dz * dz;
-            if (h > bestH || Math.abs(stand.posY - p.posY) > 3.0) continue;
+            if (h > bestH || Math.abs(stand.posY - p.posY) > 3.0 || !realPlayer(p)) continue;
             bestH = h;
             best = p;
         }
@@ -466,50 +532,6 @@ public class PlayerEsp {
     private static double lumOf(int r, int g, int b) {
         // Green-weighted, the way an eye actually judges brightness.
         return 0.299 * r + 0.587 * g + 0.114 * b;
-    }
-
-    private void drawTexturedQuad(double x, double y, double width, double height, double uMin, double uMax, double vMin, double vMax) {
-        Tessellator tessellator = Tessellator.getInstance();
-        WorldRenderer worldrenderer = tessellator.getWorldRenderer();
-        worldrenderer.begin(7, DefaultVertexFormats.POSITION_TEX);
-        worldrenderer.pos(x, y + height, 0.0D).tex(uMin, vMax).endVertex();
-        worldrenderer.pos(x + width, y + height, 0.0D).tex(uMax, vMax).endVertex();
-        worldrenderer.pos(x + width, y, 0.0D).tex(uMax, vMin).endVertex();
-        worldrenderer.pos(x, y, 0.0D).tex(uMin, vMin).endVertex();
-        tessellator.draw();
-    }
-
-    private boolean isLabyModUser(UUID uuid) {
-        try {
-            Class<?> labyClass = Class.forName("net.labymod.api.Laby");
-            Object labyAPI = labyClass.getMethod("labyAPI").invoke(null);
-            Object gameUserService = labyAPI.getClass().getMethod("gameUserService").invoke(labyAPI);
-            Object gameUser = gameUserService.getClass().getMethod("gameUser", UUID.class).invoke(gameUserService, uuid);
-            if (gameUser != null) {
-                return (boolean) gameUser.getClass().getMethod("isUsingLabyMod").invoke(gameUser);
-            }
-        } catch (Throwable t) {
-            // LabyMod not running / API not available
-        }
-        return false;
-    }
-
-    private Object getVoiceUser(UUID uuid) {
-        try {
-            Class<?> addonClass = Class.forName("net.labymod.addons.voicechat.core.VoiceChatAddon");
-            Object instance = addonClass.getField("INSTANCE").get(null);
-            if (instance != null) {
-                java.lang.reflect.Field field = addonClass.getDeclaredField("voiceUserRegistry");
-                field.setAccessible(true);
-                Object registry = field.get(instance);
-                if (registry != null) {
-                    return registry.getClass().getMethod("get", UUID.class).invoke(registry, uuid);
-                }
-            }
-        } catch (Throwable t) {
-            // Voicechat addon not loaded
-        }
-        return null;
     }
 
     /* The orange bounding boxes used to be drawn here.

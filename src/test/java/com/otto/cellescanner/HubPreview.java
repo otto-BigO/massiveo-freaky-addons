@@ -258,6 +258,15 @@ public class HubPreview {
             b.draw(p, 427, 240, 232, time += 60);
         }
         p.save(new File(out, "95-bobler.png"), 3);
+        Picture hud = new Picture(427, 240);
+        hud.world();
+        java.util.List<BotHud.Row> rows = java.util.Arrays.asList(
+                new BotHud.Row("Auto Mine", "42 min", Lang.t("henter ny hakke") + ", 128 " + Lang.t("jern") + ", " + Lang.t("hakke") + " 37%"),
+                new BotHud.Row("Farm Bot", "12 min", "86 " + Lang.t("høstet")),
+                new BotHud.Row(Lang.t("Auto Følg"), "3 min", Lang.t("følger") + " Freja_01"));
+        int[] hs = BotHud.size(hud, rows);
+        BotHud.draw(hud, rows, 427 - hs[0] - 8, 8);
+        hud.save(new File(out, "97-bot-hud.png"), 3);
     }
 
     public static void main(String[] args) throws Exception {

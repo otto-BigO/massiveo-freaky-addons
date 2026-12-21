@@ -1884,6 +1884,30 @@ public class PathfinderHarness {
 
     static void modSignalIsFound() {
         System.out.println("Mod users");
+        try {
+            java.io.File f = java.io.File.createTempFile("cellescanner-signal", ".cfg");
+            f.delete();
+            CelleConfig c = new CelleConfig(f);
+            check("a new player is shown to others", c.modSignalSend && !c.modSignalTold, "send " + c.modSignalSend);
+            java.nio.file.Files.write(f.toPath(), "{\"modSignalSend\": false}".getBytes("UTF-8"));
+            c = new CelleConfig(f);
+            c.load();
+            check("an old settings file is turned on once", c.modSignalSend && !c.modSignalTold, "send " + c.modSignalSend);
+            c.modSignalSend = false;
+            c.modSignalTold = true;
+            c.save();
+            c = new CelleConfig(f);
+            c.load();
+            check("turned off stays off", !c.modSignalSend && c.modSignalTold, "send " + c.modSignalSend);
+            com.google.gson.JsonObject old = new com.google.gson.JsonObject();
+            old.addProperty("modSignalSend", true);
+            Profiles.put(c, old);
+            check("a profile does not change it", !c.modSignalSend
+                    && !Profiles.take(c).has("modSignalSend") && !Profiles.take(c).has("modSignalTold"), "");
+            f.delete();
+        } catch (java.io.IOException e) {
+            check("the settings file for mod users", false, e.toString());
+        }
         int cape = ModSignal.BIT, all = 0x7F;
         long ms = ModSignal.SPACING * 50L;
         ModSignal.Watch w = new ModSignal.Watch();

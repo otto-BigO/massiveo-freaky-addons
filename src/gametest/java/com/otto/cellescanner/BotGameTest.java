@@ -116,7 +116,14 @@ public class BotGameTest {
         scenarios.add(new Iron(true));
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
+            scenarios.add(new AimReach());
+            scenarios.add(new FlyingWalk());
+            scenarios.add(new FlyingMine());
             scenarios.add(new FigureEsp());
+            scenarios.add(new FigureCrowd("Figure"));
+            scenarios.add(new FigureCrowd("Outline"));
+            scenarios.add(new FigureCrowd("Glow"));
+            scenarios.add(new FigureCrowd("Names"));
         }
         if (Edition.LITE) {
             // The Lite edition has no Walk to celle to test, and one thing the
@@ -312,7 +319,9 @@ public class BotGameTest {
                 mp.inventory.mainInventory[i] = new ItemStack(Blocks.cobblestone, 64);
             }
         }
-        mp.inventoryContainer.detectAndSendChanges();
+        // All of it, not just what the server sees as changed: Aim Assist's course wears
+        // the pickaxe out on a player only the client has, and the server never knew.
+        mp.sendContainerToPlayer(mp.inventoryContainer);
         mp.fallDistance = 0f;
         mp.playerNetServerHandler.setPlayerLocation(x, y, z, 0f, 0f);
     }
@@ -323,7 +332,7 @@ public class BotGameTest {
      * sign where the bot expects it. Everything above {@code topLayer} is
      * already mined.
      */
-    private static void mine(WorldServer ws, int topLayer) {
+    static void mine(WorldServer ws, int topLayer) {
         fill(ws, 16, 38, -704, 64, 60, -672, stone());
         fill(ws, 16, 61, -704, 64, 70, -672, air());
         fill(ws, 15, 61, -705, 65, 62, -705, stone()); // a kerb round the rim: beyond it is a long way down
@@ -1099,8 +1108,712 @@ public class BotGameTest {
      * somebody who logged out, which is drawn the same way. Pictures in
      * run/screenshots; the check here is only that nothing switched itself off.
      */
+    /** Two hundred armoured players running about in a heap: what the figures cost, the old way and the new. */
+    private static final class FigureCrowd extends Scenario {
+        private final String style;
+
+        FigureCrowd(String style) {
+            this.style = style;
+        }
+
+        private static final int MANY = 200, WARM = 20, SPAN = 60;
+        private final List<net.minecraft.client.entity.EntityOtherPlayerMP> all =
+                new ArrayList<net.minecraft.client.entity.EntityOtherPlayerMP>();
+        private final java.util.Random dice = new java.util.Random(7);
+        private String mode;
+        private boolean on, everyone, skins, vsync, hearts, names, worn;
+        private int limit, frames;
+        private long since;
+        private final StringBuilder out = new StringBuilder();
+        /** What is over their heads, one thing at a time; the last three with the server's own lines there too. */
+        private static final String[] TAGS = {"off", "names", "hearts", "armour", "server lines", "lines+names+hearts", "everything"};
+        private final List<net.minecraft.entity.item.EntityArmorStand> lines =
+                new ArrayList<net.minecraft.entity.item.EntityArmorStand>();
+        private CelleConfig before;
+
+        /** The server's two lines over somebody: a name and a health bar, each an unseen armour stand. */
+        private void line(Minecraft mc, int id, String text) {
+            net.minecraft.entity.item.EntityArmorStand a = new net.minecraft.entity.item.EntityArmorStand(mc.theWorld);
+            a.setCustomNameTag(text);
+            a.setAlwaysRenderNameTag(true);
+            a.setInvisible(true);
+            mc.theWorld.addEntityToWorld(id, a);
+            lines.add(a);
+        }
+
+        private void tags(Minecraft mc, int round) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean all = round == 6;
+            c.playerEspEnabled = c.nameEspThroughWalls = round == 1 || round >= 5;
+            c.heartsEnabled = c.heartsThroughWalls = round == 2 || round >= 5;
+            c.espAddonEnabled = c.espArmor = round == 3 || all;
+            if (round == 4) {
+                for (int i = 0; i < all().size(); i++) {
+                    line(mc, -6000 - i, "\u00a7a[B] \u00a7fCrowd" + i);
+                    line(mc, -7000 - i, "\u00a7c20\u2764");
+                }
+            }
+        }
+
+        private List<net.minecraft.client.entity.EntityOtherPlayerMP> all() {
+            return all;
+        }
+
+        String name() {
+            return "full: crowd " + style.toLowerCase();
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -14, 60, -4, 26, 60, 44, stone());
+            fill(ws, -14, 61, -4, 26, 72, 44, air());
+            fill(ws, -14, 61, 14, 26, 66, 14, stone());
+            place(mp, 5.5, 61, 0.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            mode = c.espMode;
+            on = c.espAddonEnabled;
+            everyone = c.espAllPlayers;
+            skins = c.armorSkinsEnabled;
+            hearts = c.heartsEnabled;
+            names = c.nameEspAlways;
+            worn = c.espArmor;
+            vsync = mc.gameSettings.enableVsync;
+            limit = mc.gameSettings.limitFramerate;
+            c.espMode = style;
+            c.espAllPlayers = c.armorSkinsEnabled = true;
+            c.heartsEnabled = c.nameEspAlways = c.espArmor = false;
+            mc.gameSettings.enableVsync = false;
+            mc.gameSettings.limitFramerate = 260;
+            org.lwjgl.opengl.Display.setVSyncEnabled(false);
+            net.minecraft.item.Item[] hands = {Items.diamond_sword, Items.bow, Items.iron_sword, Items.golden_apple};
+            for (int i = 0; i < MANY; i++) {
+                // A skin of its own for each, as on a server: that is what cannot be drawn together.
+                net.minecraft.client.renderer.texture.DynamicTexture t =
+                        new net.minecraft.client.renderer.texture.DynamicTexture(64, 64);
+                for (int k = 0; k < t.getTextureData().length; k++) {
+                    t.getTextureData()[k] = 0xFF000000 | java.awt.Color.HSBtoRGB(i / (float) MANY, 0.6f, 0.5f + (k % 7) * 0.06f);
+                }
+                t.updateDynamicTexture();
+                final net.minecraft.util.ResourceLocation skin =
+                        mc.getTextureManager().getDynamicTextureLocation("crowd" + i, t);
+                net.minecraft.client.entity.EntityOtherPlayerMP p = new net.minecraft.client.entity.EntityOtherPlayerMP(
+                        mc.theWorld, new com.mojang.authlib.GameProfile(
+                        java.util.UUID.nameUUIDFromBytes(("crowd" + i).getBytes()), "Crowd" + i)) {
+                    @Override
+                    public net.minecraft.util.ResourceLocation getLocationSkin() {
+                        return skin;
+                    }
+                };
+                net.minecraft.item.Item[] wear = i % 3 == 0
+                        ? new net.minecraft.item.Item[] {Items.iron_boots, Items.iron_leggings, Items.iron_chestplate, Items.iron_helmet}
+                        : new net.minecraft.item.Item[] {Items.diamond_boots, Items.diamond_leggings, Items.diamond_chestplate, Items.diamond_helmet};
+                p.setCurrentItemOrArmor(0, new ItemStack(hands[i % hands.length]));
+                for (int k = 0; k < 4; k++) {
+                    ItemStack piece = new ItemStack(wear[k]);
+                    piece.addEnchantment(net.minecraft.enchantment.Enchantment.protection, 1 + (i + k) % 4);
+                    p.setCurrentItemOrArmor(k + 1, piece);
+                }
+                p.getDataWatcher().updateObject(10, (byte) 0x7F);
+                double x = -8 + dice.nextDouble() * 27, z = 16 + dice.nextDouble() * 20;
+                p.setPositionAndRotation(x, 61, z, dice.nextInt(360), 0f);
+                p.prevPosX = p.lastTickPosX = x;
+                p.prevPosZ = p.lastTickPosZ = z;
+                mc.theWorld.addEntityToWorld(-5000 - i, p);
+                all.add(p);
+            }
+            if (style.equals("Names")) {
+                before = new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(c), CelleConfig.class);
+                c.espMode = "2D";
+                c.heartsRange = 64;
+                c.nameEspMaxDistance = 0;
+                c.nameEspOnlyKnown = false;
+                for (net.minecraft.client.entity.EntityOtherPlayerMP p : all) {
+                    FigureEsp.listed(mc, p);
+                }
+            }
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        /** The game's own drawing of them is left out, as a culling mod does, so that only ours is measured. */
+        @SubscribeEvent
+        public void body(net.minecraftforge.client.event.RenderPlayerEvent.Pre e) {
+            e.setCanceled(!pictures);
+            if (!pictures && before != null) {
+                // The name comes with the body: without one, ask for the name by itself.
+                MinecraftForge.EVENT_BUS.post(new net.minecraftforge.client.event.RenderLivingEvent.Specials.Pre<net.minecraft.client.entity.AbstractClientPlayer>(
+                        (net.minecraft.client.entity.AbstractClientPlayer) e.entityPlayer, e.renderer, e.x, e.y, e.z));
+            }
+        }
+
+        private boolean pictures;
+
+        @SubscribeEvent
+        public void frame(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.END) {
+                frames++;
+            }
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            if (before != null) {
+                c.playerEspEnabled = before.playerEspEnabled;
+                c.nameEspThroughWalls = before.nameEspThroughWalls;
+                c.heartsThroughWalls = before.heartsThroughWalls;
+                c.heartsRange = before.heartsRange;
+                c.nameEspMaxDistance = before.nameEspMaxDistance;
+                c.nameEspOnlyKnown = before.nameEspOnlyKnown;
+            }
+            for (net.minecraft.entity.item.EntityArmorStand a : lines) {
+                mc.theWorld.removeEntityFromWorld(a.getEntityId());
+            }
+            c.espMode = mode;
+            c.espAddonEnabled = on;
+            c.espAllPlayers = everyone;
+            c.armorSkinsEnabled = skins;
+            c.heartsEnabled = hearts;
+            c.nameEspAlways = names;
+            c.espArmor = worn;
+            mc.gameSettings.enableVsync = vsync;
+            mc.gameSettings.limitFramerate = limit;
+            EspModels.oneByOne = false;
+            for (int i = 0; i < all.size(); i++) {
+                mc.theWorld.removeEntityFromWorld(-5000 - i);
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            mc.thePlayer.rotationYaw = 0f;
+            mc.thePlayer.rotationPitch = 4f;
+            int round = (ticks - 1) / (WARM + SPAN), at = (ticks - 1) % (WARM + SPAN);
+            boolean tags = before != null, mixed = !tags && round >= 3;
+            if (tags && round >= TAGS.length) {
+                // And a close look at four of them, drawn together and one by one.
+                int n = (ticks - 1) - TAGS.length * (WARM + SPAN);
+                if (n < 40) {
+                    CelleConfig c = MassiveOsFreakyAddons.config;
+                    c.espAddonEnabled = c.heartsEnabled = false;
+                    c.playerEspEnabled = c.nameEspThroughWalls = true;
+                    for (int i = 0; i < all.size(); i++) {
+                        double x = i < 4 ? 3.5 + i * 1.3 : 0, z = i < 4 ? 4 + i * 0.7 : -60;
+                        all.get(i).setPositionAndRotation(x, 61, z, 180f, 0f);
+                        all.get(i).lastTickPosX = all.get(i).prevPosX = x;
+                        all.get(i).lastTickPosZ = all.get(i).prevPosZ = z;
+                        for (int k = 0; k < 2; k++) {
+                            net.minecraft.entity.item.EntityArmorStand a = lines.get(i * 2 + k);
+                            a.setPosition(x, 61.3, z);
+                            a.lastTickPosX = a.prevPosX = x;
+                            a.lastTickPosZ = a.prevPosZ = z;
+                            a.lastTickPosY = a.prevPosY = 61.3;
+                            a.setCustomNameTag(k == 1 || i >= 4 ? "" : i == 0 ? "\u00a7a[B] \u00a7lCrowd\u00a7r Blå" : "Crowd_" + i);
+                            a.setAlwaysRenderNameTag(k == 0 && i < 4);
+                        }
+                    }
+                    try {
+                        java.lang.reflect.Field f = TagBatch.class.getDeclaredField("broken");
+                        f.setAccessible(true);
+                        if (n == 19 || n == 39) {
+                            if (n == 19 && f.getBoolean(null)) {
+                                return "FAIL  names are drawn one by one. " + out;
+                            }
+                            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir,
+                                    "names-" + (n == 19 ? "new" : "old") + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                        }
+                        if (n >= 19) {
+                            f.setBoolean(null, n < 39);
+                        }
+                    } catch (Exception e) {
+                        return "FAIL  " + e;
+                    }
+                    return null;
+                }
+                return "PASS  " + out;
+            }
+            if (!tags && round >= 6) {
+                boolean off = false;
+                try {
+                    java.lang.reflect.Field f = (style.equals("Figure") ? EspCrowd.class : EspLines.class).getDeclaredField("broken");
+                    f.setAccessible(true);
+                    off = f.getBoolean(null);
+                } catch (Exception e) {
+                    off = true;
+                }
+                return (off ? "FAIL  crowd drawing switched off. " : "PASS  ") + out;
+            }
+            if (tags && at == 0) {
+                tags(mc, round);
+            } else if (at == 0) {
+                MassiveOsFreakyAddons.config.espAddonEnabled = round % 3 != 0;
+                EspModels.oneByOne = round % 3 == 1;
+                if (round == 3) {
+                    for (int i = 0; i < all.size(); i += 2) {
+                        all.get(i).setPosition(-2 + dice.nextDouble() * 15, 61, 6 + dice.nextDouble() * 6);
+                    }
+                }
+            }
+            for (int i = 0; i < all.size(); i++) {
+                net.minecraft.client.entity.EntityOtherPlayerMP p = all.get(i);
+                boolean front = mixed && i % 2 == 0;
+                float yaw = p.rotationYaw + dice.nextInt(41) - 20;
+                double x = p.posX - Math.sin(Math.toRadians(yaw)) * 0.28, z = p.posZ + Math.cos(Math.toRadians(yaw)) * 0.28;
+                if (x < -8 || x > 19 || z < (front ? 5 : 16) || z > (front ? 12 : 38)) {
+                    yaw += 150;
+                    x = p.posX;
+                    z = p.posZ;
+                }
+                p.setPositionAndRotation2(x, 61, z, yaw, 0f, 3, false);
+                p.setRotationYawHead(yaw);
+                if (dice.nextInt(12) == 0) {
+                    p.swingItem();
+                }
+                for (int k = 0; k < 2 && !lines.isEmpty(); k++) {
+                    net.minecraft.entity.item.EntityArmorStand a = lines.get(i * 2 + k);
+                    a.setPositionAndRotation2(x, 61.3 + k * 0.3, z, 0f, 0f, 3, false);
+                }
+            }
+            if (at == WARM) {
+                frames = 0;
+                since = System.nanoTime();
+            } else if (at == WARM + SPAN - 4) {
+                double ms = (System.nanoTime() - since) / 1e6 / Math.max(1, frames);
+                String what = tags ? TAGS[round] : round % 3 == 0 ? "off" : round % 3 == 1 ? "old" : "new";
+                out.append(String.format("%s %s %.1fms(%.0ffps); ", tags ? "" : mixed ? "mixed" : "behind", what, ms, 1000 / ms));
+                pictures = true;
+            } else if (at == WARM + SPAN - 1) {
+                String what = tags ? TAGS[round] : round % 3 == 0 ? "off" : round % 3 == 1 ? "old" : "new";
+                pictures = false;
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir,
+                        "crowd-" + style + "-" + (mixed ? "mixed" : "behind") + "-" + what + ".png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            }
+            return null;
+        }
+
+        int timeout() {
+            return 20 * 120;
+        }
+    }
+
+    /**
+     * Somebody flying the camera about while a bot works: every key held and let
+     * go of in turn, as the keyboard would tell the game.
+     */
+    public static final class Fingers {
+        private final Minecraft mc = Minecraft.getMinecraft();
+        private final boolean bots = MassiveOsFreakyAddons.config.freecamBots;
+        private int clock;
+        private int down;
+        boolean onlyW;
+
+        Fingers() {
+            MassiveOsFreakyAddons.config.freecamBots = true;
+            Freecam.INSTANCE.enable();
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void early(TickEvent.ClientTickEvent e) throws Exception {
+            if (e.phase != TickEvent.Phase.START) {
+                return;
+            }
+            net.minecraft.client.settings.GameSettings gs = mc.gameSettings;
+            int[] keys = {gs.keyBindForward.getKeyCode(), gs.keyBindBack.getKeyCode(), gs.keyBindForward.getKeyCode(),
+                    gs.keyBindJump.getKeyCode(), gs.keyBindSneak.getKeyCode(), gs.keyBindSprint.getKeyCode(),
+                    gs.keyBindForward.getKeyCode(), gs.keyBindLeft.getKeyCode()};
+            int want = onlyW ? keys[0] : clock % 20 < 14 ? keys[clock / 20 % keys.length] : 0;
+            clock++;
+            java.lang.reflect.Field f = org.lwjgl.input.Keyboard.class.getDeclaredField("keyDownBuffer");
+            f.setAccessible(true);
+            java.nio.ByteBuffer held = (java.nio.ByteBuffer) f.get(null);
+            pressed = want != down;
+            if (pressed) {
+                if (down != 0) {
+                    held.put(down, (byte) 0);
+                }
+            }
+            if (want != 0) {
+                held.put(want, (byte) 1);
+            }
+            was = down;
+            down = want;
+        }
+
+        private boolean pressed;
+        private int was;
+
+        /** The game hears of a key after the bots had their turn in the tick, as from a real keyboard. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+        public void late(TickEvent.ClientTickEvent e) {
+            if (e.phase == TickEvent.Phase.START && pressed) {
+                if (was != 0) {
+                    net.minecraft.client.settings.KeyBinding.setKeyBindState(was, false);
+                }
+                if (down != 0) {
+                    net.minecraft.client.settings.KeyBinding.setKeyBindState(down, true);
+                }
+            }
+        }
+
+        /** Whether the camera was still out at the end. */
+        boolean stop() {
+            boolean out = Freecam.INSTANCE.isActive();
+            MinecraftForge.EVENT_BUS.unregister(this);
+            Freecam.INSTANCE.disable();
+            MassiveOsFreakyAddons.config.freecamBots = bots;
+            net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+            return out;
+        }
+    }
+
+    private static final class FlyingWalk extends Walk {
+        private Fingers fingers;
+        private double x, z, strayed;
+
+        String name() {
+            return "full: freecam walk";
+        }
+
+        BlockPos goal() {
+            return new BlockPos(142, 61, -610);
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            new OpenField().build(ws, mp);
+        }
+
+        void begin(Minecraft mc) {
+            x = mc.thePlayer.posX;
+            z = mc.thePlayer.posZ;
+            fingers = new Fingers();
+            fingers.onlyW = true;
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            if (ticks < 40) { // no bot yet: the keys are for the camera alone
+                strayed = Math.max(strayed, Math.abs(mc.thePlayer.posX - x) + Math.abs(mc.thePlayer.posZ - z));
+                return null;
+            }
+            if (ticks == 40) {
+                fingers.onlyW = false;
+                PathWalker.walkTo(goal());
+                return null;
+            }
+            String s = super.tick(mc, ticks - 40);
+            if (s == null) {
+                return null;
+            }
+            boolean out = Freecam.INSTANCE.isActive();
+            // The open field takes 6.8 s. Stopping for every W made it 9.9.
+            return (out && strayed < 0.01 && ticks - 40 < 160 ? s : "FAIL  " + s) + String.format(", camera out %b, body moved %.2f by W alone", out, strayed);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            fingers.stop();
+        }
+    }
+
+    private static final class FlyingMine extends Scenario {
+        private final MineRoundTrip trip = new MineRoundTrip();
+        private Fingers fingers;
+
+        String name() {
+            return "full: freecam mine";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            trip.build(ws, mp);
+        }
+
+        void begin(Minecraft mc) {
+            fingers = new Fingers();
+            trip.begin(mc);
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            String s = trip.tick(mc, ticks);
+            return s == null || Freecam.INSTANCE.isActive() ? s : "FAIL  camera came home. " + s;
+        }
+
+        String where(Minecraft mc) {
+            return trip.where(mc);
+        }
+
+        int timeout() {
+            return trip.timeout();
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            fingers.stop();
+        }
+    }
+
+    /**
+     * Aim Assist with click assist and W-tap, against somebody out of reach,
+     * behind a wall, and in front of you; and what it sends while it does it.
+     */
+    public static final class AimReach extends Scenario {
+        private net.minecraft.client.entity.EntityOtherPlayerMP them;
+        private String saved;
+        private int stage, locked, far, wall, near, hits, strayed, stuck;
+        private volatile boolean running;
+        // The other end of the line, as far as a hit goes: things arrive late and unevenly but in
+        // order, a hit counts half a second after the last that did, and uses up the sprint.
+        private static final int[] PINGS = {0, 50, 100, 200};
+        private static final int ROUND = 200;
+        private final java.util.ArrayDeque<long[]> out = new java.util.ArrayDeque<long[]>(), back = new java.util.ArrayDeque<long[]>();
+        private final java.util.Random uneven = new java.util.Random(7);
+        private final int[] strong = new int[PINGS.length], sprints = new int[PINGS.length];
+        private volatile int ping;
+        private int hurt, round;
+        private boolean sprinting;
+
+        private void send(char what) {
+            synchronized (out) {
+                late(out, what);
+            }
+        }
+
+        /** Half the ping each way, with up to 15 ms more or less to it. */
+        private void late(java.util.ArrayDeque<long[]> line, char what) {
+            long at = System.nanoTime() / 1000000L + ping / 2 + (ping == 0 ? 0 : uneven.nextInt(31) - 15);
+            line.add(new long[] {line.isEmpty() ? at : Math.max(at, line.peekLast()[0]), what});
+        }
+
+        /** One tick of that server, and of what has come back from it. */
+        private void serve() {
+            long time = System.nanoTime() / 1000000L;
+            synchronized (out) {
+                hurt--;
+                while (!out.isEmpty() && out.peek()[0] <= time) {
+                    long what = out.poll()[1];
+                    if (what == 'H') {
+                        if (running && hurt <= 0) {
+                            hurt = 10;
+                            strong[round]++;
+                            sprints[round] += sprinting ? 1 : 0;
+                            sprinting = false;
+                            late(back, 'O');
+                        }
+                    } else {
+                        sprinting = what == 'S';
+                    }
+                }
+                while (!back.isEmpty() && back.peek()[0] <= time) {
+                    back.poll();
+                    them.handleStatusUpdate((byte) 2);
+                }
+            }
+        }
+        private boolean opened;
+        private Minecraft mc;
+        private volatile int now;
+        private final java.util.concurrent.atomic.AtomicInteger uses = new java.util.concurrent.atomic.AtomicInteger();
+
+        String name() {
+            return "full: aim reach";
+        }
+
+        int timeout() {
+            return 1150;
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 2, 60, -4, 9, 60, 330, stone());
+            fill(ws, 2, 61, -4, 9, 66, 330, air());
+            fill(ws, 3, 61, 5, 8, 64, 5, stone()); // the wall, for the second part
+            place(mp, 5.5, 61, 3.5, false);
+        }
+
+        private static java.lang.reflect.Field field(Class<?> c, String name) throws Exception {
+            java.lang.reflect.Field f = c.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        }
+
+        void begin(Minecraft mc) {
+            this.mc = mc;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
+                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistThroughWalls, c.aimAssistIgnoreFriends});
+            c.aimAssistEnabled = c.aimAssistClicks = c.aimAssistWTap = c.aimAssistThroughWalls = true;
+            c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
+                    java.util.UUID.nameUUIDFromBytes("Maal".getBytes()), "Maal"));
+            them.setPositionAndRotation(5.5, 61, 20, 180f, 0f);
+            mc.theWorld.addEntityToWorld(-4300, them);
+            MinecraftForge.EVENT_BUS.register(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().addBefore("packet_handler", "aimreach",
+                    new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                        @Override
+                        public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
+                                          io.netty.channel.ChannelPromise promise) throws Exception {
+                            if (msg instanceof net.minecraft.network.play.client.C02PacketUseEntity) {
+                                uses.incrementAndGet();
+                                send('H');
+                            } else if (msg instanceof net.minecraft.network.play.client.C0BPacketEntityAction) {
+                                net.minecraft.network.play.client.C0BPacketEntityAction.Action a =
+                                        ((net.minecraft.network.play.client.C0BPacketEntityAction) msg).getAction();
+                                if (a == net.minecraft.network.play.client.C0BPacketEntityAction.Action.START_SPRINTING) {
+                                    send('S');
+                                } else if (a == net.minecraft.network.play.client.C0BPacketEntityAction.Action.STOP_SPRINTING) {
+                                    send('W');
+                                }
+                            }
+                            super.write(ctx, msg, promise);
+                        }
+                    });
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().remove("aimreach");
+            mc.theWorld.removeEntityFromWorld(-4300);
+            net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+            if (mc.currentScreen != null) {
+                mc.displayGuiScreen(null);
+            }
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean[] b = new com.google.gson.Gson().fromJson(saved, boolean[].class);
+            c.aimAssistEnabled = b[0];
+            c.aimAssistClicks = b[1];
+            c.aimAssistWTap = b[2];
+            c.aimAssistWeaponOnly = b[3];
+            c.aimAssistOnlyClicking = b[4];
+            c.aimAssistThroughWalls = b[5];
+            c.aimAssistIgnoreFriends = b[6];
+        }
+
+        private void stand(double z) {
+            them.setPositionAndRotation(5.5, 61, z, 180f, 0f);
+            them.prevPosZ = them.lastTickPosZ = z;
+        }
+
+        /** Before Aim Assist has its turn: a finger on the mouse, and on W when running. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void early(TickEvent.ClientTickEvent e) throws Exception {
+            if (e.phase != TickEvent.Phase.START || mc.thePlayer == null) {
+                return;
+            }
+            serve();
+            field(AimAssist.class, "lastClick").setLong(AimAssist.INSTANCE, System.currentTimeMillis());
+            if (running) {
+                ((java.nio.ByteBuffer) field(org.lwjgl.input.Keyboard.class, "keyDownBuffer").get(null))
+                        .put(mc.gameSettings.keyBindForward.getKeyCode(), (byte) 1);
+            }
+        }
+
+        /** What a hit is worth, seen before the game lets go of the sprint. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void hit(net.minecraftforge.event.entity.player.AttackEntityEvent e) {
+            if (e.entityPlayer != mc.thePlayer) {
+                return;
+            }
+            hits++;
+            net.minecraft.util.Vec3 eye = mc.thePlayer.getPositionEyes(1f);
+            net.minecraft.util.MovingObjectPosition at = mc.objectMouseOver;
+            if (at == null || at.entityHit != e.target || at.hitVec.distanceTo(eye) > 3.5) {
+                strayed++; // 3 blocks, and what the two can have moved since the last frame
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            now = ticks;
+            int forward = mc.gameSettings.keyBindForward.getKeyCode();
+            if (ticks == 1) {
+                mc.thePlayer.rotationYaw = mc.thePlayer.rotationPitch = 0f;
+                // First nothing in the way: the wall is for later.
+                for (int x = 3; x <= 8; x++) {
+                    for (int y = 61; y <= 64; y++) {
+                        mc.theWorld.setBlockToAir(new BlockPos(x, y, 5));
+                    }
+                }
+            }
+            boolean on;
+            try {
+                on = field(AimAssist.class, "target").get(AimAssist.INSTANCE) == them;
+            } catch (Exception e) {
+                return "FAIL  " + e;
+            }
+            if (ticks < 60) {
+                stand(mc.thePlayer.posZ + 3.9); // their front 3.6 away: seen, not reached
+                locked += on ? 1 : 0;
+            } else if (ticks == 60) {
+                far = hits;
+                for (int x = 3; x <= 8; x++) {
+                    for (int y = 61; y <= 64; y++) {
+                        mc.theWorld.setBlockState(new BlockPos(x, y, 5), stone());
+                    }
+                }
+            } else if (ticks < 120) {
+                stand(mc.thePlayer.posZ + 2.9); // in reach, with the wall between
+            } else if (ticks == 120) {
+                wall = hits - far;
+                for (int x = 3; x <= 8; x++) {
+                    for (int y = 61; y <= 64; y++) {
+                        mc.theWorld.setBlockToAir(new BlockPos(x, y, 5));
+                    }
+                }
+                final MinecraftServer server = mc.getIntegratedServer();
+                server.addScheduledTask(new Runnable() {
+                    public void run() {
+                        fill(server.worldServerForDimension(0), 3, 61, 5, 8, 64, 5, air());
+                    }
+                });
+            } else if (ticks < 180) {
+                stand(mc.thePlayer.posZ + 2.5);
+            } else if (ticks == 180) {
+                near = hits - far - wall;
+                running = true;
+                net.minecraft.client.settings.KeyBinding.setKeyBindState(forward, true);
+                mc.thePlayer.setSprinting(true);
+            } else if (ticks < 180 + ROUND * PINGS.length) {
+                round = (ticks - 180) / ROUND;
+                ping = PINGS[round];
+                stand(mc.thePlayer.posZ + 2.5);
+            } else if (!opened && ticks < 260 + ROUND * PINGS.length) {
+                stand(mc.thePlayer.posZ + 2.5);
+                try {
+                    if (field(AimAssist.class, "wUp").getInt(AimAssist.INSTANCE) > 0) {
+                        opened = true;
+                        stage = ticks;
+                        mc.displayGuiScreen(new net.minecraft.client.gui.GuiChat());
+                    }
+                } catch (Exception e) {
+                    return "FAIL  " + e;
+                }
+            } else if (opened && ticks < stage + 12) {
+                stuck += mc.gameSettings.keyBindForward.isKeyDown() ? 1 : 0;
+            } else {
+                String taps = "";
+                boolean tapped = true;
+                for (int i = 0; i < PINGS.length; i++) {
+                    taps += " " + PINGS[i] + "ms " + sprints[i] + "/" + strong[i];
+                    tapped &= strong[i] >= 10 && sprints[i] >= strong[i] * 0.85;
+                }
+                boolean ok = locked > 30 && far == 0 && wall == 0 && near >= 20 && near <= 40 && strayed == 0
+                        && uses.get() == hits && tapped && opened && stuck == 0;
+                return (ok ? "PASS" : "FAIL") + "  locked " + locked + ", hits out of reach " + far + ", through wall " + wall
+                        + ", in reach " + near + ", strayed " + strayed + ", packets " + uses.get() + " for " + hits
+                        + " hits, sprint hits" + taps + ", W stuck " + stuck;
+            }
+            return null;
+        }
+    }
+
     private static final class FigureEsp extends Scenario {
-        private net.minecraft.client.entity.EntityOtherPlayerMP behind, gone;
+        private net.minecraft.client.entity.EntityOtherPlayerMP behind, gone, caped, open, gold, overlapped;
+        private boolean hearts, always, worn, filled;
         private String mode;
         private boolean all, skins, logger;
 
@@ -1112,7 +1825,45 @@ public class BotGameTest {
             fill(ws, -6, 60, -6, 20, 60, 24, stone());
             fill(ws, -6, 61, -6, 20, 72, 24, air());
             fill(ws, 0, 61, 9, 12, 64, 9, stone()); // the wall
+            fill(ws, 6, 61, 6, 8, 61, 6, stone()); // and a step that hides somebody's legs
             place(mp, 5.5, 61, 4.5, false);
+        }
+
+        /** Into the tab list, where the hearts and names look for real players. */
+        private static void listed(Minecraft mc, net.minecraft.entity.player.EntityPlayer p) {
+            try {
+                for (java.lang.reflect.Field f : mc.getNetHandler().getClass().getDeclaredFields()) {
+                    if (java.util.Map.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        ((java.util.Map) f.get(mc.getNetHandler())).put(p.getUniqueID(),
+                                new net.minecraft.client.network.NetworkPlayerInfo(p.getGameProfile()));
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        private net.minecraft.client.entity.EntityOtherPlayerMP cape(Minecraft mc, String name, double x, double z) {
+            net.minecraft.client.entity.EntityOtherPlayerMP p = new net.minecraft.client.entity.EntityOtherPlayerMP(
+                    mc.theWorld, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes(name.getBytes()), name)) {
+                @Override
+                public boolean hasPlayerInfo() {
+                    return true;
+                }
+
+                @Override
+                public net.minecraft.util.ResourceLocation getLocationCape() {
+                    return new net.minecraft.util.ResourceLocation("textures/blocks/wool_colored_red.png");
+                }
+            };
+            p.setPositionAndRotation(x, 61, z, 0f, 0f);
+            p.prevChasingPosX = p.chasingPosX = x;
+            p.prevChasingPosY = p.chasingPosY = 61;
+            p.prevChasingPosZ = p.chasingPosZ = z;
+            p.getDataWatcher().updateObject(10, (byte) 0x7F);
+            return p;
         }
 
         private net.minecraft.client.entity.EntityOtherPlayerMP body(Minecraft mc, String name, double x, double z,
@@ -1143,11 +1894,33 @@ public class BotGameTest {
             logger = c.playerLoggerEnabled;
             c.espAddonEnabled = true;
             c.espMode = "Figure";
+            filled = c.espFill;
+            hearts = c.heartsEnabled;
+            always = c.nameEspAlways;
+            worn = c.espArmor;
+            c.heartsEnabled = c.nameEspAlways = c.espArmor = true;
             c.espAllPlayers = true;
             c.armorSkinsEnabled = true;
             c.playerLoggerEnabled = true;
             behind = body(mc, "Bag_Muren", 4.0, 13.5, Items.diamond_sword);
             mc.theWorld.addEntityToWorld(-4242, behind);
+            // With their backs to the camera, where the cape is: one behind the wall and one in the open.
+            caped = cape(mc, "Kappe_Bag", 6.5, 13.5);
+            mc.theWorld.addEntityToWorld(-4243, caped);
+            open = cape(mc, "Kappe_Foran", 3.0, 8.0);
+            mc.theWorld.addEntityToWorld(-4244, open);
+            // A golden helmet with a skin of its own, in the open: it has to look as it does through a wall.
+            gold = body(mc, "Guldhjelm", 8.0, 7.5, Items.diamond_sword);
+            ItemStack helmet = new ItemStack(Items.golden_helmet);
+            helmet.addEnchantment(net.minecraft.enchantment.Enchantment.protection, 1);
+            gold.setCurrentItemOrArmor(4, helmet);
+            gold.setAbsorptionAmount(16f);
+            listed(mc, gold);
+            mc.theWorld.addEntityToWorld(-4245, gold);
+            // Behind the wall and behind the one with the helmet: must not be painted over them.
+            overlapped = body(mc, "Bag_Guld", 11.2, 13.5, Items.iron_sword);
+            overlapped.setSneaking(true);
+            mc.theWorld.addEntityToWorld(-4246, overlapped);
             gone = body(mc, "Loggede_Ud", 8.0, 13.5, Items.bow);
             try {
                 java.lang.reflect.Method m = PlayerLogger.class.getDeclaredMethod("addMarker", String.class,
@@ -1167,11 +1940,18 @@ public class BotGameTest {
             super.end(mc);
             CelleConfig c = MassiveOsFreakyAddons.config;
             c.espMode = mode;
+            c.heartsEnabled = hearts;
+            c.nameEspAlways = always;
+            c.espArmor = worn;
             c.espAllPlayers = all;
             c.armorSkinsEnabled = skins;
             c.playerLoggerEnabled = logger;
             if (behind != null) {
                 mc.theWorld.removeEntityFromWorld(-4242);
+                mc.theWorld.removeEntityFromWorld(-4243);
+                mc.theWorld.removeEntityFromWorld(-4244);
+                mc.theWorld.removeEntityFromWorld(-4245);
+                mc.theWorld.removeEntityFromWorld(-4246);
             }
         }
 
@@ -1191,13 +1971,39 @@ public class BotGameTest {
             if (ticks == 40) {
                 net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "full-3-figure-esp.png",
                         mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                EspModels.oneByOne = true;
+            } else if (ticks == 44) {
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "full-3b-one-by-one.png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                EspModels.oneByOne = false;
             } else if (ticks == 50) {
                 behind.swingItem();
+                for (net.minecraft.entity.Entity hit : new net.minecraft.entity.Entity[] {caped, open}) {
+                    MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.AttackEntityEvent(mc.thePlayer, hit));
+                }
                 mc.thePlayer.rotationYaw = 0f;
-            } else if (ticks == 60) {
+            } else if (ticks == 60 || ticks == 130) {
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir,
+                        ticks == 60 ? "full-4-cape-hit.png" : "full-5-cape-back.png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            } else if (ticks >= 140 && ticks < 170) {
+                int n = (ticks - 140) / 5;
+                String style = n < 2 || n > 3 ? "Outline" : "Glow";
+                if (ticks % 5 == 0) {
+                    MassiveOsFreakyAddons.config.espMode = style;
+                    EspModels.oneByOne = n % 2 == 1;
+                    MassiveOsFreakyAddons.config.espFill = n > 3;
+                } else if (ticks % 5 == 4) {
+                    net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir,
+                            "lines-" + style + (n > 3 ? "-fill" : "") + (n % 2 == 1 ? "-old" : "-new") + ".png",
+                            mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                    EspModels.oneByOne = false;
+                    MassiveOsFreakyAddons.config.espFill = filled;
+                }
+            } else if (ticks == 170) {
                 String off = (flag(EspModels.class, "armourBroken") ? " armour" : "")
                         + (flag(EspModels.class, "itemBroken") ? " held item" : "");
-                return (off.isEmpty() ? "PASS  " : "FAIL  switched off:" + off + ". ") + "1 picture in run/screenshots";
+                return (off.isEmpty() ? "PASS  " : "FAIL  switched off:" + off + ". ") + "3 pictures in run/screenshots";
             }
             return null;
         }

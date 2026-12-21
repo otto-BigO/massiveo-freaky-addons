@@ -104,7 +104,7 @@ final class HubList {
                 .tab("Hakke")
                 .with(new Hub.Choice("Skift hakke", () -> percent() == 0 ? "Aldrig" : "Ved " + percent() + "%",
                         d -> save(() -> c().autoMinePickaxeMinPercent = between(percent() + d * 5, 0, 90)))
-                        .hint("Hvor lidt der må være tilbage. Aldrig: til den knækker."))
+                        .hint("Ved ny hakke smides den gamle ud."))
                 .with(flag("Træ", () -> c().autoMineUseWooden, v -> c().autoMineUseWooden = v))
                 .with(flag("Sten", () -> c().autoMineUseStone, v -> c().autoMineUseStone = v))
                 .with(flag("Jern", () -> c().autoMineUseIron, v -> c().autoMineUseIron = v))
@@ -386,7 +386,10 @@ final class HubList {
                 () -> save(() -> c().modSignalFind = !c().modSignalFind))
                 .also("freaky andre brugere skin signal")
                 .with(new Hub.Note(() -> "Ser hvem i nærheden der også har modden."))
-                .with(flag("Vis mig for andre", () -> c().modSignalSend, v -> c().modSignalSend = v)
+                .with(flag("Vis mig for andre", () -> c().modSignalSend, v -> {
+                            c().modSignalSend = v;
+                            c().modSignalTold = true;
+                        })
                         .hint("Blinker et bukseben på dit skin kort."))
                 .with(flag("Mærke over hovedet", () -> c().modSignalTag, v -> c().modSignalTag = v))
                 .with(new Hub.Items("Ingen fundet endnu.", ModSignal::users, ModSignal::note, "Glem", ModSignal::forget)));
@@ -495,6 +498,11 @@ final class HubList {
         l.add(new Hub.Entry(SKAERM, "Item Log", () -> on(c().itemPickupEnabled), CelleActions::toggleItemPickup)
                 .about("Viser hvad du samler op og smider."));
 
+        l.add(new Hub.Entry(SKAERM, "Bot-HUD", () -> c().botHudEnabled,
+                () -> save(() -> c().botHudEnabled = !c().botHudEnabled))
+                .also("bots status auto mine farm")
+                .about("Viser hvilke bots der kører, og hvad de laver. Træk den, mens menuen er åben."));
+
         l.add(new Hub.Entry(SKAERM, "Rustning", () -> c().armorHudEnabled, CelleActions::toggleArmorHud)
                 .also("armour hud skins")
                 .with(new Hub.Choice("Advar under", () -> c().armorHudWarnPercent + "%",
@@ -568,6 +576,10 @@ final class HubList {
                     MassiveOsFreakyAddons.playAlert(1f, 1f);
                 }))
                 .with(new Hub.Button("Prøv en", () -> "Vis", () -> Toasts.show("Besked", "Sådan ser den ud."), true))
+                .with(flag("Når en bot stopper", () -> c().botStopAlert, v -> c().botStopAlert = v)
+                        .hint("Lyd og besked, når du er tabbet ud."))
+                .with(new Hub.Button("Prøv den", () -> "Vis", () -> Desktop.notify("Auto Mine", "Sådan ser den ud."), true)
+                        .when(() -> c().botStopAlert))
                 .with(flag("Private beskeder", () -> c().privateMessages, v -> c().privateMessages = v)
                         .hint("En boble du kan klikke på for at svare."))
                 .with(new Hub.Button("Prøv en besked", () -> "Vis",

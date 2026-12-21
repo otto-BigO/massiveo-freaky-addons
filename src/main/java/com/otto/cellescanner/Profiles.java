@@ -32,7 +32,8 @@ final class Profiles {
     private static final Pattern KEEP = Pattern.compile("^(firstRun|mineProfileIndex|riskSeen|language"
             + "|majesticaSelectedWeaponId|profile|gridPeriodMs|gridPhaseMs|ironPerDbRatio|timingLogEnabled"
             + "|chestAlarmKeyword|autoMineLeaveCommand|freecamEnabled|autoMineEnabled|fastMineEnabled|autoFishEnabled"
-            + "|autoCrateEnabled|farmBotEnabled|antiAfkEnabled|autoTrashEnabled|celleBuyerEnabled|myCelleWarn)$"
+            + "|autoCrateEnabled|farmBotEnabled|antiAfkEnabled|autoTrashEnabled|celleBuyerEnabled|myCelleWarn"
+            + "|modSignalSend|modSignalTold)$"
             + "|^(mineArea|autoUpdate|debug)|[XY]$");
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

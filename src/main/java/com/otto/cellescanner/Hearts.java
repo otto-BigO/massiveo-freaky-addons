@@ -163,6 +163,18 @@ final class Hearts {
         return now - b.hitAt <= LOST_MS && b.from > hp ? b.from - hp : 0f;
     }
 
+    /** How far over the name the hearts of this player reach, or 0 when there are none. */
+    static double reach(EntityPlayer p, Entity view) {
+        CelleConfig c = cfg();
+        if (c == null || !c.heartsEnabled || p.isInvisible() || p.isSpectator()
+                || p.getDistanceToEntity(view) > c.heartsRange || !PlayerEsp.realPlayer(p)) {
+            return 0;
+        }
+        int n = layout(p.getHealth(), Math.max(1f, p.getMaxHealth()), p.getAbsorptionAmount(), 0f).length;
+        int rows = n > ROW * MAX_ROWS ? 1 : (n + ROW - 1) / ROW;
+        return 0.08 + ((rows - 1) * 6 + 9) * PIXEL;
+    }
+
     private static void draw(Minecraft mc, EntityPlayer p, double x, double y, double z, float lost, boolean number) {
         float max = Math.max(1f, p.getMaxHealth());
         float hp = Math.max(0f, p.getHealth());

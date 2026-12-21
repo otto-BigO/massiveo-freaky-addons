@@ -1,7 +1,6 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemFishFood;
@@ -61,7 +60,7 @@ public final class AutoEat {
             mc.thePlayer.inventory.currentItem = slot;
         }
 
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), true);
+        BotKeys.set(mc.gameSettings.keyBindUseItem.getKeyCode(), true);
         return true;
     }
 
@@ -70,7 +69,7 @@ public final class AutoEat {
             return; // not ours to let go of: the player may be holding it
         }
         if (mc.gameSettings != null) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
         }
         if (prevSlot >= 0 && mc.thePlayer != null) {
             mc.thePlayer.inventory.currentItem = prevSlot;

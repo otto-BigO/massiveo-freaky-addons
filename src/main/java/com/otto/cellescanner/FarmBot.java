@@ -31,6 +31,8 @@ public class FarmBot {
     private final Random rng = new Random();
 
     private boolean wasOn = false;
+    /** Crops broken since the game started; the bot HUD counts from when it was switched on. */
+    static int harvested = 0;
     private BlockPos targetCrop = null;
     private BlockPos replantPos = null;
     private net.minecraft.item.Item seedItem = null;
@@ -138,6 +140,7 @@ public class FarmBot {
             }
             seedItem = getSeedItem(mc.theWorld.getBlockState(targetCrop).getBlock());
             mc.playerController.clickBlock(targetCrop, hit.sideHit);
+            harvested++;
             mc.thePlayer.swingItem();
             replantPos = targetCrop;
             targetCrop = null;
@@ -208,8 +211,8 @@ public class FarmBot {
         applyRotation(mc);
         float off = Math.abs(MathHelper.wrapAngleTo180_float(tYaw - mc.thePlayer.rotationYaw));
         net.minecraft.client.settings.GameSettings gs = mc.gameSettings;
-        net.minecraft.client.settings.KeyBinding.setKeyBindState(gs.keyBindSneak.getKeyCode(), true);
-        net.minecraft.client.settings.KeyBinding.setKeyBindState(gs.keyBindForward.getKeyCode(), off < 35.0F);
+        BotKeys.set(gs.keyBindSneak.getKeyCode(), true);
+        BotKeys.set(gs.keyBindForward.getKeyCode(), off < 35.0F);
         walking = true;
     }
 
@@ -256,8 +259,8 @@ public class FarmBot {
         }
         walking = false;
         item = null;
-        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-        net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), false);
     }
 
     /**

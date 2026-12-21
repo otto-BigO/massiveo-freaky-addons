@@ -2,7 +2,6 @@ package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -189,6 +188,9 @@ public class AutoMine {
     /** Fallback when the active profile has no shop sign picked. */
     private static final BlockPos DEFAULT_SHOP_SIGN = new BlockPos(24, 62, -689);
     private boolean buying = false;
+    // After a new pickaxe is bought, the worn one it replaces is thrown away.
+    private boolean dropWorn = false;
+    private long nextWornDrop = 0;
     private long lastSlotClickTime = 0;
 
     // Inventory jobs done the manual way: actually open the inventory GUI and
@@ -377,6 +379,11 @@ public class AutoMine {
             doBuy(mc);
             return; // at the shop - hold off on mining
         }
+        if (dropWorn && dropWornPickaxe(mc)) {
+            stopMining(mc);
+            stopWalk(mc);
+            return; // throwing the old pickaxe away
+        }
         // Keep a pickaxe in hand. Select a hotbar one if available, or automatically swap a whitelisted pickaxe from main inventory.
         if (!holdingPickaxe(mc) && !selectHotbarPickaxe(mc)) {
             if (swapMainInventoryPickaxe(mc)) {
@@ -472,8 +479,8 @@ public class AutoMine {
         if (path == null && mc.thePlayer.onGround
                 && Pathfinder.overEdge(mc.theWorld, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
                         mc.thePlayer.motionX, mc.thePlayer.motionZ)) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), true);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
         }
     }
 
@@ -895,7 +902,7 @@ public class AutoMine {
         double py = mc.thePlayer.posY;
         double pz = mc.thePlayer.posZ;
         // Standing still to dig a way through is work, not being stuck.
-        boolean walking = ((path != null) || (mc.gameSettings.keyBindForward.isKeyDown())) && pathDigging == null;
+        boolean walking = ((path != null) || BotKeys.moves(mc.gameSettings.keyBindForward)) && pathDigging == null;
 
         if (walking) {
             double distSq = (px - lastUnstuckX) * (px - lastUnstuckX)
@@ -912,7 +919,7 @@ public class AutoMine {
                     if (System.currentTimeMillis() - lastUnstuckTime > 5000) {
                         Toasts.say(EnumChatFormatting.RED + "[Auto Mine] Sidder fast! Prøver at hoppe/rekalkulere...");
                         // 1. Try to jump
-                        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
+                        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), true);
                         // 2. Clear path and target to force pathfinder recalculation
                         clearPath();
                         target = null;
@@ -930,7 +937,7 @@ public class AutoMine {
         // Release jump after 200-400ms
         if (lastUnstuckTime > 0 && System.currentTimeMillis() - lastUnstuckTime > 200
                 && System.currentTimeMillis() - lastUnstuckTime < 400) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
         }
 
         if (target == null) {
@@ -1152,6 +1159,7 @@ public class AutoMine {
 
         // Smooth camera aim at effective target block (clearing any Y-axis obstruction first)
         aimAt(mc, effectiveTarget);
+        leanToNext(mc, eyes, effectiveTarget);
 
         // Raytrace bypass: if aimed towards effective target within reach but raytrace hit non-box block or missed
         float yawDiff = Math.abs(MathHelper.wrapAngleTo180_float(tYaw - mc.thePlayer.rotationYaw));
@@ -1277,9 +1285,9 @@ public class AutoMine {
         if (diff < WALK_ANGLE) {
             walkForward(mc);
             boolean sprinting = sprint && diff < 12f && !onLadder; // only sprint when well-lined-up and not on ladder
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
             if (sprinting) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(),
+                BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(),
                         mc.thePlayer.onGround || Pathfinder.shouldSwimUp(mc.thePlayer));
             }
         } else {
@@ -1316,22 +1324,22 @@ public class AutoMine {
                 // Pathfinder rule 24: walkForward jumps at any bump, which in the mine
                 // is right, there is always a block to get onto. On a planned route a
                 // bump with nothing to climb is a wall beside us: no hop on the spot.
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
+                BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
             }
             if (stepUp && !onLadder) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true); // Pathfinder rule 30
+                BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), true); // Pathfinder rule 30
             }
             boolean sprinting = sprint && diff < 12f && !onLadder; // only sprint when well-lined-up and not on ladder
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), sprinting);
             // A hop cannot be steered, so it wants the aim closer than a sprint does.
             if (sprinting && hop && diff < HOP_ANGLE && Pathfinder.passable(mc.theWorld, feet.up().up())) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
+                BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), true);
             }
             pathSprinting = sprinting;
         } else {
             // Stopped to swing round. Pathfinder rule 25: and stop, rather than coast on.
             stopWalk(mc);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
         }
     }
 
@@ -1592,7 +1600,7 @@ public class AutoMine {
                 return;
             }
             if (ladderPos != null) {
-                KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
+                BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), true);
             }
             if (!toBreak.equals(pathDigging)) {
                 // On to the next block: that is progress, even though no waypoint
@@ -1636,8 +1644,8 @@ public class AutoMine {
             tYaw = keys.yaw;
             tPitch = leaping ? 20f : 0f;
             stopWalk(mc);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
             return;
         }
 
@@ -1668,6 +1676,9 @@ public class AutoMine {
         pathSound = false;
     }
 
+    /** Ticks the block in hand has been dug. Nothing is, for five ticks after one breaks. */
+    private int dug;
+
     private void mineLookedAt(Minecraft mc, BlockPos pos, EnumFacing side) {
         if (mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiInventory
                 || mc.currentScreen instanceof net.minecraft.client.gui.GuiChat) {
@@ -1681,11 +1692,14 @@ public class AutoMine {
         if (side == null) {
             side = EnumFacing.UP;
         }
-        if (mining != null && !mining.equals(pos) && humanDelays) {
+        // Only when a block really was being dug. On the way to the next one the
+        // crosshair passes others, and each of those counted as a change of mind.
+        if (mining != null && !mining.equals(pos) && humanDelays && dug > 1) {
             nextBlockDelayUntil = System.currentTimeMillis() + 45 + rng.nextInt(65);
         }
         mining = pos;
         mc.playerController.onPlayerDamageBlock(pos, side);
+        dug = mc.playerController.getIsHittingBlock() ? dug + 1 : 0;
         mc.thePlayer.swingItem();
     }
 
@@ -1839,6 +1853,52 @@ public class AutoMine {
         return false;
     }
 
+    /**
+     * A pickaxe of a kind that is switched on, worn below the limit but not yet
+     * broken: the one a newly bought pickaxe replaces.
+     */
+    private boolean isWornPickaxe(ItemStack s) {
+        return s != null && s.getItem() instanceof ItemPickaxe && typeAllowed(s.getItem())
+                && s.isItemStackDamageable() && !isUsablePickaxe(s);
+    }
+
+    /**
+     * Throw away the worn pickaxes once a fresh one is in the bag, one per call,
+     * the same way the player would: Q on the hotbar, or Q over the slot in the
+     * inventory. True while there is still one to throw.
+     */
+    private boolean dropWornPickaxe(Minecraft mc) {
+        if (!hasPickaxe(mc) || mc.currentScreen != null) {
+            dropWorn = false;
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (now < nextWornDrop) {
+            return true;
+        }
+        net.minecraft.entity.player.InventoryPlayer inv = mc.thePlayer.inventory;
+        for (int i = 0; i < 36; i++) {
+            if (!isWornPickaxe(inv.mainInventory[i])) {
+                continue;
+            }
+            if (i >= 9) {
+                // 9 to 35 have the same number in the inventory window. Button 1 is the whole stack.
+                mc.playerController.windowClick(0, i, 1, 4, mc.thePlayer);
+            } else if (inv.currentItem != i) {
+                inv.currentItem = i; // hold it first, throw it next time round
+            } else {
+                mc.thePlayer.dropOneItem(true);
+                mc.thePlayer.swingItem();
+            }
+            nextWornDrop = now + 250;
+            return true;
+        }
+        dropWorn = false;
+        selectHotbarPickaxe(mc);
+        Pathfinder.log("[AutoMine] old pickaxe thrown away.");
+        return false;
+    }
+
     private boolean hasPickaxe(Minecraft mc) {
         for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
             if (isUsablePickaxe(s)) {
@@ -1870,6 +1930,7 @@ public class AutoMine {
 
         if (hasPickaxe(mc)) {
             buying = false;
+            dropWorn = true;
             target = null;
             clearPath();
             stopWalk(mc);
@@ -2317,7 +2378,7 @@ public class AutoMine {
      * The active mine box as {minX,maxX,minY,maxY,minZ,maxZ} - custom area or
      * default.
      */
-    private static int[] boxBounds() {
+    static int[] boxBounds() {
         MineProfile p = profile();
         if (p != null) {
             int[] b = p.bounds();
@@ -3124,6 +3185,15 @@ public class AutoMine {
         }
     }
 
+    /** How far over, from the middle of a block towards the next. The side itself is at 0.5. */
+    private static final double LEAN = 0.4;
+    /**
+     * Degrees to stay clear of the edge. Right at it the crosshair went to and
+     * fro between two blocks, each change starts the digging over, and the block
+     * was given up on as a ghost after three seconds.
+     */
+    private static final double LEAN_ROOM = 3;
+
     private void aimAt(Minecraft mc, BlockPos pos) {
         double dx = (pos.getX() + 0.5) - mc.thePlayer.posX;
         double dy = (pos.getY() + 0.5) - (mc.thePlayer.posY + mc.thePlayer.getEyeHeight());
@@ -3131,6 +3201,55 @@ public class AutoMine {
         double dh = Math.sqrt(dx * dx + dz * dz);
         tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
         tPitch = (float) (-Math.toDegrees(Math.atan2(dy, dh)));
+    }
+
+    /**
+     * Dig the block at the side that faces the one after it. Looked at in the
+     * middle, every block was followed by a turn of 20 to 45 degrees, and the
+     * first ticks of the next one went by with the crosshair on the floor. A
+     * player recorded in the same mine was on the next block one tick after the
+     * last one broke, the bot five. Only as far over as the crosshair still hits
+     * the block being dug.
+     */
+    private void leanToNext(Minecraft mc, Vec3 eyes, BlockPos now) {
+        BlockPos next = nextInPlan(mc, now);
+        if (next == null || Math.abs(next.getX() - now.getX()) > 1 || Math.abs(next.getZ() - now.getZ()) > 1) {
+            return;
+        }
+        for (double lean = LEAN; lean > 0.1; lean -= 0.12) {
+            double x = now.getX() + 0.5 + (next.getX() - now.getX()) * lean;
+            double z = now.getZ() + 0.5 + (next.getZ() - now.getZ()) * lean;
+            double dx = x - eyes.xCoord, dy = now.getY() + 0.5 - eyes.yCoord, dz = z - eyes.zCoord;
+            double dh = Math.sqrt(dx * dx + dz * dz);
+            if (dh < 0.3) {
+                return; // nearly straight below: the yaw would swing round
+            }
+            if (hits(mc, eyes, dx, dy, dz, 0, now) && hits(mc, eyes, dx, dy, dz, LEAN_ROOM, now)
+                    && hits(mc, eyes, dx, dy, dz, -LEAN_ROOM, now)) {
+                tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                tPitch = (float) (-Math.toDegrees(Math.atan2(dy, dh)));
+                return;
+            }
+        }
+    }
+
+    /** Would the crosshair, turned this many degrees off the line, be on that block? */
+    private static boolean hits(Minecraft mc, Vec3 eyes, double dx, double dy, double dz, double degrees, BlockPos at) {
+        double c = Math.cos(Math.toRadians(degrees)), n = Math.sin(Math.toRadians(degrees));
+        MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(eyes,
+                eyes.addVector(dx * c - dz * n, dy, dx * n + dz * c), false, true, false);
+        return hit != null && at.equals(hit.getBlockPos());
+    }
+
+    /** The block the plan goes on to after this one, on the same layer, or null. */
+    private BlockPos nextInPlan(Minecraft mc, BlockPos now) {
+        for (int i = planIndex; plan != null && i < plan.size() && i < planIndex + 8; i++) {
+            BlockPos p = plan.get(i);
+            if (!p.equals(now) && !mc.theWorld.isAirBlock(p) && !unbreakableBlacklist.contains(p)) {
+                return p.getY() == now.getY() ? p : null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -3233,8 +3352,8 @@ public class AutoMine {
     }
 
     private void walkForward(Minecraft mc) {
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), true);
+        BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
         // Auto-jump: if walking into something and on the ground, hop it (1.8.9 has
         // no auto-step). Walking down is just gravity once it can move off a ledge.
         BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
@@ -3244,26 +3363,26 @@ public class AutoMine {
         boolean jump = !onLadder && mc.thePlayer.isCollidedHorizontally && mc.thePlayer.onGround;
         // Rule 13: swimming - hold space to float up/out of water (Baritone-style).
         jump = jump || Pathfinder.shouldSwimUp(mc.thePlayer);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), jump);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), jump);
+        BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), false);
     }
 
     private void climbForward(Minecraft mc) {
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), true);
+        BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), false);
     }
 
     private void stopWalk(Minecraft mc) {
         if (BaritoneIntegration.isAvailable()) {
             BaritoneIntegration.cancel();
         }
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSneak.getKeyCode(), false);
         pathWalking = false;
         pathSprinting = false;
     }
@@ -3284,6 +3403,7 @@ public class AutoMine {
         depositing = false;
         storingIron = false;
         buying = false;
+        dropWorn = false;
         lastPosSet = false; // don't treat the next re-enable as a teleport
         clearPath();
         // Restart the pattern from the top next time it's switched on.

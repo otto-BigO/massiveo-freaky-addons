@@ -46,6 +46,13 @@ public final class AimAssist {
     // Click assist
     private int yourClicks, held, heldFor, wUp, sprintDown;
     private double credit;
+    private EntityPlayer struck;        // the last one hit at a run, how long ago, and how hurt they were
+    private int sinceStruck, hurtBefore;
+
+    /** How long to wait for the server to say that a hit counted. */
+    private static final int ANSWER_TICKS = 10;
+    /** How long sprint is held after a tap: past the next hit that counts. */
+    private static final int SPRINT_TICKS = 12;
 
     private AimAssist() {
     }
@@ -71,6 +78,10 @@ public final class AimAssist {
         EntityPlayerSP me = mc.thePlayer;
         if (me == null || mc.theWorld == null || !allowed(mc, me)) {
             target = null;
+            if (me == null) {
+                struck = null;
+                held = heldFor = wUp = sprintDown = 0; // left the world: nothing carries over to the next
+            }
             if (me != null && mc.theWorld != null && cfg() != null) {
                 clicks(mc, me); // held clicks go through, and a W-tap under way puts the keys back
             }
@@ -143,6 +154,18 @@ public final class AimAssist {
     /** Each tick, before the game reads the keys: let held clicks through, add its own, and the W-tap. */
     private void clicks(Minecraft mc, EntityPlayerSP me) {
         CelleConfig c = cfg();
+        if (mc.currentScreen != null) {
+            // The game let go of every key when the screen opened. Pressing W now would
+            // leave it down, and a click kept back would go off when the screen closes.
+            if (wUp > 0 || sprintDown > 0) {
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+            }
+            held = heldFor = wUp = sprintDown = yourClicks = 0;
+            struck = null;
+            credit = 0.0;
+            return;
+        }
         int attack = mc.gameSettings.keyBindAttack.getKeyCode();
         boolean on = onTarget(mc);
         if (held > 0) {
@@ -169,15 +192,33 @@ public final class AimAssist {
         }
         yourClicks = 0;
 
-        // W-tap: W up for two ticks after a hit, then back as you hold it, with sprint pressed for two.
+        // W-tap: W up for two ticks after a hit, then back as you hold it, with sprint held until
+        // the next hit that counts. Every click on them stops the sprint, also those in between that
+        // do nothing, so with sprint only touched the next real hit landed at a walk.
         int forward = mc.gameSettings.keyBindForward.getKeyCode(), sprint = mc.gameSettings.keyBindSprint.getKeyCode();
+        if (struck != null) {
+            // The server makes them flinch when a hit counts, and only then. That comes a ping
+            // later, and still well before they can be hit again.
+            boolean counted = struck.hurtResistantTime > hurtBefore;
+            hurtBefore = struck.hurtResistantTime;
+            if (counted && wUp == 0 && held(forward)) {
+                wUp = 2;
+                sprintDown = 0;
+                KeyBinding.setKeyBindState(sprint, held(sprint));
+            }
+            if (counted || ++sinceStruck > ANSWER_TICKS || struck.isDead) {
+                struck = null;
+            }
+        }
         if (wUp > 0) {
             KeyBinding.setKeyBindState(forward, false);
             if (--wUp == 0) {
-                sprintDown = 2;
+                sprintDown = SPRINT_TICKS;
             }
         } else if (sprintDown > 0) {
-            KeyBinding.setKeyBindState(forward, held(forward));
+            if (sprintDown == SPRINT_TICKS) {
+                KeyBinding.setKeyBindState(forward, held(forward));
+            }
             KeyBinding.setKeyBindState(sprint, true);
             if (--sprintDown == 0) {
                 KeyBinding.setKeyBindState(sprint, held(sprint));
@@ -185,17 +226,25 @@ public final class AimAssist {
         }
     }
 
-    /** A hit of yours on a player while you run: the W-tap that gives the next one sprint knockback. */
+    /**
+     * A hit of yours on a player while you run. The W-tap, which gives the next one sprint
+     * knockback, waits until the server says this one counted: most clicks land in the half
+     * second where they cannot be hurt, and a tap on one of those has W up at the wrong time.
+     */
     @SubscribeEvent
     public void onAttack(AttackEntityEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
         CelleConfig c = cfg();
         if (c == null || !c.aimAssistEnabled || !c.aimAssistWTap || e.entityPlayer != mc.thePlayer
-                || !(e.target instanceof EntityPlayer) || !mc.thePlayer.isSprinting() || wUp > 0 || sprintDown > 0
+                || !(e.target instanceof EntityPlayer) || !mc.thePlayer.isSprinting()
                 || !held(mc.gameSettings.keyBindForward.getKeyCode()) || !allowed(mc, mc.thePlayer)) {
             return;
         }
-        wUp = 2;
+        if (struck != e.target) {
+            struck = (EntityPlayer) e.target;
+            hurtBefore = struck.hurtResistantTime;
+        }
+        sinceStruck = 0;
     }
 
     private boolean allowed(Minecraft mc, EntityPlayerSP me) {

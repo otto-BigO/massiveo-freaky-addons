@@ -216,6 +216,14 @@ import java.util.PriorityQueue;
  * 44. A gap two wide is jumped too, at a sprint (leap with wide 2,
  *     leapKeys). The sprint key is held through the jump, as a player would.
  *     Three wide is left out: it only just makes it, and a miss is a fall.
+ * 45. Up a ladder and straight on over the edge it hangs on, W held and eyes
+ *     ahead all the way, also when the route goes off to the side up there
+ *     (overTop). Turning to the side while still on the ladder is a few ticks
+ *     of not pushing at the wall, and those slid half a block back down.
+ * 46. Down a ladder: hang on until what is left to fall costs nothing. The
+ *     rungs count as reached from three blocks up (rule 8), so the route said
+ *     "off here" that much too early, and every trip into the mine cost a heart
+ *     and a half.
  * 43. Walking climbs 0.6 by itself. A rise of that or less (a slab, a snow
  *     layer, half a stair) is walked up holding W, and so are stairs from
  *     their low side; a jump is only for more (hopStep). Forward is held
@@ -1836,9 +1844,51 @@ public final class Pathfinder {
                 p.rotationYaw, p.onGround, p.isCollidedHorizontally);
     }
 
+    /**
+     * Rule 45: coming up a ladder whose route leaves it at the top to the side,
+     * is it straight on instead? The way to push, or null. Also in the air over
+     * the last rung, until the player stands on the edge.
+     */
+    private static EnumFacing overTop(World w, BlockPos feet, List<BlockPos> path, int index, double py, boolean ground) {
+        boolean on = isLadder(w, feet);
+        if (ground || !on && !isLadder(w, feet.down())) {
+            return null;
+        }
+        BlockPos out = null;
+        boolean column = false;
+        for (int k = Math.max(0, index - 2); k < path.size() && out == null; k++) {
+            BlockPos p = path.get(k);
+            if (sameColumn(p, feet)) {
+                column = true;
+            } else if (column) {
+                out = p;
+            }
+        }
+        if (out == null || out.getY() - py > LEAVE_KEEP || out.getY() < feet.getY()) {
+            return null;
+        }
+        BlockPos rung = new BlockPos(feet.getX(), out.getY() - 1, feet.getZ());
+        if (!isLadder(w, rung) || isLadder(w, rung.up()) || isLadder(w, out)) {
+            return null; // not off the very top of it
+        }
+        EnumFacing into = ladderInto(w, rung);
+        int ox = out.getX() - feet.getX(), oz = out.getZ() - feet.getZ();
+        if (into == null || Math.abs(ox) > 1 || Math.abs(oz) > 1
+                || ox * into.getFrontOffsetX() + oz * into.getFrontOffsetZ() < 0) {
+            return null; // the way on is behind us: across the shaft
+        }
+        BlockPos edge = rung.up().offset(into);
+        return canWalkOn(w, edge.down()) && canStand(w, edge) && passable(w, edge.up())
+                && passable(w, rung.up()) && passable(w, rung.up(2)) ? into : null;
+    }
+
     static Keys ladderKeys(World w, BlockPos feet, List<BlockPos> path, int index, BlockPos step,
                            double px, double py, double pz, double mx, double mz,
                            float yaw, boolean ground, boolean collided) {
+        EnumFacing over = overTop(w, feet, path, index, py, ground);
+        if (over != null) {
+            return new Keys(yawOf(over), true, false);
+        }
         BlockPos ladder = getClimbableLadder(w, feet, step);
         if (ladder == null) {
             return null;
@@ -1887,6 +1937,14 @@ public final class Pathfinder {
                     if (below < (at ? LEAVE_KEEP : LEAVE_FROM) && below > -0.6) {
                         return new Keys(way, true, false);
                     }
+                }
+            }
+            if (out != null && !ground && py - out.getY() > FREE_FALL + 0.4 && isLadder(w, feet.down())
+                    && Math.abs(out.getX() - feet.getX()) <= 1 && Math.abs(out.getZ() - feet.getZ()) <= 1) {
+                // Rule 46.
+                EnumFacing wall = ladderInto(w, feet);
+                if (wall != null) {
+                    return new Keys(yawOf(wall), false, false);
                 }
             }
             if (last != null && last.getY() > step.getY()) {

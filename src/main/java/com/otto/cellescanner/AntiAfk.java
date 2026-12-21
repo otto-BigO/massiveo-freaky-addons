@@ -129,6 +129,6 @@ public class AntiAfk {
     }
 
     private static void setPressed(KeyBinding bind, boolean pressed) {
-        KeyBinding.setKeyBindState(bind.getKeyCode(), pressed);
+        BotKeys.set(bind.getKeyCode(), pressed);
     }
 }

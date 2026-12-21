@@ -46,9 +46,10 @@ public class CustomArmorLayer extends LayerBipedArmor {
 
         Item item = stack.getItem();
 
-        // 1. Golden Helmet with ANY enchantment -> Divan helmet (only for head slot)
+        // 1. Golden Helmet with ANY enchantment -> Divan helmet. The game asks with
+        // the number of the texture layer (1 or 2), not of the armour slot.
         if (item == Items.golden_helmet) {
-            if (slot == 4 && ArmorProtection.isEnchanted(stack)) {
+            if (read(stack)[2] == 1) {
                 return getCachedResource(activePack() + "/gold_helmet_layer_1");
             }
             return null;
@@ -59,7 +60,7 @@ public class CustomArmorLayer extends LayerBipedArmor {
             return null;
         }
 
-        int level = mappedLevel(material, ArmorProtection.level(stack));
+        int level = mappedLevel(material, (int) read(stack)[1]);
         if (level == 0) {
             return null;
         }
@@ -69,6 +70,24 @@ public class CustomArmorLayer extends LayerBipedArmor {
 
         String key = activePack() + "/" + material + "_p" + level + "_layer_" + layer;
         return getCachedResource(key);
+    }
+
+    /** For each piece: when it was read, its Protection level, and 1 when enchanted at all. */
+    private static final Map<ItemStack, long[]> READ = new java.util.WeakHashMap<ItemStack, long[]>();
+
+    /**
+     * What {@link ArmorProtection} makes of a piece, kept for a second. It can
+     * mean going through every line of text on it, which for a crowd in armour
+     * was done hundreds of times a frame.
+     */
+    private static long[] read(ItemStack stack) {
+        long now = System.currentTimeMillis();
+        long[] known = READ.get(stack);
+        if (known == null || now - known[0] > 1000) {
+            known = new long[] {now, ArmorProtection.level(stack), ArmorProtection.isEnchanted(stack) ? 1 : 0};
+            READ.put(stack, known);
+        }
+        return known;
     }
 
     private static String activePack() {

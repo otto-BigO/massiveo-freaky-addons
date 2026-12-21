@@ -33,8 +33,8 @@ import java.util.UUID;
  * outer layer sends and is found just the same, it only shows nothing. One
  * with a layer there blinks it twice, low down, where it is least seen.
  *
- * Sending is off until chosen: anyone who reads this code can find those who
- * send it.
+ * Sending is on unless turned off. Anyone who reads this code can find those
+ * who send it, so the player is told once, before the first signal goes out.
  *
  * Cheap: one byte per player near you, which the game has already received,
  * read once a tick.
@@ -203,6 +203,12 @@ final class ModSignal {
         if (c == null || !c.modSignalSend || sendAt >= 0 || now - lastSent < RESEND_MS) {
             return;
         }
+        if (!c.modSignalTold) {
+            c.modSignalTold = true;
+            c.save();
+            Toasts.show("Mod-brugere", "Andre med modden kan nu se, at du også har den.",
+                    "Slå det fra under Spillere, Mod-brugere.");
+        }
         lastSent = now;
         flipsLeft = FLIPS;
         sendAt = ticks;
@@ -273,6 +279,13 @@ final class ModSignal {
                     PlayerEsp.nameTop(p, pt) - cy + (hearts ? 0.42 : 0.12),
                     p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz);
         }
+    }
+
+    /** Whether this player has the mark over their name. */
+    static boolean marked(EntityPlayer p, Entity view) {
+        CelleConfig c = cfg();
+        return c != null && c.modSignalFind && c.modSignalTag && hasAny() && !p.isInvisible() && isUser(p)
+                && p.getDistanceToEntity(view) <= 48;
     }
 
     /** A small mark in the accent colour just above the name tag, drawn like one. */

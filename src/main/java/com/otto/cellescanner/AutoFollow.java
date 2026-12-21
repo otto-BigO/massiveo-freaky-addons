@@ -1,7 +1,6 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
@@ -269,9 +268,9 @@ public class AutoFollow {
                 Look.snap(keys.yaw); // in the air the aim is the landing: no time to ease
             }
             releaseKeys(mc);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), keys.sprint);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), keys.sprint);
             return;
         }
         if (Pathfinder.isLadder(w, feet) && !mc.thePlayer.onGround) {
@@ -310,8 +309,8 @@ public class AutoFollow {
         boolean walk = adiff < (walking ? WALK_KEEP : WALK_ANGLE);
         if (walk) {
             walking = true;
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), true);
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
             // Pathfinder rule 23: run only where there is room to stop.
             boolean room = Pathfinder.sprintRoom(step, mc.thePlayer.posX, mc.thePlayer.posZ, pathSprinting);
             boolean sprintNow = room && adiff < SPRINT_ANGLE;
@@ -320,26 +319,26 @@ public class AutoFollow {
             // A hop cannot be steered, so it wants the aim closer than a sprint does.
             boolean doSprintJump = sprintNow && ceilingClear && adiff < HOP_ANGLE
                     && Pathfinder.hopRoom(w, feet, step, mc.thePlayer.posX, mc.thePlayer.posZ);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprintNow);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), sprintNow);
             // Rule 13: swimming - hold space to float up/out of water (Baritone-style).
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(),
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(),
                     doSprintJump || autoJump || Pathfinder.shouldSwimUp(mc.thePlayer));
             pathSprinting = sprintNow;
         } else {
             // Stopped to swing round. Pathfinder rule 25: and stop, rather than coast on.
             walking = false;
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         }
     }
 
     private static void releaseKeys(Minecraft mc) {
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         pathSprinting = false;
         walking = false;
     }

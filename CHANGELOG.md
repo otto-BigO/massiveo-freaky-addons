@@ -2,6 +2,31 @@
 
 Older releases are on the GitHub releases page.
 
+## 5.0.3
+
+### Nyt
+
+- **Besked når en bot stopper.** Er du tabbet ud, kommer der en besked på
+  skrivebordet og en lyd.
+- **Bot-HUD.** En boks på skærmen med de bots der kører, hvor længe, og hvad de laver.
+- **Kapper på ESP-figuren**, og rustnings-ikoner over hjerterne.
+
+### Ændret
+
+- **Auto Mine er hurtigere.** Den sigter på den side der vender mod næste blok, og
+  venter ikke mellem blokkene: 261 blokke på 4 minutter mod 249 før i testminen.
+- **Auto Mine på stigen.** Lige op og over kanten, og ned uden at miste hjerter.
+- **ESP med mange spillere.** Figur, omrids og glow kører nu med 121 FPS mod 14 før
+  med 200 spillere i testen.
+- **Aim Assist:** W-tap venter på serverens svar.
+- **Vis mig for andre** er slået til fra start.
+
+### Rettet
+
+- **Hakken smides ud.** Når Auto Mine køber en ny hakke, ryger den gamle ud.
+- **Freecam:** dine egne taster stopper ikke længere botten.
+- **LabyMods voicechat-ikoner** bliver på navneskiltet når ESP er slået til.
+
 ## 5.0.2
 
 ### Nyt

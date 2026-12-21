@@ -26,6 +26,7 @@ public final class Toasts {
 
     /** Written like a line in the chat: a colour (red is a warning), "[name]" or "name:", and the text. */
     public static void say(String danish) {
+        Background.heard(danish);
         if (on()) {
             UP.say(Lang.t(danish), System.currentTimeMillis());
         } else {

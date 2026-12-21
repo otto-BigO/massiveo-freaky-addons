@@ -67,6 +67,8 @@ public class Esp {
         int color;
         double dist;
         double x, y, z;                     // feet, seen from the camera
+        boolean cape;                       // hang their cape on the figure
+        float tagX, tagY;                   // just over the name and the hearts, in real pixels
         boolean onScreen;                   // any of the box is in the picture
         float minX, minY, maxX, maxY;       // the box in real pixels, y downwards
     }
@@ -97,6 +99,12 @@ public class Esp {
             VAGT.put(p.getUniqueID(), known);
         }
         return known[0] == 1;
+    }
+
+    /** Whether the ESP is drawing players' own figures, skin and all. */
+    static boolean figures(CelleConfig cfg) {
+        return cfg.espAddonEnabled && (cfg.espChams || "Glow".equalsIgnoreCase(cfg.espMode)
+                || "Figure".equalsIgnoreCase(cfg.espMode));
     }
 
     /** The colour to draw a player in, or -1 for someone who is not being drawn. */
@@ -159,7 +167,11 @@ public class Esp {
             s.y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - cy;
             s.z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz;
             s.dist = Math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+            s.cape = figures(cfg) && EspCape.shown(p);
             s.onScreen = bounds(s, mc.displayWidth, mc.displayHeight);
+            if (cfg.espArmor && s.onScreen && s.dist <= ARMOR_RANGE) {
+                overName(s, view, cy, pt, mc.displayWidth, mc.displayHeight);
+            }
             seen.add(s);
         }
         if (seen.isEmpty()) {
@@ -233,6 +245,28 @@ public class Esp {
             include(s, b, a, b[3] < NEAR ? (NEAR - b[3]) / (a[3] - b[3]) : 0, w, h);
         }
         return s.maxX > s.minX && s.maxY > s.minY && s.maxX > 0 && s.maxY > 0 && s.minX < w && s.minY < h;
+    }
+
+    /**
+     * Where what they wear is put: over the name, the hearts and the mark of a
+     * mod user, whichever of them are there. Those stand upright on the screen,
+     * so it is measured along what is up for the camera.
+     */
+    private void overName(Seen s, Entity view, double cy, float pt, int w, int h) {
+        double up = Math.max(0.04, Hearts.reach(s.p, view));
+        if (ModSignal.marked(s.p, view)) {
+            up = Math.max(up, (up > 0.04 ? 0.42 : 0.12) + 0.02);
+        }
+        double y = PlayerEsp.nameTop(s.p, pt) - cy;
+        double[] at = clip[0];
+        toClip(model, proj, s.x + model[1] * up, y + model[5] * up, s.z + model[9] * up, at);
+        if (at[3] < NEAR) {
+            s.tagX = (s.minX + s.maxX) / 2f;
+            s.tagY = s.minY - (s.maxY - s.minY) * 0.35f;
+            return;
+        }
+        s.tagX = (float) ((at[0] / at[3] + 1) / 2 * w);
+        s.tagY = (float) ((1 - at[1] / at[3]) / 2 * h);
     }
 
     private static void include(Seen s, double[] a, double[] b, double t, int w, int h) {
@@ -493,9 +527,7 @@ public class Esp {
             }
             float scale = (float) Math.max(0.55, Math.min(0.85, 1.1 - s.dist / 40.0));
             GlStateManager.pushMatrix();
-            // Over the name tag, which hangs half a block above the head.
-            float tag = (s.maxY - s.minY) / factor * 0.35f + 4;
-            GlStateManager.translate((s.minX + s.maxX) / 2f / factor, s.minY / factor - tag, 0);
+            GlStateManager.translate(s.tagX / factor, s.tagY / factor - 2, 0);
             GlStateManager.scale(scale, scale, 1f);
             GlStateManager.enableRescaleNormal();
             RenderHelper.enableGUIStandardItemLighting();

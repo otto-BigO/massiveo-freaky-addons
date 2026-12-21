@@ -1,7 +1,6 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
@@ -89,10 +88,10 @@ public class PathWalker {
         sprinting = false;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc != null && mc.gameSettings != null) {
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), false);
             AutoEat.stop(mc);
         }
     }
@@ -310,9 +309,9 @@ public class PathWalker {
                 Look.snap(keys.yaw);
             }
             releaseKeys(mc);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), keys.sprint);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), keys.forward);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), keys.jump);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), keys.sprint);
             return;
         }
         double px = mc.thePlayer.posX, pz = mc.thePlayer.posZ;
@@ -375,31 +374,31 @@ public class PathWalker {
         float gate = walking ? WALK_KEEP : WALK_START;
         if (adiff < gate) {
             walking = true;
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), true);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), true);
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
             boolean sprintNow = sprint && adiff < 30f; // a gentle turn keeps the run
             BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
                     MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
             boolean ceilingClear = Pathfinder.passable(mc.theWorld, feet.up().up());
             // A hop cannot be steered, so it wants the aim closer than a sprint does.
             boolean doSprintJump = sprintNow && hop && adiff < HOP_ANGLE && ceilingClear;
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), sprintNow);
+            BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), sprintNow);
             // Rule 13: swimming - hold space to float up/out of water (Baritone-style).
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(),
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(),
                     doSprintJump || stepUp || Pathfinder.shouldSwimUp(mc.thePlayer));
             sprinting = sprintNow;
         } else {
             // Stopped to swing round. Pathfinder rule 25: and stop, rather than coast on.
             releaseKeys(mc);
-            KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), Pathfinder.shouldBrake(mc.thePlayer));
         }
     }
 
     private void releaseKeys(Minecraft mc) {
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), false);
-        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+        BotKeys.set(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         walking = false;
         sprinting = false;
     }
