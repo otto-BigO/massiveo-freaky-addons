@@ -59,7 +59,7 @@ public class Background {
         m.put("Anti AFK", c.antiAfkEnabled);
         m.put("Celle Buyer", c.celleBuyerEnabled);
         m.put("Auto Følg", AutoFollow.isActive());
-        m.put("Gå til celle", PathWalker.isActive());
+        m.put("Gå til celle", PathWalker.isActive() && !PathWalker.onErrand());
         return m;
     }
 
@@ -88,6 +88,7 @@ public class Background {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        StopRules.tick(Minecraft.getMinecraft());
         Map<String, Boolean> now = bots();
         for (Map.Entry<String, Boolean> e : now.entrySet()) {
             Boolean before = was.get(e.getKey());

@@ -269,6 +269,51 @@ public class HubPreview {
         hud.save(new File(out, "97-bot-hud.png"), 3);
     }
 
+    /** The small decisions behind the new pages, and the guide's card. */
+    private static void rules(CelleConfig c, File out) throws Exception {
+        check(StopRules.step(StopRules.MINUTES, 0, 1) == 5 && StopRules.step(StopRules.MINUTES, 5, -1) == 0
+                && StopRules.step(StopRules.MINUTES, 480, 1) == 0 && StopRules.step(StopRules.AMOUNTS, 100, 1) == 128,
+                "stop rules step through their list, also from a number between two");
+        check(StopRules.reached(299999, 9, 5, 10) == null && "time".equals(StopRules.reached(300000, 0, 5, 0))
+                && "amount".equals(StopRules.reached(0, 10, 0, 10)) && StopRules.reached(1L << 40, 1 << 30, 0, 0) == null,
+                "stop rules stop on time, on amount, and never when both are 0");
+        long[] in = {3, 1, 0, 10, 0, -1, -1};
+        String[] said = {"cmine1 vil blive resat om 3 sekunder.", "cmine1 vil blive resat om 1 sekunder.", "cmine1 resetter!",
+                "b will be resetting in 10 seconds.", "Minen er genoprettet", "Otto: hej om 3 sekunder", null};
+        for (int i = 0; i < in.length; i++) {
+            check(AutoMine.resetIn(said[i]) == in[i], "reset in the chat: " + said[i]);
+        }
+        java.util.List<FarmSpot> some = new java.util.ArrayList<FarmSpot>();
+        for (String name : new String[] {"C61", "C61 (2)", "Sted 1"}) {
+            FarmSpot f = new FarmSpot();
+            f.name = name;
+            some.add(f);
+        }
+        check("C61 (3)".equals(FarmRound.free("C61", some)) && "Sted 2".equals(FarmRound.free("", some))
+                && "C7".equals(FarmRound.free("C7", some)), "a farm place gets a name nobody has");
+        com.google.gson.Gson g = new com.google.gson.Gson();
+        c.farmSpots.addAll(some);
+        check(g.fromJson(g.toJson(some), FarmSpot[].class)[1].name.equals("C61 (2)"), "farm places can be saved");
+        for (String lang : new String[] {"da", "en"}) {
+            c.language = lang;
+            MineProfile p = new MineProfile("Ny");
+            Picture all = new Picture(427, 240);
+            all.world();
+            for (int step = 0; step < 4; step++) {
+                p.shopSet = step == 1;
+                for (String line : MineGuide.lines(step, p, step == 0)) {
+                    read(line);
+                    fits(all, line, 300);
+                }
+                Picture one = new Picture(427, 240);
+                one.world();
+                MineGuide.draw(one, 427, step, p, false);
+                one.save(new File(out, "98-guide-" + lang + "-" + (step + 1) + ".png"), 2);
+            }
+        }
+        c.language = "da";
+    }
+
     public static void main(String[] args) throws Exception {
         File out = new File(args.length > 0 ? args[0] : "build/hub-preview");
         out.mkdirs();
@@ -310,6 +355,7 @@ public class HubPreview {
         pages(ui, c, out, w, h, x0, y0);
         english(ui, c, new File(out, "en"), w, h, x0, y0);
 
+        rules(c, out);
         bubbles(out, false);
         c.language = "en";
         bubbles(new File(out, "en"), true);

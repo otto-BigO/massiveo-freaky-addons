@@ -168,8 +168,13 @@ public class AutoMine {
     private double lastUnstuckZ = 0;
     private long lastUnstuckTime = 0;
     private long stuckTime = 0;
-    private long lastGhostCheck = 0;
-    private long ghostCollisionTime = 0;
+
+    // Blocks that did not stay broken (BlockEcho): how often each, and those to go back to.
+    private static final int GHOST_TRIES = 3;
+    private static int ghosts = 0; // since the game started
+    private final BlockEcho echo = new BlockEcho();
+    private final Map<BlockPos, Integer> cameBack = new HashMap<BlockPos, Integer>();
+    private final Set<BlockPos> redo = new java.util.LinkedHashSet<BlockPos>();
 
     // Layer completeness: before descending to the next layer, make sure every
     // block
@@ -209,10 +214,17 @@ public class AutoMine {
     private double lastPosX, lastPosY, lastPosZ;
     private boolean lastPosSet = false;
 
-    // The server warns "b will be resetting in 10 seconds." before it refills the
-    // mine. We restart the pattern right after that reset lands, so we don't keep
-    // grinding at spots that no longer exist and look like a dumb bot.
-    private long restartPlanAt = 0;
+    // A mine being filled up again is seen from the blocks (RefillWatch). What the
+    // server says in the chat first only makes it look every tick for a while: it
+    // comes in many wordings, and may be about another mine.
+    private final RefillWatch refill = new RefillWatch();
+    private long resetSaidFor = 0;
+    private static final long RESET_LATE = 8000;
+    private static final java.util.regex.Pattern RESET_SAID = java.util.regex.Pattern.compile(
+            "resat|resett|genopret|nulstil|mine reset|minen er");
+    private static final java.util.regex.Pattern RESET_IN = java.util.regex.Pattern.compile("\\b(?:in|om)\\s+(\\d{1,4})\\s+se[ck]");
+    /** Refills seen from the blocks since the game started. */
+    static int refills = 0;
 
     // A* path to a far target (shop/deposit/return). Straight-line walking can't
     // get
@@ -332,13 +344,7 @@ public class AutoMine {
         holding = true;
         tick++;
 
-        // The mine reset just landed (timed off the chat warning) - restart the
-        // pattern so we re-mine the refilled mine from the top.
-        if (restartPlanAt > 0 && System.currentTimeMillis() >= restartPlanAt) {
-            restartPlan(mc);
-            restartPlanAt = 0;
-        }
-
+        checkGhostBlocks(mc); // on errands too: the answer to the last block comes on the way out
         checkMineRefill(mc);
         countIron();
 
@@ -607,49 +613,26 @@ public class AutoMine {
         MineOverlay.end();
     }
 
-    /**
-     * The mine resets every ~10 min; the server warns in chat first. Arm a restart.
-     */
+    /** "cmine1 vil blive resat om 3 sekunder", "b will be resetting in 10 seconds", "Minen er genoprettet". */
     @SubscribeEvent
     public void onChat(ClientChatReceivedEvent event) {
         if (!MassiveOsFreakyAddons.config.autoMineEnabled || event.message == null) {
             return;
         }
-        String msg = event.message.getUnformattedText();
-        if (msg != null) {
-            String lower = msg.toLowerCase();
-            if (lower.contains("resetting") || lower.contains("genopretter")
-                    || lower.contains("nulstilles") || lower.contains("genoprettet")
-                    || lower.contains("nulstillet") || lower.contains("mine reset")
-                    || lower.contains("minen er")) {
-
-                // Instant reset messages ("er genoprettet", "er nulstillet")
-                if (lower.contains("er genoprettet") || lower.contains("er nulstillet")
-                        || lower.contains("has reset") || lower.contains("reset complete")) {
-                    Minecraft mc = Minecraft.getMinecraft();
-                    if (mc != null && mc.thePlayer != null) {
-                        restartPlan(mc);
-                    }
-                    return;
-                }
-
-                // Parse countdown seconds if present (e.g. "b will be resetting in 10 seconds", "in 3 seconds", "in 1 second")
-                java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("(in|om)\\s+(\\d+)\\s+(seconds?|sekunder?)");
-                java.util.regex.Matcher matcher = pattern.matcher(lower);
-                if (matcher.find()) {
-                    try {
-                        int seconds = Integer.parseInt(matcher.group(2));
-                        // Precision timing: trigger restart exactly when the countdown expires (+100ms)
-                        restartPlanAt = System.currentTimeMillis() + (seconds * 1000L) + 100L;
-                        Pathfinder.log("[AutoMine-Reset] Mine reset warning: " + seconds + "s countdown armed.");
-                    } catch (NumberFormatException e) {
-                        restartPlanAt = System.currentTimeMillis() + 1000L;
-                    }
-                } else {
-                    restartPlanAt = System.currentTimeMillis() + 1000L;
-                }
-            }
+        long in = resetIn(event.message.getUnformattedText());
+        if (in >= 0) {
+            resetSaidFor = System.currentTimeMillis() + in * 1000L;
         }
+    }
+
+    /** In how many seconds this line says a mine is filled up, 0 for now, or -1 when it says nothing of the kind. */
+    static long resetIn(String line) {
+        String s = line == null ? "" : line.toLowerCase();
+        if (!RESET_SAID.matcher(s).find()) {
+            return -1;
+        }
+        java.util.regex.Matcher m = RESET_IN.matcher(s);
+        return m.find() ? Long.parseLong(m.group(1)) : 0;
     }
 
     /**
@@ -729,6 +712,7 @@ public class AutoMine {
         Toasts.say(EnumChatFormatting.GREEN
                 + "[Auto Mine] Mine-område sat for \"" + prof.displayName()
                 + "\" (" + vol + " blokke). Start botten for at mine her.");
+        MineGuide.picked();
     }
 
     private void finishPick(Minecraft mc, CelleConfig cfg, String what, BlockPos pos) {
@@ -738,6 +722,7 @@ public class AutoMine {
         Toasts.say(EnumChatFormatting.GREEN
                 + "[Auto Mine] " + what + " sat til " + posStr(pos)
                 + " for \"" + cfg.activeMineProfile().displayName() + "\".");
+        MineGuide.picked();
     }
 
     private static String posStr(BlockPos p) {
@@ -757,7 +742,9 @@ public class AutoMine {
         target = null;
         cachedDrop = null;
         phase = Phase.DESTINATION;
-        ghostCollisionTime = 0;
+        echo.forget();
+        cameBack.clear();
+        redo.clear();
         currentLeftover = null;
         leftoverStart = 0;
         cleanupLayer = Integer.MIN_VALUE;
@@ -767,89 +754,74 @@ public class AutoMine {
         clearPath();
     }
 
-    private boolean topSeenOpen;
-
     private void checkMineRefill(Minecraft mc) {
-        if (mc.theWorld == null || plan == null || plan.isEmpty()) {
+        long now = System.currentTimeMillis();
+        boolean said = resetSaidFor > 0 && now > resetSaidFor - 2000 && now < resetSaidFor + RESET_LATE;
+        if (!said && tick % 10 != 0) {
             return;
         }
-        if (tick % 20 == 0 && currentLayerY < MAX_Y - 1) {
-            int topSolidCount = 0;
-            int topCheckCount = 0;
-            for (int x = MIN_X; x <= MAX_X; x += 2) {
-                for (int z = MIN_Z; z <= MAX_Z; z += 2) {
-                    topCheckCount++;
-                    BlockPos p = new BlockPos(x, MAX_Y, z);
-                    if (!mc.theWorld.isAirBlock(p)) {
-                        topSolidCount++;
-                    }
-                }
-            }
-            boolean full = topCheckCount > 0 && topSolidCount >= (topCheckCount + 1) / 2;
-            boolean back = full && topSeenOpen;
-            topSeenOpen = !full;
-            if (back) { // open a second ago and full now. Full all along is only a layer somebody else is on.
-                Pathfinder.log("[AutoMine-Reset] Mine refill detected at MAX_Y=" + MAX_Y + "! Restarting plan.");
-                restartPlan(mc);
-            }
+        List<BlockPos> single = new ArrayList<BlockPos>(cameBack.keySet());
+        single.addAll(unbreakableBlacklist);
+        if (!refill.look(mc.theWorld, boxBounds(), single, now)) {
+            return;
         }
+        refills++;
+        Pathfinder.log("[AutoMine-Reset] the mine was filled up, " + refill.came + " blocks seen coming back, "
+                + (said ? now - resetSaidFor + " ms after the chat said" : "nothing in the chat")
+                + ". From the top again.");
+        resetSaidFor = 0;
+        restartPlan(mc);
     }
 
     /**
-     * Ghost Block Detection & Resync:
-     * 1. Detects client-air/server-solid desync (player colliding horizontally with an invisible block).
-     *    When colliding with air in front, sends a block damage hit to force server to resync/break it.
-     * 2. Detects mining desync (stuck mining a target for > 3.5s without it turning to air).
-     *    Blacklists the ghost block and immediately switches to the next target block.
+     * Blocks that are not as gone as they look. Either the server put one back, or
+     * it never broke there and is only missing on this screen (BlockEcho says which,
+     * and has put that one back). Both are dug again straight away if in reach, else
+     * in the sweep of the layer. One that will not stay broken is left alone: a
+     * protected block kept the bot on the same spot for good, since every "break"
+     * counted as getting somewhere.
      */
-    private void checkGhostBlocks(Minecraft mc, BlockPos feet) {
+    private void checkGhostBlocks(Minecraft mc) {
         long now = System.currentTimeMillis();
         if (mc.thePlayer == null || mc.theWorld == null) {
             return;
         }
-
-        // 1. Collision Ghost Block Detection (Client Air, Server Solid)
-        if (mc.thePlayer.isCollidedHorizontally && !mc.thePlayer.isOnLadder()) {
-            EnumFacing facing = mc.thePlayer.getHorizontalFacing();
-            BlockPos frontFeet = feet.offset(facing);
-            BlockPos frontHead = feet.up().offset(facing);
-
-            boolean airFrontFeet = mc.theWorld.isAirBlock(frontFeet);
-            boolean airFrontHead = mc.theWorld.isAirBlock(frontHead);
-
-            // Only when nothing the client can see accounts for the bump. This used
-            // to fire when EITHER cell ahead was air, which is every step up in the
-            // mine and every wall brushed sideways: the bot then sent dig packets
-            // at the air over the step, a pair a second for as long as it stood
-            // there, and after 1.2s threw its route away.
-            if (airFrontFeet && airFrontHead && nothingSolidTouches(mc)) {
-                if (ghostCollisionTime == 0) {
-                    ghostCollisionTime = now;
-                }
-                BlockPos ghostPos = airFrontFeet ? frontFeet : frontHead;
-                if (now - lastGhostCheck > 300) {
-                    lastGhostCheck = now;
-                    Pathfinder.log("[AutoMine-Ghost] Horizontal collision with air block at " + ghostPos + ", sending resync hit...");
-                    mc.playerController.onPlayerDamageBlock(ghostPos, facing.getOpposite());
-                    mc.thePlayer.swingItem();
-                }
-
-                if (now - ghostCollisionTime > 1200) {
-                    unbreakableBlacklist.add(ghostPos);
-                    unbreakableBlacklistTime.put(ghostPos, now);
-                    Pathfinder.log("[AutoMine-Ghost] Blacklisted persistent ghost collision block at " + ghostPos);
-                    clearPath();
-                    target = null;
-                    ghostCollisionTime = 0;
-                }
-            } else {
-                ghostCollisionTime = 0;
+        for (BlockEcho.Verdict v : echo.tick(mc)) {
+            ghosts++;
+            blocksBroken = Math.max(0, blocksBroken - 1);
+            if (!inBox(v.pos)) {
+                continue;
             }
-        } else {
-            ghostCollisionTime = 0;
+            int times = cameBack.containsKey(v.pos) ? cameBack.get(v.pos) + 1 : 1;
+            boolean give = times >= GHOST_TRIES;
+            Pathfinder.log("[AutoMine-Ghost] " + v.pos + (v.ghost ? " was only gone here, not on the server" : " was put back by the server")
+                    + ", " + times + " of " + GHOST_TRIES + (give ? ", leaving it." : ", again."));
+            if (give) {
+                cameBack.remove(v.pos);
+                redo.remove(v.pos);
+                unbreakableBlacklist.add(v.pos);
+                unbreakableBlacklistTime.put(v.pos, now);
+                if (v.pos.equals(target)) {
+                    target = null;
+                    stopMining(mc);
+                }
+                if (v.pos.equals(currentLeftover)) {
+                    currentLeftover = null;
+                    leftoverStart = 0;
+                    cleanupSince = now;
+                }
+                planIndexSince = now;
+            } else {
+                cameBack.put(v.pos, times);
+                redo.add(v.pos);
+                finished = false;
+            }
         }
+    }
 
-        // 2. Mining Ghost Block Detection (Target mining stall > 2.8 seconds)
+    /** A block that will not break at all: 2.8 seconds of digging and still there. */
+    private void checkStalled(Minecraft mc) {
+        long now = System.currentTimeMillis();
         if (phase == Phase.MINING && target != null && !mc.theWorld.isAirBlock(target)) {
             long startTime = (target.equals(currentLeftover) && leftoverStart > 0) ? leftoverStart : planIndexSince;
             if (startTime > 0 && now - startTime > 2800) {
@@ -867,10 +839,25 @@ public class AutoMine {
         }
     }
 
-    /** True when no block the client knows of is close enough to the player to have stopped it. */
-    private boolean nothingSolidTouches(Minecraft mc) {
-        AxisAlignedBB grown = mc.thePlayer.getEntityBoundingBox().expand(0.06, 0.0, 0.06).contract(0.0, 0.05, 0.0);
-        return mc.theWorld.getCollidingBoundingBoxes(mc.thePlayer, grown).isEmpty();
+    /** A block that came back and is still to be dug: the nearest in reach, or any that no sweep will get to. */
+    private BlockPos redoTarget(Minecraft mc, BlockPos feet) {
+        BlockPos best = null;
+        double near = Double.MAX_VALUE;
+        for (Iterator<BlockPos> it = redo.iterator(); it.hasNext();) {
+            BlockPos p = it.next();
+            if (mc.theWorld.isAirBlock(p) || unbreakableBlacklist.contains(p)) {
+                it.remove();
+                continue;
+            }
+            double d = closestDist(mc, p);
+            boolean reached = d <= MassiveOsFreakyAddons.config.autoMineReach && Math.abs(p.getY() - feet.getY()) <= 1
+                    && p.getY() >= currentLayerY;
+            if ((reached || p.getY() > currentLayerY || plan != null && planIndex >= plan.size()) && d < near) {
+                near = d;
+                best = p;
+            }
+        }
+        return best;
     }
 
     private void doMine(Minecraft mc) {
@@ -881,13 +868,18 @@ public class AutoMine {
         BlockPos feet = new BlockPos(MathHelper.floor_double(mc.thePlayer.posX),
                 MathHelper.floor_double(mc.thePlayer.posY), MathHelper.floor_double(mc.thePlayer.posZ));
 
-        checkGhostBlocks(mc, feet);
+        checkStalled(mc);
         if (tick % 10 == 0) {
             findOre(mc, feet);
         }
 
         if (target == null || mc.theWorld.isAirBlock(target)) {
-            target = planTarget(mc);
+            target = redoTarget(mc, feet);
+            if (target != null) {
+                planIndexSince = System.currentTimeMillis();
+            } else {
+                target = planTarget(mc);
+            }
         }
 
         // Player Obstacle Avoidance: if another player is standing on target, skip it to avoid body conflict
@@ -1130,7 +1122,17 @@ public class AutoMine {
         // Mine-afstand: walk closer to the target block if farther than autoMineApproachDist,
         // otherwise halt movement keys and remain stationed at the configured distance.
         double approachDist = MassiveOsFreakyAddons.config.autoMineApproachDist;
-        if (distToTarget > approachDist && groundHolds(mc, target.getX() + 0.5, target.getZ() + 0.5, 1.5)) {
+        Vec3 past = null; // where to look to see the target past a block that is left alone
+        boolean hidden = false; // ...or there is nowhere from here: go closer
+        {
+            Vec3 from = mc.thePlayer.getPositionEyes(1f);
+            BlockPos first = firstHit(mc, from, new Vec3(target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5));
+            if (first != null && !first.equals(target) && unbreakableBlacklist.contains(first)) {
+                past = seenPart(mc, from, target);
+                hidden = past == null;
+            }
+        }
+        if ((distToTarget > approachDist || hidden) && groundHolds(mc, target.getX() + 0.5, target.getZ() + 0.5, 1.5)) {
             approach(mc, target.getX() + 0.5, target.getZ() + 0.5);
         } else {
             // Near enough, or the way nearer is over a hole: the block is within
@@ -1146,7 +1148,8 @@ public class AutoMine {
         if (losHit != null && losHit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
             BlockPos blocker = losHit.getBlockPos();
             if (blocker != null && !blocker.equals(target) && inBox(blocker)
-                    && blocker.getY() >= currentLayerY && !mc.theWorld.isAirBlock(blocker)) {
+                    && blocker.getY() >= currentLayerY && !mc.theWorld.isAirBlock(blocker)
+                    && !unbreakableBlacklist.contains(blocker)) {
                 effectiveTarget = blocker;
             }
         }
@@ -1159,7 +1162,13 @@ public class AutoMine {
 
         // Smooth camera aim at effective target block (clearing any Y-axis obstruction first)
         aimAt(mc, effectiveTarget);
-        leanToNext(mc, eyes, effectiveTarget);
+        if (past == null) {
+            leanToNext(mc, eyes, effectiveTarget);
+        } else if (effectiveTarget.equals(target)) {
+            double dx = past.xCoord - eyes.xCoord, dy = past.yCoord - eyes.yCoord, dz = past.zCoord - eyes.zCoord;
+            tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            tPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
+        }
 
         // Raytrace bypass: if aimed towards effective target within reach but raytrace hit non-box block or missed
         float yawDiff = Math.abs(MathHelper.wrapAngleTo180_float(tYaw - mc.thePlayer.rotationYaw));
@@ -1175,7 +1184,7 @@ public class AutoMine {
         // Hard layer guard: NEVER break a block below the working layer.
         boolean belowLayer = looked != null && looked.getY() < currentLayerY;
 
-        if (looked != null && inBox(looked) && !belowLayer
+        if (looked != null && inBox(looked) && !belowLayer && !unbreakableBlacklist.contains(looked)
                 && !mc.theWorld.isAirBlock(looked) && distToLooked <= (reach + 0.25)) {
             if (tick % 10 == 0) {
                 Pathfinder.log("[AutoMine-Mine] target=" + effectiveTarget + " looked=" + looked
@@ -1698,7 +1707,12 @@ public class AutoMine {
             nextBlockDelayUntil = System.currentTimeMillis() + 45 + rng.nextInt(65);
         }
         mining = pos;
+        net.minecraft.block.state.IBlockState was = mc.theWorld.getBlockState(pos);
+        boolean there = !mc.theWorld.isAirBlock(pos);
         mc.playerController.onPlayerDamageBlock(pos, side);
+        if (there && mc.theWorld.isAirBlock(pos)) {
+            echo.broke(pos, was);
+        }
         dug = mc.playerController.getIsHittingBlock() ? dug + 1 : 0;
         mc.thePlayer.swingItem();
     }
@@ -2438,6 +2452,7 @@ public class AutoMine {
      * menu, since the block has to be clicked in the world.
      */
     public static void beginPick(int mode, String what) {
+        MineGuide.stop();
         pickMode = mode;
         pendingCorner1 = null;
         Minecraft mc = Minecraft.getMinecraft();
@@ -2460,6 +2475,15 @@ public class AutoMine {
         }
     }
 
+    static boolean hasCorner() {
+        return pendingCorner1 != null;
+    }
+
+    /** Iron ore that has come into the bag since it was switched on. */
+    static int ironMined() {
+        return INSTANCE == null ? 0 : INSTANCE.ironGot;
+    }
+
     /** Cancels whatever was being picked. */
     public static void cancelPick() {
         pickMode = PICK_NONE;
@@ -2471,6 +2495,7 @@ public class AutoMine {
      * corners.
      */
     public static void beginSetArea() {
+        MineGuide.stop();
         pickMode = PICK_AREA;
         pendingCorner1 = null;
         Minecraft mc = Minecraft.getMinecraft();
@@ -3231,6 +3256,32 @@ public class AutoMine {
                 return;
             }
         }
+    }
+
+    private static BlockPos firstHit(Minecraft mc, Vec3 from, Vec3 to) {
+        // A little beyond, or a point on the surface is not hit.
+        Vec3 on = to.addVector((to.xCoord - from.xCoord) * 0.05, (to.yCoord - from.yCoord) * 0.05, (to.zCoord - from.zCoord) * 0.05);
+        MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(from, on, false, true, false);
+        return hit == null ? null : hit.getBlockPos();
+    }
+
+    /** A point on this block that can be seen from here, well inside a side, or null. The top first. */
+    private static Vec3 seenPart(Minecraft mc, Vec3 from, BlockPos b) {
+        double[] across = {0.5, 0.2, 0.8};
+        for (EnumFacing side : new EnumFacing[] {EnumFacing.UP, EnumFacing.WEST, EnumFacing.EAST, EnumFacing.NORTH, EnumFacing.SOUTH}) {
+            for (double u : across) {
+                for (double v : across) {
+                    double x = side.getFrontOffsetX() == 0 ? u : side.getFrontOffsetX() > 0 ? 1 : 0;
+                    double y = side.getFrontOffsetY() == 0 ? v : 1;
+                    double z = side.getFrontOffsetZ() == 0 ? (side.getFrontOffsetX() == 0 ? v : u) : side.getFrontOffsetZ() > 0 ? 1 : 0;
+                    Vec3 at = new Vec3(b.getX() + x, b.getY() + y, b.getZ() + z);
+                    if (b.equals(firstHit(mc, from, at))) {
+                        return at;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** Would the crosshair, turned this many degrees off the line, be on that block? */

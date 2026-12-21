@@ -25,6 +25,8 @@ import java.util.List;
 public class PathWalker {
 
     private static final double REACH = 2.0;
+    /** For a bot that has to stand on the very spot: two blocks off can be the other side of the wall. */
+    private static final double REACH_SPOT = 0.9;
     // Celle walks can be long, so let the search work harder than the miner's short hops.
     // The search is about five times cheaper per node than it was (Pathfinder rule 16), which is
     // what pays for three times the reach: 20000 nodes ran out before the far end of a long wall.
@@ -55,11 +57,47 @@ public class PathWalker {
     private static boolean pathSound;     // the route was whole when planned, so a break in it is news
     private static int misses;            // searches in a row that found nothing (spaces out the retries)
 
+    /** How the last walk ended. */
+    enum End { ARRIVED, STUCK, STOPPED }
+
+    private static End end = End.STOPPED;
+    /** Walking for another bot: no words about it, right up to the spot, and no jumping about on the crops. */
+    private static boolean errand;
+
+    static End end() {
+        return end;
+    }
+
+    static boolean onErrand() {
+        return active && errand;
+    }
+
+    private static double reach() {
+        return errand ? REACH_SPOT : REACH;
+    }
+
+    private static boolean there(double flatSq, double dy) {
+        return flatSq < reach() * reach() && Math.abs(dy) < (errand ? 1.5 : 3.0);
+    }
+
+    private static void stop(End how) {
+        stop();
+        end = how;
+    }
+
+    /** As walkTo, for a bot that goes on by itself when it is there. Look at end() once it is not active. */
+    static void errandTo(BlockPos g) {
+        walkTo(g);
+        errand = true;
+    }
+
     /** Start walking to a block (in the current world). */
     public static void walkTo(BlockPos g) {
         if (g == null) {
             return;
         }
+        errand = false;
+        end = End.STOPPED;
         goal = g;
         progressAt = System.currentTimeMillis();
         BotGuard.reset(Minecraft.getMinecraft());
@@ -130,16 +168,14 @@ public class PathWalker {
             double gdx = (goal.getX() + 0.5) - mc.thePlayer.posX;
             double gdz = (goal.getZ() + 0.5) - mc.thePlayer.posZ;
             double gdy = goal.getY() - mc.thePlayer.posY;
-            if (gdx * gdx + gdz * gdz < REACH * REACH && Math.abs(gdy) < 3.0) {
-                message(mc, "§aWalk to celle: ankommet.");
-                CelleFinder.clearTarget(); // stop showing the sign outline once we're there
-                stop();
+            if (there(gdx * gdx + gdz * gdz, gdy)) {
+                arrived(mc);
                 return;
             }
             if (!BaritoneIntegration.isPathing() && !BaritoneIntegration.hasPath()) {
                 if (System.currentTimeMillis() - progressAt > 2000) {
                     message(mc, "§cKunne ikke finde vej til cellen.");
-                    stop();
+                    stop(End.STUCK);
                     return;
                 }
             }
@@ -167,10 +203,8 @@ public class PathWalker {
         double gdx = (goal.getX() + 0.5) - mc.thePlayer.posX;
         double gdz = (goal.getZ() + 0.5) - mc.thePlayer.posZ;
         double gdy = goal.getY() - mc.thePlayer.posY;
-        if (gdx * gdx + gdz * gdz < REACH * REACH && Math.abs(gdy) < 3.0) {
-            message(mc, "§aWalk to celle: ankommet.");
-            CelleFinder.clearTarget(); // stop showing the sign outline once we're there
-            stop();
+        if (there(gdx * gdx + gdz * gdz, gdy)) {
+            arrived(mc);
             return;
         }
 
@@ -183,13 +217,13 @@ public class PathWalker {
         }
         if (now - bestGoalDistAt > 20000) {
             message(mc, "§cWalk to celle: sidder fast / kan ikke komme tættere på cellen.");
-            stop();
+            stop(End.STUCK);
             return;
         }
 
         BlockPos currentGoal = goal;
         BlockPos portalEntrance = null;
-        String targetCelleId = CelleFinder.getTarget();
+        String targetCelleId = errand ? null : CelleFinder.getTarget();
         CellePositions.Entry targetCelle = targetCelleId != null ? CellePositions.get(targetCelleId) : null;
         String targetGang = targetCelle != null ? targetCelle.gang : null;
 
@@ -265,13 +299,11 @@ public class PathWalker {
             // check at the top measures from the player and can disagree by a
             // hair, and then the walk was planned again every tick while the
             // player stood on its waypoint, two blocks from the celle.
-            BlockPos end = path.get(path.size() - 1);
-            if (currentGoal == goal && end.distanceSq(goal) <= REACH * REACH) {
-                double ex = end.getX() + 0.5 - mc.thePlayer.posX, ez = end.getZ() + 0.5 - mc.thePlayer.posZ;
+            BlockPos last = path.get(path.size() - 1);
+            if (currentGoal == goal && last.distanceSq(goal) <= reach() * reach()) {
+                double ex = last.getX() + 0.5 - mc.thePlayer.posX, ez = last.getZ() + 0.5 - mc.thePlayer.posZ;
                 if (ex * ex + ez * ez <= 0.35 * 0.35) {
-                    message(mc, "§aWalk to celle: ankommet.");
-                    CelleFinder.clearTarget();
-                    stop();
+                    arrived(mc);
                     return;
                 }
                 index = path.size() - 1; // ticked off from up to 0.8 away: walk it out
@@ -327,13 +359,14 @@ public class PathWalker {
         // asked to start a sprint than to keep one, so the FOV doesn't pump.
         boolean sprint = Pathfinder.sprintRoom(step, px, pz, sprinting);
         faceAndWalk(mc, step.getX() + 0.5, step.getZ() + 0.5, sprint,
-                sprint && Pathfinder.hopRoom(w, feet, step, px, pz), Pathfinder.hopStep(w, mc.thePlayer, feet, step));
+                sprint && !errand && Pathfinder.hopRoom(w, feet, step, px, pz), Pathfinder.hopStep(w, mc.thePlayer, feet, step));
     }
 
     /** Off the server: the celle it was walking to is not here any more. */
     @SubscribeEvent
     public void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         active = false;
+        end = End.STOPPED;
         path = null;
     }
 
@@ -342,7 +375,7 @@ public class PathWalker {
         long began = System.nanoTime();
         // Mid-hop, on a slab, against a fence: plan from the cell really stood in (Pathfinder rule 38).
         feet = Pathfinder.startCell(w, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ);
-        path = Pathfinder.findPath(w, feet, to, REACH, SEARCH_BUDGET, Pathfinder.safeFall(mc.thePlayer));
+        path = Pathfinder.findPath(w, feet, to, to == goal ? reach() : REACH, SEARCH_BUDGET, Pathfinder.safeFall(mc.thePlayer));
         lastSearch = now;
         index = 0;
         Pathfinder.log("[PathWalker-Path] " + feet + " -> " + to + ": "
@@ -403,8 +436,16 @@ public class PathWalker {
         sprinting = false;
     }
 
+    private void arrived(Minecraft mc) {
+        message(mc, "§aWalk to celle: ankommet.");
+        if (!errand) {
+            CelleFinder.clearTarget(); // stop showing the sign outline once we're there
+        }
+        stop(End.ARRIVED);
+    }
+
     private void message(Minecraft mc, String text) {
-        if (mc.thePlayer != null) {
+        if (mc.thePlayer != null && !errand) {
             Toasts.say(text);
         }
     }

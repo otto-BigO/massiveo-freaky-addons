@@ -253,6 +253,9 @@ public class CelleConfig {
     public Boolean autoMineFullLogOff = Boolean.TRUE;
     /** What Auto Mine draws in the world: 0 everything, 1 only the block and the iron, 2 nothing. */
     public Integer autoMineOutline = Integer.valueOf(0);
+    /** Switch off after this many minutes, or this much iron. 0 is never, as in the ones below. */
+    public int autoMineStopMinutes = 0;
+    public int autoMineStopIron = 0;
     /** The colours it is drawn in: an index into MineOverlay.THEMES. */
     public Integer autoMineOutlineTheme = Integer.valueOf(0);
     /** Only who to begin with. The list itself is StaffList, in a file of its own. */
@@ -503,9 +506,22 @@ public class CelleConfig {
 
     // Auto Fish Addon
     public boolean autoFishEnabled = false;
+    /** Ticks from a catch to the next cast. */
+    public int autoFishCastTicks = 20;
+    /** Seconds without a bite before it casts again. */
+    public int autoFishWaitSeconds = 40;
+    /** Leave a rod alone with this much of it left, in percent. 0 uses it up. */
+    public int autoFishRodPercent = 0;
+    public int autoFishStopMinutes = 0;
+    public int autoFishStopCount = 0;
+    public boolean autoFishStopFull = false;
 
     // Auto Crate Addon
     public boolean autoCrateEnabled = false;
+    /** Ticks between one crate and the next. */
+    public int autoCratePauseTicks = 0;
+    public int autoCrateStopCount = 0;
+    public boolean autoCrateStopFull = false;
 
     // Fast Mine Addon
     public boolean fastMineEnabled = false;
@@ -547,6 +563,21 @@ public class CelleConfig {
 
     // Farm Bot Addon
     public boolean farmBotEnabled = false;
+    /** The rest can be null: from a config that did not have them. All on then. */
+    public Boolean farmWheat = Boolean.TRUE;
+    public Boolean farmCarrots = Boolean.TRUE;
+    public Boolean farmPotatoes = Boolean.TRUE;
+    public Boolean farmWart = Boolean.TRUE;
+    public Boolean farmReplant = Boolean.TRUE;
+    public Boolean farmPickUp = Boolean.TRUE;
+    /** Walk between the places below when there is nothing left to do at one. */
+    public Boolean farmTravel = Boolean.TRUE;
+    /** Minutes between rounds. */
+    public int farmPauseMinutes = 5;
+    public List<FarmSpot> farmSpots = new ArrayList<FarmSpot>();
+    public int farmStopMinutes = 0;
+    public int farmStopCount = 0;
+    public boolean farmStopFull = false;
 
     /* The licence key, and the machine fingerprint it was tied to, used to live
        here. The fingerprint was an MD5 of the OS name, the OS architecture, the
@@ -976,7 +1007,18 @@ public class CelleConfig {
                 this.armorHudWarnPercent = loaded.armorHudWarnPercent > 0 ? loaded.armorHudWarnPercent : 10;
                 this.specialCelleIds = loaded.specialCelleIds != null ? loaded.specialCelleIds : new ArrayList<String>();
                 this.autoFishEnabled = loaded.autoFishEnabled;
+                this.autoFishCastTicks = loaded.autoFishCastTicks <= 0 ? 20 : Math.max(5, Math.min(100, loaded.autoFishCastTicks));
+                this.autoFishWaitSeconds = loaded.autoFishWaitSeconds <= 0 ? 40 : Math.max(20, Math.min(90, loaded.autoFishWaitSeconds));
+                this.autoFishRodPercent = Math.max(0, Math.min(50, loaded.autoFishRodPercent));
+                this.autoFishStopMinutes = Math.max(0, loaded.autoFishStopMinutes);
+                this.autoFishStopCount = Math.max(0, loaded.autoFishStopCount);
+                this.autoFishStopFull = loaded.autoFishStopFull;
+                this.autoMineStopMinutes = Math.max(0, loaded.autoMineStopMinutes);
+                this.autoMineStopIron = Math.max(0, loaded.autoMineStopIron);
                 this.autoCrateEnabled = loaded.autoCrateEnabled;
+                this.autoCratePauseTicks = Math.max(0, Math.min(200, loaded.autoCratePauseTicks));
+                this.autoCrateStopCount = Math.max(0, loaded.autoCrateStopCount);
+                this.autoCrateStopFull = loaded.autoCrateStopFull;
                 this.celleExpiryAlertsEnabled = loaded.celleExpiryAlertsEnabled;
                 this.playerEspEnabled = loaded.playerEspEnabled;
                 this.nameEspThroughWalls = loaded.nameEspThroughWalls != null ? loaded.nameEspThroughWalls : Boolean.TRUE;
@@ -990,6 +1032,18 @@ public class CelleConfig {
                 this.chestOrganizerEnabled = loaded.chestOrganizerEnabled;
                 this.playerLoggerEnabled = loaded.playerLoggerEnabled;
                 this.farmBotEnabled = loaded.farmBotEnabled;
+                this.farmWheat = loaded.farmWheat != null ? loaded.farmWheat : Boolean.TRUE;
+                this.farmCarrots = loaded.farmCarrots != null ? loaded.farmCarrots : Boolean.TRUE;
+                this.farmPotatoes = loaded.farmPotatoes != null ? loaded.farmPotatoes : Boolean.TRUE;
+                this.farmWart = loaded.farmWart != null ? loaded.farmWart : Boolean.TRUE;
+                this.farmReplant = loaded.farmReplant != null ? loaded.farmReplant : Boolean.TRUE;
+                this.farmPickUp = loaded.farmPickUp != null ? loaded.farmPickUp : Boolean.TRUE;
+                this.farmTravel = loaded.farmTravel != null ? loaded.farmTravel : Boolean.TRUE;
+                this.farmPauseMinutes = loaded.farmPauseMinutes <= 0 ? 5 : Math.min(120, loaded.farmPauseMinutes);
+                this.farmSpots = loaded.farmSpots != null ? loaded.farmSpots : new ArrayList<FarmSpot>();
+                this.farmStopMinutes = Math.max(0, loaded.farmStopMinutes);
+                this.farmStopCount = Math.max(0, loaded.farmStopCount);
+                this.farmStopFull = loaded.farmStopFull;
                 this.fastMineEnabled = loaded.fastMineEnabled;
                 this.friendEspEnabled = loaded.friendEspEnabled;
                 this.friendsList = loaded.friendsList != null ? loaded.friendsList : new HashSet<String>();

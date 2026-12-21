@@ -30,6 +30,8 @@ public class AutoCrate {
         }
     }
 
+    /** Crates opened since the game started. */
+    static int opened = 0;
     private int tickCooldown = 0;
     private boolean guiWasOpen = false;
 
@@ -63,7 +65,7 @@ public class AutoCrate {
         // If a chest GUI is currently open, we are watching the opening animation.
         if (mc.currentScreen instanceof GuiChest) {
             guiWasOpen = true;
-            tickCooldown = 1; // on to the next one as soon as the screen closes
+            tickCooldown = 1 + MassiveOsFreakyAddons.config.autoCratePauseTicks; // counted from when the screen closes
             return;
         }
 
@@ -74,6 +76,7 @@ public class AutoCrate {
         // GUI is closed. Handle transition from open to closed.
         if (guiWasOpen && mc.currentScreen == null) {
             guiWasOpen = false;
+            opened++;
         }
 
         // Handle active click cooldown

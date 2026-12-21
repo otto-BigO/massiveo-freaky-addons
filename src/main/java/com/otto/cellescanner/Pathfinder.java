@@ -229,6 +229,11 @@ import java.util.PriorityQueue;
  *     their low side; a jump is only for more (hopStep). Forward is held
  *     through turns up to 90 degrees, and never let go to end a sprint: a
  *     player holds W, they do not tap it.
+ * 47. A rung is reached from its own column. Standing on the edge above and
+ *     beside it is near enough by rule 8, so the whole ladder was ticked off
+ *     from up there, and the next waypoint was the floor of the shaft: the bot
+ *     walked off the edge to it. With a layer near the top it always did.
+ * 48. Through an open door (doorway).
  */
 public final class Pathfinder {
 
@@ -348,7 +353,29 @@ public final class Pathfinder {
         if (block == Blocks.ladder || block == Blocks.vine) {
             return true; // rule 1: thin-but-full-height box, but enterable
         }
-        return shapeTop(w, p, st) <= PASSABLE_MAX_HEIGHT;
+        return shapeTop(w, p, st) <= PASSABLE_MAX_HEIGHT
+                || block instanceof net.minecraft.block.BlockDoor && doorway(w, p);
+    }
+
+    /**
+     * Rule 48: an open door still stands in its cell, three sixteenths thick along
+     * one side, with room for a player past it. Which way it is turned says it all:
+     * free along the panel, and wall (or the other door of two) behind it and across.
+     * A shut door has the wall along its panel and is never this.
+     */
+    private static boolean doorway(World w, BlockPos p) {
+        if (SHAPE.isEmpty()) {
+            return false;
+        }
+        AxisAlignedBB panel = SHAPE.get(0);
+        boolean alongX = panel.maxX - panel.minX > panel.maxZ - panel.minZ;
+        BlockPos a = alongX ? p.west() : p.north(), b = alongX ? p.east() : p.south();
+        BlockPos c = alongX ? p.north() : p.west(), d = alongX ? p.south() : p.east();
+        return clearCell(w, a) && clearCell(w, b) && !clearCell(w, c) && !clearCell(w, d);
+    }
+
+    private static boolean clearCell(World w, BlockPos p) {
+        return shapeTop(w, p, w.getBlockState(p)) <= PASSABLE_MAX_HEIGHT;
     }
 
     // Rule 41: one reusable list; the search and the bots run on the client thread only.
@@ -1110,7 +1137,8 @@ public final class Pathfinder {
             double height = shapeTop(w, p, st); // rule 41
             boolean box = height >= 0.0, wide = shapeArea >= FLOOR_MIN_AREA;
             if (!hazard) { // rule 12: hazards are never free and never dug
-                if (ladder || height <= PASSABLE_MAX_HEIGHT) {
+                if (ladder || height <= PASSABLE_MAX_HEIGHT
+                        || block instanceof net.minecraft.block.BlockDoor && doorway(w, p)) { // rule 48: asked last, it measures again
                     f |= FREE;
                 }
                 if (mining && AutoMine.mayDig(p) && block != Blocks.barrier && block != Blocks.bedrock) {
@@ -1289,6 +1317,9 @@ public final class Pathfinder {
             BlockPos wp = path.get(j);
             if (climbing && wp.getY() > py && (wp.getX() != at.getX() || wp.getZ() != at.getZ()) && !isLadder(w, wp)) {
                 continue; // rule 32: beside the ground it is getting off onto is not on it
+            }
+            if (!climbing && wp.getY() < py - 0.5 && isLadder(w, wp) && (wp.getX() != at.getX() || wp.getZ() != at.getZ())) {
+                continue; // rule 47: on the edge above a ladder is not on the ladder
             }
             double dx = (wp.getX() + 0.5) - px;
             double dz = (wp.getZ() + 0.5) - pz;

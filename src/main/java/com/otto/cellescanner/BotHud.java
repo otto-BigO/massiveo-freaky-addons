@@ -57,6 +57,7 @@ public class BotHud {
     private static int counter(String bot) {
         if ("Farm Bot".equals(bot)) return FarmBot.harvested;
         if ("Auto Fish".equals(bot)) return AutoFish.caught;
+        if ("Auto Crate".equals(bot)) return AutoCrate.opened;
         if ("Celle Buyer".equals(bot)) return CelleBuyer.getBoughtCount();
         return -1;
     }
@@ -67,7 +68,11 @@ public class BotHud {
             return Lang.t(AutoMine.statusLine()) + ", " + AutoMine.ironInBag() + " " + Lang.t("jern")
                     + (left < 0 ? "" : ", " + Lang.t("hakke") + " " + left + "%");
         }
-        if ("Farm Bot".equals(bot)) return count + " " + Lang.t("høstet");
+        if ("Farm Bot".equals(bot)) {
+            String to = FarmBot.goingTo();
+            return count + " " + Lang.t("høstet") + (to == null ? "" : ", " + Lang.t("på vej til") + " " + to);
+        }
+        if ("Auto Crate".equals(bot)) return count + " " + Lang.t("åbnet");
         if ("Auto Fish".equals(bot)) return count + " " + Lang.t("fanget");
         if ("Celle Buyer".equals(bot)) {
             String id = CelleBuyer.currentTargetId;

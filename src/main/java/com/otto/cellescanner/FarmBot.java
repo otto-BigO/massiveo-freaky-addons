@@ -33,6 +33,12 @@ public class FarmBot {
     private boolean wasOn = false;
     /** Crops broken since the game started; the bot HUD counts from when it was switched on. */
     static int harvested = 0;
+    private static final FarmRound round = new FarmRound();
+
+    static String goingTo() {
+        return round.goingTo();
+    }
+
     private BlockPos targetCrop = null;
     private BlockPos replantPos = null;
     private net.minecraft.item.Item seedItem = null;
@@ -56,11 +62,18 @@ public class FarmBot {
             if (wasOn) {
                 wasOn = false;
                 AutoEat.stop(mc);
+                round.forget();
             }
             cleanup();
             return;
         }
         wasOn = true;
+        if (round.walking(mc)) {
+            return; // the walk has the keys, and eats on the way
+        }
+        if (!MassiveOsFreakyAddons.config.farmBotEnabled) {
+            return; // the walk was called off
+        }
 
         // Only run when no menu/GUI screen is open
         if (mc.currentScreen != null && !(mc.currentScreen instanceof net.minecraft.client.gui.GuiChat)) {
@@ -142,7 +155,7 @@ public class FarmBot {
             mc.playerController.clickBlock(targetCrop, hit.sideHit);
             harvested++;
             mc.thePlayer.swingItem();
-            replantPos = targetCrop;
+            replantPos = Boolean.FALSE.equals(MassiveOsFreakyAddons.config.farmReplant) ? null : targetCrop;
             targetCrop = null;
             workTicks = 0;
             aimedTicks = 0;
@@ -161,6 +174,7 @@ public class FarmBot {
         BlockPos crop = findCrop(mc.theWorld, mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, skipped.keySet());
         if (crop != null) {
             stopWalk(mc);
+            round.busy();
             targetCrop = crop;
             workTicks = 0;
             aimedTicks = 0;
@@ -170,7 +184,14 @@ public class FarmBot {
         // 4. Nothing to harvest: walk over what is lying on the ground, so it is
         //    picked up rather than left. Real keys (W, and sneak so it never walks
         //    off into the water), and only to things on this side of the walls.
-        pickUp(mc, now);
+        if (!Boolean.FALSE.equals(MassiveOsFreakyAddons.config.farmPickUp)) {
+            pickUp(mc, now);
+        }
+        if (item != null) {
+            round.busy();
+        } else {
+            round.idle(mc, now);
+        }
     }
 
     private boolean walking = false;
@@ -394,7 +415,7 @@ public class FarmBot {
                     int away = Math.abs(rx) <= ROOM && Math.abs(rz) <= ROOM ? steps[rx + ROOM][rz + ROOM] : -1;
                     boolean inside = away >= 0 && away <= ROOM;
                     if (inside && distSq <= 4.5 * 4.5) {
-                        if (!skip.contains(p) && isFullyGrownCrop(w, p)) {
+                        if (!skip.contains(p) && isFullyGrownCrop(w, p) && wanted(w.getBlockState(p).getBlock())) {
                             if (distSq < bestDistSq) {
                                 bestDistSq = distSq;
                                 bestPos = p;
@@ -405,6 +426,12 @@ public class FarmBot {
             }
         }
         return bestPos;
+    }
+
+    private static boolean wanted(Block b) {
+        CelleConfig c = MassiveOsFreakyAddons.config;
+        return c == null || !Boolean.FALSE.equals(b == Blocks.wheat ? c.farmWheat : b == Blocks.carrots ? c.farmCarrots
+                : b == Blocks.potatoes ? c.farmPotatoes : c.farmWart);
     }
 
     static boolean isFullyGrownCrop(World world, BlockPos pos) {

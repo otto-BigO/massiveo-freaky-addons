@@ -106,8 +106,21 @@ public class BotGameTest {
         scenarios.add(new OpenField());
         scenarios.add(new DownTheLadder());
         scenarios.add(new MineRoundTrip());
+        scenarios.add(new RimStart(32.5, -683.5, 46));
+        scenarios.add(new RimStart(33.5, -686.5, 46));
+        scenarios.add(new RimStart(33.5, -681.5, 54));
+        scenarios.add(new RimStart(45.5, -686.5, 54));
+        for (String kind : new String[] {"top", "deep", "empty", "ladder"}) {
+            scenarios.add(new Reset(kind));
+        }
+        if (!Edition.LITE) {
+            scenarios.add(new FarmPlaces());
+            scenarios.add(new Guide());
+            scenarios.add(new OwnCelle());
+        }
         scenarios.add(new TrappedInAPit());
         scenarios.add(new TwoLayers());
+        scenarios.add(new Ghosts());
         scenarios.add(new LayerWithPits());
         scenarios.add(new FellInAHole());
         scenarios.add(new DeepShaft());
@@ -642,6 +655,449 @@ public class BotGameTest {
     }
 
     /**
+     * The mine is filled up again: with the bot on the top layer, deep down, idle in
+     * an empty mine, and on its way up the ladder. On the top layer five blocks are put
+     * back one at a time first, which is no reset.
+     */
+    private static final class Reset extends Scenario {
+        private final String kind;
+        private int before, singles, filledAt = -1, seenAt = -1, idle;
+        private WorldServer world;
+        private EntityPlayerMP player;
+
+        Reset(String kind) {
+            this.kind = kind;
+        }
+
+        String name() {
+            return "mine: reset " + kind;
+        }
+
+        private boolean ladder() {
+            return "ladder".equals(kind);
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            world = ws;
+            player = mp;
+            int top = "top".equals(kind) ? 60 : "empty".equals(kind) ? 42 : 46;
+            mine(ws, top);
+            if (top == 42) {
+                fill(ws, 40, 42, -685, 55, 42, -683, air());
+            }
+            place(mp, 36.5, top + 1, -683.5, ladder());
+        }
+
+        void begin(Minecraft mc) {
+            before = AutoMine.refills;
+            MassiveOsFreakyAddons.config.autoMineEnabled = true;
+        }
+
+        private boolean ready(Minecraft mc, int ticks) {
+            if ("top".equals(kind)) {
+                int gone = air(mc, 34, 60, -685, 55, 60, -683);
+                if (gone >= 15 && singles < 5 && ticks % 15 == 0) {
+                    singles++;
+                    put(1);
+                }
+                return singles == 5 && gone >= 25;
+            }
+            if ("deep".equals(kind)) {
+                return air(mc, 34, 46, -685, 55, 46, -683) >= 20;
+            }
+            if ("empty".equals(kind)) {
+                return air(mc, 34, 42, -685, 55, 42, -683) == 66 && ++idle > 60;
+            }
+            return mc.thePlayer.isOnLadder() && mc.thePlayer.posY > 52;
+        }
+
+        /** This many blocks of the top layer back, or with 0 all of the mine, and the player up on the rim. */
+        private void put(final int some) {
+            MinecraftServer.getServer().addScheduledTask(new Runnable() {
+                public void run() {
+                    int n = 0;
+                    for (int x = 34; x <= 55 && some > 0; x++) {
+                        BlockPos p = new BlockPos(x, 60, -685);
+                        if (world.isAirBlock(p) && player.getDistanceSq(p) > 9 && n++ < some) {
+                            world.setBlockState(p, Blocks.cobblestone.getDefaultState(), 2);
+                        }
+                    }
+                    if (some == 0) {
+                        if ("top".equals(kind)) {
+                            player.addChatMessage(new net.minecraft.util.ChatComponentText("cmine1 resetter!"));
+                        }
+                        if (!ladder()) {
+                            player.playerNetServerHandler.setPlayerLocation(player.posX, 61, -686.5, 0f, 0f);
+                        }
+                        fill(world, 34, 42, -685, 55, 60, -683, Blocks.cobblestone.getDefaultState());
+                    }
+                }
+            });
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watch(mc);
+            if (ticks == 20) {
+                before = AutoMine.refills; // the course being built was a refill of the one before it
+            }
+            if (ticks <= 20) {
+                return null;
+            }
+            int seen = AutoMine.refills - before;
+            if (filledAt < 0) {
+                if (seen > 0) {
+                    return "FAIL  saw a reset that was not there, " + singles + " put back. " + where(mc);
+                }
+                if (ready(mc, ticks)) {
+                    filledAt = ticks;
+                    put(0);
+                }
+                return null;
+            }
+            if (seenAt < 0 && seen > 0) {
+                seenAt = ticks;
+            }
+            if (seenAt < 0 && ticks - filledAt > 60) {
+                return "FAIL  did not see it. " + where(mc);
+            }
+            boolean on = ladder() ? eyeDist(mc, DEPOSIT) <= 3.3 : air(mc, 34, 60, -685, 55, 60, -683) >= 10;
+            if (seenAt < 0 || !on) {
+                return null;
+            }
+            boolean ok = seen == 1 && seenAt - filledAt <= 20 && mc.thePlayer.getHealth() >= 20f;
+            return (ok ? "PASS" : "FAIL") + String.format("  seen after %.2fs (%d times), at work again %.1fs after it, health %.0f",
+                    (seenAt - filledAt) / 20.0, seen, (ticks - filledAt) / 20.0, mc.thePlayer.getHealth());
+        }
+
+        String where(Minecraft mc) {
+            return (filledAt < 0 ? "Never got to the reset. " : "") + super.where(mc);
+        }
+
+        int timeout() {
+            return 20 * 90;
+        }
+    }
+
+    /**
+     * Farm Bot with three places: its own celle, one with the door shut in the middle,
+     * and one with the door open. It has to get past the shut one, harvest the last,
+     * and stop at ten harvested.
+     */
+    private static final class FarmPlaces extends Scenario {
+        private static final int[] ROOMS = {83, 93, 103};
+        private List<FarmSpot> was;
+        private int minutes, count, from, at0;
+        private double highest;
+
+        String name() {
+            return "farm: next celle";
+        }
+
+        private static void door(WorldServer ws, int x, boolean open) {
+            IBlockState d = Blocks.oak_door.getDefaultState().withProperty(net.minecraft.block.BlockDoor.FACING, EnumFacing.SOUTH)
+                    .withProperty(net.minecraft.block.BlockDoor.OPEN, open);
+            ws.setBlockState(new BlockPos(x, 61, -654), d, 2);
+            ws.setBlockState(new BlockPos(x, 62, -654),
+                    d.withProperty(net.minecraft.block.BlockDoor.HALF, net.minecraft.block.BlockDoor.EnumDoorHalf.UPPER), 2);
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 76, 58, -664, 110, 60, -646, stone());
+            fill(ws, 76, 61, -664, 110, 66, -646, air());
+            for (int x : ROOMS) {
+                fill(ws, x - 3, 61, -660, x + 3, 63, -654, stone());
+                fill(ws, x - 2, 61, -659, x + 2, 63, -655, air());
+                fill(ws, x - 2, 60, -659, x + 2, 60, -659, Blocks.farmland.getDefaultState().withProperty(net.minecraft.block.BlockFarmland.MOISTURE, 7));
+                fill(ws, x - 2, 61, -659, x + 2, 61, -659, Blocks.wheat.getDefaultState().withProperty(net.minecraft.block.BlockCrops.AGE, 7));
+                door(ws, x, x != 93);
+            }
+            place(mp, 83.5, 61, -656.5, false);
+            mp.inventory.mainInventory[1] = new ItemStack(Items.wheat_seeds, 32);
+            mp.sendContainerToPlayer(mp.inventoryContainer);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            was = c.farmSpots;
+            minutes = c.farmStopMinutes;
+            count = c.farmStopCount;
+            c.farmSpots = new ArrayList<FarmSpot>();
+            FarmRound.addHere();
+            for (int x : new int[] {93, 103}) {
+                c.farmSpots.add(new FarmSpot("Celle " + x, new BlockPos(x, 61, -657), 0, CelleScanner.server()));
+            }
+            c.farmStopMinutes = 0;
+            c.farmStopCount = 10;
+            from = FarmBot.harvested;
+            c.farmBotEnabled = true;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.farmBotEnabled = false;
+            c.farmSpots = was;
+            c.farmStopMinutes = minutes;
+            c.farmStopCount = count;
+            c.save();
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watch(mc);
+            highest = Math.max(highest, mc.thePlayer.posY);
+            int got = FarmBot.harvested - from;
+            if (at0 == 0 && got == 5) {
+                at0 = ticks;
+            }
+            if (MassiveOsFreakyAddons.config.farmBotEnabled) {
+                return null;
+            }
+            boolean there = Math.abs(mc.thePlayer.posX - 103.5) < 3;
+            return (got == 10 && there && highest < 61.3 ? "PASS" : "FAIL") + String.format(
+                    "  own celle in %.1fs, past the shut door and done with the next at %.1fs, %d harvested, stopped by itself, highest %.2f. ",
+                    at0 / 20.0, ticks / 20.0, got, highest) + where(mc);
+        }
+
+        String where(Minecraft mc) {
+            return FarmBot.harvested - from + " harvested, going to " + FarmBot.goingTo() + ". " + super.where(mc);
+        }
+
+        int timeout() {
+            return 20 * 80;
+        }
+    }
+
+    /**
+     * Two sold celler side by side, one of them your own. Yours has the violet label
+     * and nothing else, the other its orange box. With the violet labels off it is an
+     * ordinary celle again.
+     */
+    private static final class OwnCelle extends Scenario {
+        private final StringBuilder wrong = new StringBuilder();
+        private final List<String> mine = new ArrayList<String>();
+        private boolean enabled, esp, labels, violet;
+        private int min, max;
+        private double far;
+        private String block;
+
+        String name() {
+            return "full: own celle label";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 76, 58, -664, 92, 60, -646, stone());
+            fill(ws, 76, 61, -664, 92, 66, -646, air());
+            fill(ws, 78, 61, -661, 90, 64, -661, stone());
+            String[] ids = {"C1413", "C1414"};
+            for (int i = 0; i < 2; i++) {
+                BlockPos p = new BlockPos(82 + i * 4, 62, -660);
+                ws.setBlockState(p, Blocks.wall_sign.getDefaultState().withProperty(net.minecraft.block.BlockWallSign.FACING, EnumFacing.SOUTH), 2);
+                net.minecraft.tileentity.TileEntitySign t = (net.minecraft.tileentity.TileEntitySign) ws.getTileEntity(p);
+                String[] said = {"SOLGT", "Otto", ids[i], "Tilbage: 1t 40m"};
+                for (int k = 0; k < 4; k++) {
+                    t.signText[k] = new net.minecraft.util.ChatComponentText(said[k]);
+                }
+                t.markDirty();
+                ws.markBlockForUpdate(p);
+            }
+            mp.playerNetServerHandler.setPlayerLocation(84.5, 61, -655.5, 180f, 0f);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            enabled = c.enabled;
+            esp = c.espEnabled;
+            labels = c.espLabels;
+            violet = c.mineCellerEspEnabled;
+            min = c.minHours;
+            max = c.maxHours;
+            far = c.espMaxDistance;
+            block = c.celleBlock;
+            mine.addAll(c.myCelleIds);
+            c.enabled = c.espEnabled = c.espLabels = c.mineCellerEspEnabled = true;
+            c.minHours = 0;
+            c.maxHours = 24;
+            c.espMaxDistance = 0;
+            c.celleBlock = "";
+            c.myCelleIds.clear();
+            c.myCelleIds.add("c1413");
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.enabled = enabled;
+            c.espEnabled = esp;
+            c.espLabels = labels;
+            c.mineCellerEspEnabled = violet;
+            c.minHours = min;
+            c.maxHours = max;
+            c.espMaxDistance = far;
+            c.celleBlock = block;
+            c.myCelleIds.clear();
+            c.myCelleIds.addAll(mine);
+        }
+
+        /** The celler given an orange or green box in the last frame. */
+        @SuppressWarnings("unchecked")
+        private static String boxed() {
+            try {
+                java.lang.reflect.Field e = MassiveOsFreakyAddons.class.getDeclaredField("esp");
+                e.setAccessible(true);
+                java.lang.reflect.Field v = CelleEsp.class.getDeclaredField("visible");
+                v.setAccessible(true);
+                java.util.TreeSet<String> ids = new java.util.TreeSet<String>();
+                for (Celle c : (List<Celle>) v.get(e.get(null))) {
+                    ids.add(c.celleId.toUpperCase());
+                }
+                return ids.toString();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            if (ticks == 80) {
+                if (!"[C1414]".equals(boxed())) {
+                    wrong.append("boxed with the violet label on: ").append(boxed()).append(". ");
+                }
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "full-6-own-celle.png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                MassiveOsFreakyAddons.config.mineCellerEspEnabled = false;
+            }
+            if (ticks < 120) {
+                return null;
+            }
+            if (!"[C1413, C1414]".equals(boxed())) {
+                wrong.append("boxed with it off: ").append(boxed()).append(". ");
+            }
+            return wrong.length() == 0 ? "PASS  only the violet label on your own, the box is back with it off" : "FAIL  " + wrong;
+        }
+
+        int timeout() {
+            return 20 * 15;
+        }
+    }
+
+    /** The mine guide, with right-clicks sent the way the game sends them. */
+    private static final class Guide extends Scenario {
+        private final StringBuilder wrong = new StringBuilder();
+        private int index;
+
+        String name() {
+            return "full: the mine guide";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 54);
+            place(mp, 45.5, 61, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            index = c.mineProfileIndex;
+            c.mineProfiles.add(new MineProfile("Guidemine"));
+            c.mineProfileIndex = c.mineProfiles.size() - 1;
+            MineGuide.start();
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MineGuide.stop();
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.mineProfiles.remove(c.mineProfiles.size() - 1);
+            c.mineProfileIndex = index;
+            c.mineAreaSet = false; // the default mine again, for the courses after this one
+            c.save();
+            AutoMine.invalidatePlan();
+        }
+
+        private void expect(boolean ok, String what) {
+            if (!ok) {
+                wrong.append(wrong.length() == 0 ? "" : "; ").append(what);
+            }
+        }
+
+        private static void click(Minecraft mc, int x, int y, int z) {
+            try {
+                net.minecraftforge.client.event.MouseEvent e = new net.minecraftforge.client.event.MouseEvent();
+                for (String f : new String[] {"button", "buttonstate"}) {
+                    java.lang.reflect.Field one = e.getClass().getField(f);
+                    one.setAccessible(true);
+                    one.set(e, "button".equals(f) ? (Object) Integer.valueOf(1) : (Object) Boolean.TRUE);
+                }
+                mc.inGameHasFocus = true;
+                mc.objectMouseOver = new net.minecraft.util.MovingObjectPosition(new net.minecraft.util.Vec3(x, y, z), EnumFacing.UP, new BlockPos(x, y, z));
+                AutoMine.INSTANCE.onMouseInput(e);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            MineProfile p = MassiveOsFreakyAddons.config.activeMineProfile();
+            if (ticks == 20) {
+                expect(AutoMine.pickMode == AutoMine.PICK_AREA, "did not begin with the area");
+                MineGuide.skip();
+                expect(AutoMine.pickMode == AutoMine.PICK_AREA, "the area could be skipped");
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "full-3-guide.png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                click(mc, 34, 60, -685);
+                click(mc, 55, 42, -683);
+                expect(p.areaSet && AutoMine.pickMode == AutoMine.PICK_SHOP, "the area did not lead on to the pickaxe sign");
+                click(mc, 40, 60, -690);
+                expect(p.shopSet && AutoMine.pickMode == AutoMine.PICK_DEPOSIT, "the pickaxe sign did not lead on to the bin");
+                MineGuide.skip();
+                expect(!p.depositSet && p.noDeposit && AutoMine.pickMode == AutoMine.PICK_IRON, "skipping the bin did not lead on to the iron");
+                click(mc, 42, 60, -690);
+                expect(p.ironSet && !MineGuide.on() && AutoMine.pickMode == AutoMine.PICK_NONE, "it did not end after the iron");
+            }
+            return ticks < 40 ? null : (wrong.length() == 0 ? "PASS  " : "FAIL  " + wrong + ". ") + p.configuredCount() + " of 4 set, the bin skipped";
+        }
+
+        int timeout() {
+            return 20 * 10;
+        }
+    }
+
+    /** Auto Mine switched on up on the rim, right beside the ladder: down the ladder, not down the shaft. */
+    private static final class RimStart extends Scenario {
+        private final double x, z;
+        private final int top;
+        private float lowest = 20f;
+
+        RimStart(double x, double z, int top) {
+            this.x = x;
+            this.z = z;
+            this.top = top;
+        }
+
+        String name() {
+            return "mine: rim start " + (int) x + " " + (int) z;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, top);
+            place(mp, x, 61, z, false);
+        }
+
+        void begin(Minecraft mc) {
+            MassiveOsFreakyAddons.config.autoMineEnabled = true;
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watch(mc);
+            lowest = Math.min(lowest, mc.thePlayer.getHealth());
+            if (air(mc, 34, top, -685, 55, top, -683) < 3) {
+                return null;
+            }
+            return (lowest >= 20f ? "PASS" : "FAIL  fell.") + String.format("  mining after %.1fs, health never under %.0f", ticks / 20.0, lowest);
+        }
+
+        int timeout() {
+            return 20 * 60;
+        }
+    }
+
+    /**
      * Auto Mine with a full bag at the bottom of a 1x1 pit five deep inside the
      * mine. No way out by air, so it has to dig one, then go and deposit.
      */
@@ -714,6 +1170,7 @@ public class BotGameTest {
      */
     private static final class TwoLayers extends HoleScenario {
         private int firstDone = -1;
+        private final int before = ghosts();
 
         String name() {
             return "mine: two clean layers";
@@ -732,7 +1189,8 @@ public class BotGameTest {
                 firstDone = ticks;
             }
             if (second >= 20) {
-                return String.format("PASS  first layer in %.1fs, 20 blocks into the second %.1fs later, "
+                return (ghosts() == before ? "PASS" : "FAIL  " + (ghosts() - before) + " ghosts where there are none.")
+                        + String.format("  first layer in %.1fs, 20 blocks into the second %.1fs later, "
                         + "%.1f blocks a minute overall", firstDone / 20.0, (ticks - firstDone) / 20.0,
                         (first + second) * 1200.0 / ticks);
             }
@@ -744,6 +1202,128 @@ public class BotGameTest {
 
         int timeout() {
             return 20 * 150;
+        }
+    }
+
+    /** How many ghosts Auto Mine says it has met, or -1 for a version that does not count them. */
+    private static int ghosts() {
+        try {
+            java.lang.reflect.Field f = AutoMine.class.getDeclaredField("ghosts");
+            f.setAccessible(true);
+            return f.getInt(null);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * A server that does not go along with every block, 200 ms away. One break in
+     * eight it never hears of: gone here, still there. One in eight it puts back.
+     * Both only the first time. And one block it always puts back.
+     */
+    private static final class Ghosts extends HoleScenario {
+        private static final BlockPos GUARDED = new BlockPos(44, 46, -684);
+        private final java.util.Set<BlockPos> refused = java.util.Collections.synchronizedSet(new java.util.HashSet<BlockPos>());
+        private volatile int silent, back, guarded;
+        private io.netty.channel.Channel line;
+        private WorldServer world;
+        private int before, inside, tickLeft = -1;
+
+        String name() {
+            return "mine: ghost blocks";
+        }
+
+        void build(final WorldServer ws, EntityPlayerMP mp) {
+            world = ws;
+            mine(ws, 46);
+            place(mp, 35.5, 47, -683.5, false);
+            line = mp.playerNetServerHandler.getNetworkManager().channel();
+            line.pipeline().addBefore("packet_handler", "ghosts", new io.netty.channel.ChannelDuplexHandler() {
+                @Override
+                public void channelRead(io.netty.channel.ChannelHandlerContext ctx, Object msg) throws Exception {
+                    if (msg instanceof net.minecraft.network.play.client.C07PacketPlayerDigging) {
+                        net.minecraft.network.play.client.C07PacketPlayerDigging d = (net.minecraft.network.play.client.C07PacketPlayerDigging) msg;
+                        if (d.getStatus() == net.minecraft.network.play.client.C07PacketPlayerDigging.Action.STOP_DESTROY_BLOCK) {
+                            BlockPos p = d.getPosition();
+                            int h = Math.abs(p.getX() * 7 + p.getZ() * 13 + p.getY()) % 8;
+                            boolean always = GUARDED.equals(p);
+                            if (always || h < 2 && refused.add(p)) {
+                                if (always) {
+                                    guarded++;
+                                } else if (h == 0) {
+                                    silent++;
+                                } else {
+                                    back++;
+                                }
+                                if (always || h == 1) {
+                                    ctx.pipeline().write(new net.minecraft.network.play.server.S23PacketBlockChange(ws, p));
+                                    ctx.pipeline().flush();
+                                }
+                                return;
+                            }
+                        }
+                    }
+                    super.channelRead(ctx, msg);
+                }
+
+                @Override
+                public void write(final io.netty.channel.ChannelHandlerContext ctx, final Object msg,
+                                  final io.netty.channel.ChannelPromise promise) throws Exception {
+                    if (msg instanceof net.minecraft.network.play.server.S23PacketBlockChange
+                            || msg instanceof net.minecraft.network.play.server.S22PacketMultiBlockChange) {
+                        ctx.executor().schedule(new Runnable() {
+                            public void run() {
+                                ctx.writeAndFlush(msg, promise);
+                            }
+                        }, 200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                        return;
+                    }
+                    super.write(ctx, msg, promise);
+                }
+            });
+        }
+
+        void begin(Minecraft mc) {
+            before = ghosts();
+            super.begin(mc);
+        }
+
+        private int left(int y) {
+            int n = 0;
+            for (int x = 34; x <= 55; x++) {
+                for (int z = -685; z <= -683; z++) {
+                    n += world.isAirBlock(new BlockPos(x, y, z)) ? 0 : 1;
+                }
+            }
+            return n;
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watchHoles(mc);
+            BlockPos feet = new BlockPos(mc.thePlayer);
+            inside += world.isAirBlock(feet) && world.isAirBlock(feet.up()) ? 0 : 1;
+            int upper = left(46), lower = 66 - left(45);
+            if (tickLeft < 0 && upper <= 1) {
+                tickLeft = ticks;
+            }
+            if (lower < 25 && ticks < timeout() - 1) {
+                return null;
+            }
+            int seen = ghosts() - before;
+            // Stepping into a fresh hole before the answer is back cannot be helped: not for long, though.
+            boolean ok = upper == 1 && inside <= 10 && seen <= silent + back + guarded && seen >= silent + back + guarded - 2 && guarded <= 8 && lower >= 25;
+            return (ok ? "PASS  " : "FAIL  ") + String.format("the server still has %d of 66 on the layer (1 is guarded), clear after %.1fs, "
+                    + "%d on the next by %.1fs. %d refused in silence, %d put back, the guarded one tried %d times. %d noticed, %d ticks inside a block",
+                    upper, tickLeft / 20.0, lower, ticks / 20.0, silent, back, guarded, seen, inside);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            line.pipeline().remove("ghosts");
+        }
+
+        int timeout() {
+            return 20 * 100;
         }
     }
 

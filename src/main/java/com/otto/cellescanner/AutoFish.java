@@ -37,6 +37,15 @@ public class AutoFish {
     private boolean hadBobberLastTick = false;
     private int castDelayTicks = -1;
 
+    /** A rod with more left of it than it is told to leave. */
+    private static boolean goodRod(ItemStack s) {
+        if (s == null || s.getItem() != Items.fishing_rod) {
+            return false;
+        }
+        int keep = MassiveOsFreakyAddons.config.autoFishRodPercent, most = s.getMaxDamage();
+        return keep <= 0 || most <= 0 || (most - s.getItemDamage()) * 100 > keep * most;
+    }
+
     private void rightClick() {
         try {
             if (rightClickMethod != null) {
@@ -72,11 +81,11 @@ public class AutoFish {
         }
 
         ItemStack held = mc.thePlayer.getHeldItem();
-        if (held == null || held.getItem() != Items.fishing_rod) {
+        if (!goodRod(held)) {
             int rodSlot = -1;
             for (int i = 0; i < 9; i++) {
                 ItemStack stack = mc.thePlayer.inventory.mainInventory[i];
-                if (stack != null && stack.getItem() == Items.fishing_rod) {
+                if (goodRod(stack)) {
                     rodSlot = i;
                     break;
                 }
@@ -88,7 +97,9 @@ public class AutoFish {
             } else {
                 MassiveOsFreakyAddons.config.autoFishEnabled = false;
                 MassiveOsFreakyAddons.config.save();
-                Toasts.say(net.minecraft.util.EnumChatFormatting.RED + "[Massiveo's addons] Du har ingen fiskestang i dit hotbar! Auto-Fish deaktiveret.");
+                Toasts.say(net.minecraft.util.EnumChatFormatting.RED + (held != null && held.getItem() == Items.fishing_rod
+                        ? "[Massiveo's addons] Fiskestangen er næsten slidt op, og der er ikke en til. Auto-Fish deaktiveret."
+                        : "[Massiveo's addons] Du har ingen fiskestang i dit hotbar! Auto-Fish deaktiveret."));
                 hadBobberLastTick = false;
                 castDelayTicks = -1;
                 return;
@@ -125,10 +136,10 @@ public class AutoFish {
             }
         } else {
             // Bobber is out. Check for timeout (stuck on block / missed splash)
-            if (now - bobberSpawnTime > 40000L) { // 40 seconds max
+            if (now - bobberSpawnTime > MassiveOsFreakyAddons.config.autoFishWaitSeconds * 1000L) {
                 rightClick(); // reel in
                 lastRightClickTime = now;
-                castDelayTicks = 20; // 1 second recast delay
+                castDelayTicks = MassiveOsFreakyAddons.config.autoFishCastTicks;
             }
         }
     }
@@ -157,7 +168,7 @@ public class AutoFish {
                     rightClick();
                     caught++;
                     lastRightClickTime = System.currentTimeMillis();
-                    castDelayTicks = 20; // Wait 20 ticks (1 second) before recasting
+                    castDelayTicks = MassiveOsFreakyAddons.config.autoFishCastTicks;
                 }
             }
         }

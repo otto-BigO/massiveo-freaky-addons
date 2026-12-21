@@ -62,6 +62,8 @@ final class HubList {
                 .tab("Mine")
                 .with(whichMine())
                 .with(new Hub.Field("Navn", 24, () -> mine().displayName(), HubList::renameMine))
+                .with(new Hub.Button("Guide", () -> "Start", MineGuide::start, true)
+                        .hint("Viser dig de fire steder herunder, et ad gangen."))
                 .with(pick("Område", () -> mine().areaSet, AutoMine::beginSetArea, HubList::clearArea)
                         .hint("Højreklik to modsatte hjørner af minen."))
                 .with(pick("Hakke-skilt", () -> mine().shopSet,
@@ -82,7 +84,8 @@ final class HubList {
                 .with(new Hub.Choice("Fuld af jern", () -> on(c().autoMineFullLogOff) ? "Log af" : "Stop",
                         d -> save(() -> c().autoMineFullLogOff = !on(c().autoMineFullLogOff)))
                         .hint("Når der ikke er plads til mere, og ingen kiste."))
-                .with(button("Ny mine", "Opret", HubList::newMine))
+                .with(new Hub.Button("Ny mine", () -> "Opret", HubList::newMine, true)
+                        .hint("Guiden hjælper dig med at sætte den op."))
                 .with(button("Slet denne mine", "Slet", HubList::deleteMine).when(() -> c().mineProfiles.size() > 1))
 
                 .tab("Gravning")
@@ -121,6 +124,11 @@ final class HubList {
                 .with(flag("Små pauser", () -> c().autoMineHumanizedDelays, v -> c().autoMineHumanizedDelays = v))
                 .with(flag("Roligt sigte", () -> c().autoMineAimJitter, v -> c().autoMineAimJitter = v))
 
+                .tab("Stop")
+                .with(minutes(() -> c().autoMineStopMinutes, v -> c().autoMineStopMinutes = v))
+                .with(amount("Stop ved jern", () -> c().autoMineStopIron, v -> c().autoMineStopIron = v)
+                        .hint("Jern den har samlet, siden den blev tændt."))
+
                 .tab("Omrids")
                 .with(new Hub.Choice("Vis", () -> OUTLINES[outline()],
                         d -> save(() -> c().autoMineOutline = wrap(outline() + d, OUTLINES.length))))
@@ -139,13 +147,50 @@ final class HubList {
                 .about("Graver med, mens du selv graver."));
         l.add(new Hub.Entry(AUTO, "Auto Fish", () -> c().autoFishEnabled,
                 () -> save(() -> c().autoFishEnabled = !c().autoFishEnabled))
-                .about("Fisker selv i en fiske-zone."));
+                .also("fisker fiskestang")
+                .tab("Fiskeri")
+                .with(new Hub.Choice("Kast igen efter", () -> seconds(c().autoFishCastTicks),
+                        d -> save(() -> c().autoFishCastTicks = between(c().autoFishCastTicks + d * 5, 5, 100)))
+                        .hint("Fra en fangst til næste kast."))
+                .with(new Hub.Choice("Længste ventetid", () -> c().autoFishWaitSeconds + " s",
+                        d -> save(() -> c().autoFishWaitSeconds = between(c().autoFishWaitSeconds + d * 5, 20, 90)))
+                        .hint("Uden bid så længe kaster den igen."))
+                .with(new Hub.Choice("Gem stang", () -> c().autoFishRodPercent == 0 ? "Aldrig" : "Ved " + c().autoFishRodPercent + "%",
+                        d -> save(() -> c().autoFishRodPercent = between(c().autoFishRodPercent + d * 5, 0, 50)))
+                        .hint("Tager den næste stang, før den her går i stykker."))
+                .tab("Stop")
+                .with(minutes(() -> c().autoFishStopMinutes, v -> c().autoFishStopMinutes = v))
+                .with(amount("Stop ved fangster", () -> c().autoFishStopCount, v -> c().autoFishStopCount = v))
+                .with(flag("Stop når tasken er fuld", () -> c().autoFishStopFull, v -> c().autoFishStopFull = v)));
         l.add(new Hub.Entry(AUTO, "Auto Crate", () -> c().autoCrateEnabled,
                 () -> save(() -> c().autoCrateEnabled = !c().autoCrateEnabled))
-                .about("Åbner dine kasser en efter en."));
+                .also("kasser nøgler")
+                .with(new Hub.Choice("Pause mellem kasser", () -> seconds(c().autoCratePauseTicks),
+                        d -> save(() -> c().autoCratePauseTicks = between(c().autoCratePauseTicks + d * 10, 0, 200))))
+                .with(amount("Stop ved kasser", () -> c().autoCrateStopCount, v -> c().autoCrateStopCount = v))
+                .with(flag("Stop når tasken er fuld", () -> c().autoCrateStopFull, v -> c().autoCrateStopFull = v)));
         l.add(new Hub.Entry(AUTO, "Farm Bot", () -> c().farmBotEnabled,
                 () -> save(() -> c().farmBotEnabled = !c().farmBotEnabled))
-                .about("Høster, planter igen og samler op, kun i den celle du står i."));
+                .also("høst hvede marker")
+                .tab("Høst")
+                .with(flag("Hvede", () -> c().farmWheat, v -> c().farmWheat = v))
+                .with(flag("Gulerødder", () -> c().farmCarrots, v -> c().farmCarrots = v))
+                .with(flag("Kartofler", () -> c().farmPotatoes, v -> c().farmPotatoes = v))
+                .with(flag("Nether wart", () -> c().farmWart, v -> c().farmWart = v))
+                .with(flag("Plant igen", () -> c().farmReplant, v -> c().farmReplant = v))
+                .with(flag("Saml op", () -> c().farmPickUp, v -> c().farmPickUp = v))
+                .tab("Steder")
+                .with(flag("Gå videre selv", () -> c().farmTravel, v -> c().farmTravel = v)
+                        .hint("Går til næste sted, når der ikke er mere at høste."))
+                .with(new Hub.Choice("Pause efter en runde", () -> FarmRound.pause() + " min",
+                        d -> save(() -> c().farmPauseMinutes = between(FarmRound.pause() + d, 1, 120))))
+                .with(button("Her hvor du står", "Tilføj", FarmRound::addHere)
+                        .hint("Stil dig inde i cellen. Den skal bruge mindst to."))
+                .with(new Hub.Items("Ingen steder endnu.", FarmRound::names, n -> "", "Fjern", FarmRound::remove))
+                .tab("Stop")
+                .with(minutes(() -> c().farmStopMinutes, v -> c().farmStopMinutes = v))
+                .with(amount("Stop ved høstet", () -> c().farmStopCount, v -> c().farmStopCount = v))
+                .with(flag("Stop når tasken er fuld", () -> c().farmStopFull, v -> c().farmStopFull = v)));
 
         l.add(new Hub.Entry(AUTO, "Auto Følg", AutoFollow::isActive, () -> {
             if (AutoFollow.isActive()) {
@@ -620,6 +665,21 @@ final class HubList {
         return new Hub.Toggle(label, () -> on(get.get()), () -> save(() -> set.accept(!on(get.get()))));
     }
 
+    private static Hub.Row minutes(Supplier<Integer> get, java.util.function.Consumer<Integer> set) {
+        return new Hub.Choice("Stop efter", () -> get.get() == 0 ? "Aldrig" : get.get() < 60 || get.get() % 60 != 0
+                ? get.get() + " min" : hours(get.get() / 60),
+                d -> save(() -> set.accept(StopRules.step(StopRules.MINUTES, get.get(), d))));
+    }
+
+    private static Hub.Row amount(String label, Supplier<Integer> get, java.util.function.Consumer<Integer> set) {
+        return new Hub.Choice(label, () -> get.get() == 0 ? "Aldrig" : String.valueOf(get.get()),
+                d -> save(() -> set.accept(StopRules.step(StopRules.AMOUNTS, get.get(), d))));
+    }
+
+    private static String seconds(int ticks) {
+        return one(ticks / 20.0) + " s";
+    }
+
     private static Hub.Row button(String label, String text, Runnable press) {
         return new Hub.Button(label, () -> text, press, false);
     }
@@ -771,6 +831,7 @@ final class HubList {
     private static void newMine() {
         c().mineProfiles.add(new MineProfile("Mine " + (c().mineProfiles.size() + 1)));
         useMine(c().mineProfiles.size() - 1);
+        MineGuide.start();
     }
 
     private static void renameMine(String name) {

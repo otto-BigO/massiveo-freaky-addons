@@ -43,6 +43,12 @@ public class MineCeller {
         }
     }
 
+    /** Whether this one has the violet label, and so nothing else on it. */
+    static boolean labels(String id) {
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        return cfg.mineCellerEspEnabled && cfg.isMyCelle(id);
+    }
+
     @SubscribeEvent
     public void onRenderWorldLast(RenderWorldLastEvent event) {
         CelleConfig cfg = MassiveOsFreakyAddons.config;

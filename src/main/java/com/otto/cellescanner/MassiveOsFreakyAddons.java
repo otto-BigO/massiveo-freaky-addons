@@ -182,6 +182,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new Background());
         MinecraftForge.EVENT_BUS.register(new BotHud());
+        MinecraftForge.EVENT_BUS.register(new MineGuide());
         MinecraftForge.EVENT_BUS.register(new FastMine());
         MinecraftForge.EVENT_BUS.register(new AutoFish());
         MinecraftForge.EVENT_BUS.register(new AutoCrate());
@@ -214,6 +215,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(AutoTrash.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new Background());
         MinecraftForge.EVENT_BUS.register(new BotHud());
+        MinecraftForge.EVENT_BUS.register(new MineGuide());
         MinecraftForge.EVENT_BUS.register(new MineCeller());
         MinecraftForge.EVENT_BUS.register(new PlayerInfo());
         MinecraftForge.EVENT_BUS.register(new ItemPickupNotify());

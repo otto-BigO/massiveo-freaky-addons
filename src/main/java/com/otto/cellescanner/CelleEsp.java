@@ -111,6 +111,9 @@ public class CelleEsp {
             if (limitDistance && distanceSqTo(px, py, pz, c) > maxDistSq) {
                 continue;
             }
+            if (MineCeller.labels(c.celleId)) {
+                continue; // your own says so in violet, and two on top of each other cannot be read
+            }
             visible.add(c);
         }
 
@@ -151,7 +154,7 @@ public class CelleEsp {
                 String label = c.toTheMinute() ? c.celleId : "~" + c.celleId;
                 drawLabel(fr, rm, label, c.position.getX() + 0.5, c.position.getY() + 1.4, c.position.getZ() + 0.5, color);
             }
-            if (finderPos != null) {
+            if (finderPos != null && !MineCeller.labels(CelleFinder.getTarget())) {
                 String label = "-> " + CelleFinder.getTarget();
                 drawLabel(fr, rm, label, finderPos.getX() + 0.5, finderPos.getY() + 1.6, finderPos.getZ() + 0.5, 0xF0F0F0);
             }
