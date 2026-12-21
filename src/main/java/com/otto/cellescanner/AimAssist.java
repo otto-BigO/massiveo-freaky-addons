@@ -416,11 +416,11 @@ public final class AimAssist {
                     net.minecraft.client.renderer.GlStateManager.disableBlend();
                     net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
                 } else {
-                    int rgb = 0xFF2A2A;
+                    int rgb = ThemeKey.AIM_MARK.get();
                     if (c.aimAssistMark == 3) {
                         // Twice a second from red to white and back.
                         float k = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 4);
-                        rgb = Style.mix(0xFF2A2A, 0xFFFFFF, k * 0.8f) & 0xFFFFFF;
+                        rgb = Style.mix(rgb, ThemeKey.AIM_BLINK.get(), k * 0.8f) & 0xFFFFFF;
                     }
                     EspModels.outline(mc, (EntityPlayer) t, x, y, z, rgb, pt);
                 }
@@ -469,9 +469,9 @@ public final class AimAssist {
             org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_LINE_SMOOTH);
             org.lwjgl.opengl.GL11.glLineWidth(2f);
             if (locked) {
-                net.minecraft.client.renderer.GlStateManager.color(0.35f, 1f, 0.45f, 0.85f);
+                Style.gl(ThemeKey.AIM_LOCKED.get());
             } else {
-                net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 0.45f);
+                Style.gl(ThemeKey.AIM_RING.get());
             }
             org.lwjgl.opengl.GL11.glBegin(org.lwjgl.opengl.GL11.GL_LINE_LOOP);
             for (int i = 0; i < 72; i++) {

@@ -59,15 +59,15 @@ public class GuiReply extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         float shown = Math.min(1f, (Minecraft.getSystemTime() - openedAt) / 140f);
         int x = left(), y = top() + Math.round(6 * (1f - shown));
-        drawRect(0, 0, this.width, this.height, 0x55000000);
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
         Style.roundedRect(x, y, x + W, y + H, Style.background());
-        int line = 0xFF000000 | Style.LINE;
+        int line = 0xFF000000 | ThemeKey.LINE.get();
         Style.drawOutline(x, y, x + W, y + H, line);
 
         int accent = 0xFF000000 | Style.getAccentColor();
-        this.fontRendererObj.drawString(Lang.t("Besked med") + " " + name, x + PAD, y + PAD, Style.TEXT);
+        this.fontRendererObj.drawString(Lang.t("Besked med") + " " + name, x + PAD, y + PAD, ThemeKey.TEXT.get());
         String close = Lang.t("Esc lukker");
-        this.fontRendererObj.drawString(close, x + W - PAD - this.fontRendererObj.getStringWidth(close), y + PAD, Style.TEXT_DIM);
+        this.fontRendererObj.drawString(close, x + W - PAD - this.fontRendererObj.getStringWidth(close), y + PAD, ThemeKey.TEXT_DIM.get());
         drawRect(x + 1, y + PAD + 12, x + W - 1, y + PAD + 13, line);
 
         // The conversation, newest at the bottom, as much as there is room for.
@@ -78,14 +78,14 @@ public class GuiReply extends GuiScreen {
             String who = l.mine ? Lang.t("Dig") : name;
             for (String part : this.fontRendererObj.listFormattedStringToWidth(who + ": " + l.text, W - PAD * 2)) {
                 rows.add(part);
-                colours.add(l.mine ? Style.TEXT_DIM : Style.TEXT);
+                colours.add(l.mine ? ThemeKey.TEXT_DIM.get() : ThemeKey.TEXT.get());
             }
         }
         int room = (bodyBottom - bodyTop) / LINE;
         int from = Math.max(0, rows.size() - room);
         int ty = bodyBottom - (rows.size() - from) * LINE;
         if (rows.isEmpty()) {
-            this.fontRendererObj.drawString(Lang.t("Intet endnu."), x + PAD, bodyTop, Style.TEXT_DISABLED);
+            this.fontRendererObj.drawString(Lang.t("Intet endnu."), x + PAD, bodyTop, ThemeKey.TEXT_FAINT.get());
         }
         for (int i = from; i < rows.size(); i++) {
             this.fontRendererObj.drawString(rows.get(i), x + PAD, ty, colours.get(i));
@@ -94,10 +94,10 @@ public class GuiReply extends GuiScreen {
 
         // The line to write on.
         int fy = y + H - PAD - 18;
-        drawRect(x + PAD, fy, x + W - PAD, fy + 16, 0x66000000);
+        drawRect(x + PAD, fy, x + W - PAD, fy + 16, ThemeKey.REPLY_FIELD.get());
         Style.drawOutline(x + PAD, fy, x + W - PAD, fy + 16, field.getText().isEmpty() ? line : accent);
         if (field.getText().isEmpty()) {
-            this.fontRendererObj.drawString(Lang.t("Skriv et svar og tryk Enter"), x + PAD + 3, fy + 4, Style.TEXT_DISABLED);
+            this.fontRendererObj.drawString(Lang.t("Skriv et svar og tryk Enter"), x + PAD + 3, fy + 4, ThemeKey.TEXT_FAINT.get());
         }
         field.yPosition = fy + 4;
         field.drawTextBox();

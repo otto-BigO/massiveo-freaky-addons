@@ -122,14 +122,13 @@ public class CelleEsp {
         GL11.glLineWidth(2.5f);
         for (int i = 0; i < visible.size(); i++) {
             Celle c = visible.get(i);
-            float[] col = colorFor(c);
-            drawBoxOutline(c.position, col[0], col[1], col[2], 0.9f);
+            drawBoxOutline(c.position, colorFor(c), 0.9f);
         }
         if (finderPos != null) {
             // Thicker line + fully opaque so it stands out from the normal
             // upcoming-list boxes, and deliberately ignores maxDist/limitDistance.
             GL11.glLineWidth(4.0f);
-            drawBoxOutline(finderPos, 0.95f, 0.95f, 0.95f, 1.0f);
+            drawBoxOutline(finderPos, ThemeKey.CELLE_FOUND.get(), 1.0f);
             GL11.glLineWidth(2.5f);
         }
         // The buyer's picks, in a colour of their own so they are not
@@ -149,14 +148,12 @@ public class CelleEsp {
             RenderManager rm = mc.getRenderManager();
             for (int i = 0; i < visible.size(); i++) {
                 Celle c = visible.get(i);
-                float[] col = colorFor(c);
-                int color = ((int) (col[0] * 255) << 16) | ((int) (col[1] * 255) << 8) | (int) (col[2] * 255);
                 String label = c.toTheMinute() ? c.celleId : "~" + c.celleId;
-                drawLabel(fr, rm, label, c.position.getX() + 0.5, c.position.getY() + 1.4, c.position.getZ() + 0.5, color);
+                drawLabel(fr, rm, label, c.position.getX() + 0.5, c.position.getY() + 1.4, c.position.getZ() + 0.5, colorFor(c));
             }
             if (finderPos != null && !MineCeller.labels(CelleFinder.getTarget())) {
                 String label = "-> " + CelleFinder.getTarget();
-                drawLabel(fr, rm, label, finderPos.getX() + 0.5, finderPos.getY() + 1.6, finderPos.getZ() + 0.5, 0xF0F0F0);
+                drawLabel(fr, rm, label, finderPos.getX() + 0.5, finderPos.getY() + 1.6, finderPos.getZ() + 0.5, ThemeKey.CELLE_FOUND.get());
             }
         }
         // Picks get their label whether or not espLabels is on, since a
@@ -168,7 +165,7 @@ public class CelleEsp {
                 BlockPos p = picked.get(i);
                 drawLabel(fr, rm, "* " + pickedIds.get(i),
                         p.getX() + 0.5, p.getY() + 1.6, p.getZ() + 0.5,
-                        PICKED);
+                        ThemeKey.CELLE_PICKED.get());
             }
         }
 
@@ -195,16 +192,8 @@ public class CelleEsp {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    // Shared, read-only - returned from colorFor so the per-celle render loop
-    // doesn't allocate a fresh array for every box, every frame.
-    // Harmonised ESP palette, distinct per meaning: aqua = available now,
-    // amber = about to free up. (Bande = green, your celler = violet, finder =
-    // white - kept different so the overlays don't all look alike.)
-    private static final float[] COLOR_TIL_SALG = {0.20f, 1.00f, 0.30f};
-    private static final float[] COLOR_SOLGT = {1.0f, 0.66f, 0.28f};
-
-    private static float[] colorFor(Celle c) {
-        return c.status == CelleStatus.TIL_SALG ? COLOR_TIL_SALG : COLOR_SOLGT;
+    private static int colorFor(Celle c) {
+        return (c.status == CelleStatus.TIL_SALG ? ThemeKey.CELLE_FREE : ThemeKey.CELLE_SOLD).get();
     }
 
     /**
@@ -238,9 +227,6 @@ public class CelleEsp {
         }
     }
 
-    /** The buyer's picks: a calm violet, which no status box uses. */
-    private static final int PICKED = 0xA48BD0;
-
     /** Same wireframe as the status boxes, a little further out. */
     private void drawPickedBox(BlockPos pos) {
         double pad = PAD + 0.03;
@@ -251,8 +237,7 @@ public class CelleEsp {
         double maxY = pos.getY() + 1 + pad;
         double maxZ = pos.getZ() + 1 + pad;
 
-        GlStateManager.color((PICKED >> 16 & 255) / 255.0f, (PICKED >> 8 & 255) / 255.0f,
-                (PICKED & 255) / 255.0f, 1.0f);
+        Style.gl(ThemeKey.CELLE_PICKED.get(), 1.0f);
         GL11.glBegin(GL11.GL_LINE_LOOP);
         GL11.glVertex3d(minX, minY, minZ);
         GL11.glVertex3d(maxX, minY, minZ);
@@ -279,7 +264,7 @@ public class CelleEsp {
         GL11.glEnd();
     }
 
-    private void drawBoxOutline(BlockPos pos, float r, float g, float b, float a) {
+    private void drawBoxOutline(BlockPos pos, int rgb, float a) {
         double minX = pos.getX() - PAD;
         double minY = pos.getY() - PAD;
         double minZ = pos.getZ() - PAD;
@@ -287,7 +272,7 @@ public class CelleEsp {
         double maxY = pos.getY() + 1 + PAD;
         double maxZ = pos.getZ() + 1 + PAD;
 
-        GlStateManager.color(r, g, b, a);
+        Style.gl(rgb, a);
 
         GL11.glBegin(GL11.GL_LINE_LOOP);
         GL11.glVertex3d(minX, minY, minZ);
@@ -343,7 +328,7 @@ public class CelleEsp {
         // genuinely hard to pick out, especially with several celler
         // overlapping in the same area.
         GlStateManager.disableTexture2D();
-        GlStateManager.color(0.0F, 0.0F, 0.0F, 0.65F);
+        Style.gl(ThemeKey.CELLE_LABEL.get());
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glVertex2d(-halfWidth - 3, -2);
         GL11.glVertex2d(-halfWidth - 3, 10);

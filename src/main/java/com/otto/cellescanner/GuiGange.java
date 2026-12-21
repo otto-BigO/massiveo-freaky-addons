@@ -128,7 +128,7 @@ public class GuiGange extends GuiScreen {
                 }
             });
 
-            int headColor = UNKNOWN.equals(gang) ? 0xFF8888 : 0x4BE08C;
+            int headColor = UNKNOWN.equals(gang) ? ThemeKey.CARD_UNKNOWN.get() : ThemeKey.CARD_HEAD.get();
             String head = (UNKNOWN.equals(gang) ? Lang.t(gang) : gang) + "  (" + list.size() + ")";
             String span = observedRange(list);
             if (!span.isEmpty()) {
@@ -140,7 +140,7 @@ public class GuiGange extends GuiScreen {
                 String id = entry.displayId != null && !entry.displayId.isEmpty() ? entry.displayId : e.getKey();
                 long live = entry.liveRemainingSeconds();
                 String time = entry.free ? Lang.t("var ledig") : live < 0 ? Lang.t("ukendt tid") : fmt(live);
-                rows.add(new Row(false, "  " + id + "   " + time, 0xD0D0D0, id));
+                rows.add(new Row(false, "  " + id + "   " + time, ThemeKey.CARD_ITEM.get(), id));
             }
         }
     }
@@ -266,22 +266,22 @@ public class GuiGange extends GuiScreen {
         Style.card(this.width, this.height);
 
         int cx = this.width / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Celle Scanner - Gange"), cx, 16, 0xFFFFFF);
-        drawCenteredString(this.fontRendererObj, Lang.t(gangCount + " gange, " + celleCount + " celler"), cx, 27, 0xAAAAAA);
+        drawCenteredString(this.fontRendererObj, Lang.t("Celle Scanner - Gange"), cx, 16, ThemeKey.CARD_TEXT.get());
+        drawCenteredString(this.fontRendererObj, Lang.t(gangCount + " gange, " + celleCount + " celler"), cx, 27, ThemeKey.CARD_DIM.get());
 
         int left = this.width / 2 - PANEL_W / 2;
         if (rows.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, Lang.t("Ingen celler scannet endnu - gå rundt i fængslet."), cx, listTop + 20, 0xAAAAAA);
-            drawCenteredString(this.fontRendererObj, Lang.t("Højreklik et celle-skilt for at hente dets gang."), cx, listTop + 32, 0x888888);
+            drawCenteredString(this.fontRendererObj, Lang.t("Ingen celler scannet endnu - gå rundt i fængslet."), cx, listTop + 20, ThemeKey.CARD_DIM.get());
+            drawCenteredString(this.fontRendererObj, Lang.t("Højreklik et celle-skilt for at hente dets gang."), cx, listTop + 32, ThemeKey.CARD_NOTE.get());
         } else {
             int y = listTop - scroll;
             boolean first = true;
             for (Row r : rows) {
                 if (y + ROW_H >= listTop && y <= listBottom) {
                     if (r.header && !first) {
-                        drawRect(left, y - 1, left + PANEL_W, y, 0x33FFFFFF);
+                        drawRect(left, y - 1, left + PANEL_W, y, 0x33000000 | ThemeKey.SLOT.get());
                     }
-                    this.fontRendererObj.drawStringWithShadow(r.text, left, y, r.color);
+                    Style.cardText(this.fontRendererObj, r.text, left, y, r.color);
                 }
                 y += ROW_H;
                 first = false;
@@ -289,7 +289,7 @@ public class GuiGange extends GuiScreen {
         }
 
         if (!flash.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, Lang.t(flash), cx, listBottom + 2, 0x88FF88);
+            drawCenteredString(this.fontRendererObj, Lang.t(flash), cx, listBottom + 2, ThemeKey.CARD_DONE.get());
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

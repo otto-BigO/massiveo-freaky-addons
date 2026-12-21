@@ -105,7 +105,7 @@ public class ArmorHud {
                 int max = s.getMaxDamage();
                 int remaining = max - s.getItemDamage();
                 int pct = max > 0 ? (remaining * 100 / max) : 100;
-                int color = pct <= cfg.armorHudWarnPercent ? 0xC97B72 : (pct <= 25 ? 0xD9B36C : 0xE4E6EB);
+                int color = pct <= cfg.armorHudWarnPercent ? ThemeKey.ARMOR_WARN.get() : (pct <= 25 ? ThemeKey.ARMOR_LOW.get() : ThemeKey.ARMOR_OK.get());
                 fr.drawStringWithShadow(remaining + "/" + max, x + 20, ry + 4, color);
 
                 if (pct <= cfg.armorHudWarnPercent) {
@@ -125,7 +125,7 @@ public class ArmorHud {
                 int cx = event.resolution.getScaledWidth() / 2;
                 int cy = event.resolution.getScaledHeight() / 2 + 16;
                 String alert = Lang.t("Din rustning er ved at gå i stykker");
-                fr.drawStringWithShadow(alert, cx - fr.getStringWidth(alert) / 2, cy, 0xC97B72);
+                fr.drawStringWithShadow(alert, cx - fr.getStringWidth(alert) / 2, cy, ThemeKey.ARMOR_WARN.get());
             }
 
             if (now - lastWarnSoundTime > 8000L) { // Warn sound every 8 seconds

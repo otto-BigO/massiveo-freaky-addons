@@ -94,10 +94,10 @@ public class GuiHudEditor extends GuiScreen {
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
                 Style.hudBox(x, y, x + 140, y + 64);
 
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Celle Scanner"), x + 6, y + 6, Style.TEXT);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Snart ledige"), x + 6, y + 18, Style.TEXT_DIM);
-                gui.fontRendererObj.drawStringWithShadow("A-12 (0h 14m)", x + 6, y + 30, 0xFFFFFF);
-                gui.fontRendererObj.drawStringWithShadow("B-04 (1h 05m)", x + 6, y + 44, 0xAAAAAA);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Celle Scanner"), x + 6, y + 6, ThemeKey.TEXT.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Snart ledige"), x + 6, y + 18, ThemeKey.TEXT_DIM.get());
+                gui.fontRendererObj.drawStringWithShadow("A-12 (0h 14m)", x + 6, y + 30, ThemeKey.HUD_TEXT.get());
+                gui.fontRendererObj.drawStringWithShadow("B-04 (1h 05m)", x + 6, y + 44, ThemeKey.HUD_DIM.get());
             }
         });
 
@@ -128,7 +128,7 @@ public class GuiHudEditor extends GuiScreen {
                 for (int i = 0; i < 4; i++) {
                     int py = y + 4 + i * 16;
                     gui.itemRender.renderItemAndEffectIntoGUI(sampleArmor[i], x + 4, py);
-                    gui.fontRendererObj.drawStringWithShadow((100 - i * 8) + "%", x + 24, py + 4, i == 3 ? 0xFF5555 : 0x55FF55);
+                    gui.fontRendererObj.drawStringWithShadow((100 - i * 8) + "%", x + 24, py + 4, (i == 3 ? ThemeKey.ARMOR_WARN : ThemeKey.ARMOR_OK).get());
                 }
             }
         });
@@ -149,8 +149,8 @@ public class GuiHudEditor extends GuiScreen {
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
                 Style.hudBox(x, y, x + 120, y + 36);
 
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("+64 Iron Ore"), x + 6, y + 6, 0x55FF55);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("+1 Diamond Block"), x + 6, y + 20, 0x55FFFF);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("+64 Iron Ore"), x + 6, y + 6, ThemeKey.ITEM_GOOD.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("+1 Diamond Block"), x + 6, y + 20, ThemeKey.ITEM_RARE.get());
             }
         });
 
@@ -170,9 +170,9 @@ public class GuiHudEditor extends GuiScreen {
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
                 Style.hudBox(x, y, x + 130, y + 46);
 
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("PvP Mine"), x + 6, y + 6, Style.TEXT);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Spillere: 2 (Zone Rød)"), x + 6, y + 18, 0xFF5555);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Drop: 04m 20s"), x + 6, y + 30, 0xFFFF55);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("PvP Mine"), x + 6, y + 6, ThemeKey.TEXT.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Spillere: 2 (Zone Rød)"), x + 6, y + 18, ThemeKey.HUD_ALARM.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Drop: 04m 20s"), x + 6, y + 30, ThemeKey.HUD_DIM.get());
             }
         });
 
@@ -192,10 +192,10 @@ public class GuiHudEditor extends GuiScreen {
             void drawContent(GuiHudEditor gui, int x, int y, float scale) {
                 Style.hudBox(x, y, x + 175, y + 52);
 
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, Style.TEXT);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("FPS: 144 (6.9 ms)"), x + 6, y + 17, Style.TEXT);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Hukommelse: 1024 / 4096 MB"), x + 6, y + 28, Style.TEXT_DIM);
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Ting i verden: 42"), x + 6, y + 39, Style.TEXT_DIM);
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, ThemeKey.TEXT.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("FPS: 144 (6.9 ms)"), x + 6, y + 17, ThemeKey.TEXT.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Hukommelse: 1024 / 4096 MB"), x + 6, y + 28, ThemeKey.TEXT_DIM.get());
+                gui.fontRendererObj.drawStringWithShadow(Lang.t("Ting i verden: 42"), x + 6, y + 39, ThemeKey.TEXT_DIM.get());
             }
         });
 
@@ -360,10 +360,10 @@ public class GuiHudEditor extends GuiScreen {
         }
 
         // Draw guide lines
-        if (guideX >= 0) drawRect(guideX, 0, guideX + 1, this.height, 0x66FFFFFF);
-        if (guideY >= 0) drawRect(0, guideY, this.width, guideY + 1, 0x66FFFFFF);
+        if (guideX >= 0) drawRect(guideX, 0, guideX + 1, this.height, 0x66000000 | ThemeKey.GUIDE.get());
+        if (guideY >= 0) drawRect(0, guideY, this.width, guideY + 1, 0x66000000 | ThemeKey.GUIDE.get());
 
-        drawCenteredString(this.fontRendererObj, Lang.t("Træk en boks for at flytte den, og i et hjørne for at gøre den større."), this.width / 2, 8, Style.TEXT);
+        drawCenteredString(this.fontRendererObj, Lang.t("Træk en boks for at flytte den, og i et hjørne for at gøre den større."), this.width / 2, 8, ThemeKey.TEXT.get());
 
         int accent = Style.getAccentColor();
 
@@ -390,12 +390,12 @@ public class GuiHudEditor extends GuiScreen {
             // The frame and its four corners, on top
             int hw = hud.w();
             int hh = hud.h();
-            Style.drawOutline(hx, hy, hx + hw, hy + hh, active ? accent : 0x55FFFFFF);
-            drawCornerBracket(hx, hy, hx + hw, hy + hh, active ? 0xFFFFFFFF : 0xDDFFFFFF, hoveredCorner);
+            Style.drawOutline(hx, hy, hx + hw, hy + hh, active ? accent : 0x55000000 | ThemeKey.GUIDE.get());
+            drawCornerBracket(hx, hy, hx + hw, hy + hh, active ? 0xFF000000 | ThemeKey.GUIDE.get() : 0xDD000000 | ThemeKey.GUIDE.get(), hoveredCorner);
 
             // Small scale badge at top-right
             String scaleStr = String.format("%.1fx", scale);
-            this.fontRendererObj.drawStringWithShadow(scaleStr, hx + hw - this.fontRendererObj.getStringWidth(scaleStr) - 4, hy + 4, active ? accent : 0xAAAAAA);
+            this.fontRendererObj.drawStringWithShadow(scaleStr, hx + hw - this.fontRendererObj.getStringWidth(scaleStr) - 4, hy + 4, active ? accent : ThemeKey.HUD_DIM.get());
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

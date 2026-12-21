@@ -103,13 +103,13 @@ public class GuiCelleHudMover extends GuiScreen {
             int accent = Style.getAccentColor();
 
             // Center vertical & horizontal guides
-            drawRect(cx - 1, 0, cx + 1, this.height, snappedX ? accent : 0x44FFFFFF);
-            drawRect(0, cy - 1, this.width, cy + 1, snappedY ? accent : 0x44FFFFFF);
+            drawRect(cx - 1, 0, cx + 1, this.height, snappedX ? accent : 0x44000000 | ThemeKey.GUIDE.get());
+            drawRect(0, cy - 1, this.width, cy + 1, snappedY ? accent : 0x44000000 | ThemeKey.GUIDE.get());
         }
 
         drawCenteredString(this.fontRendererObj,
                 Lang.t("Træk listen derhen hvor den skal være. Esc gemmer."),
-                this.width / 2, 12, Style.TEXT);
+                this.width / 2, 12, ThemeKey.TEXT.get());
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 

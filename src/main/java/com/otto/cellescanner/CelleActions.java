@@ -53,6 +53,9 @@ public final class CelleActions {
 
     public static void reloadConfig() {
         MassiveOsFreakyAddons.config.load();
+        if (!Edition.LITE) {
+            ThemeStore.reload();
+        }
         GangRanges.load();
         PortalRouting.load();
         message("Konfiguration genindl\u00e6st. minHours=" + MassiveOsFreakyAddons.config.minHours

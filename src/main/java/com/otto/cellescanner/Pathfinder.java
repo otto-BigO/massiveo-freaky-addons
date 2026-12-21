@@ -2222,7 +2222,7 @@ public final class Pathfinder {
     }
 
     /**
-     * The route ahead as a line on the ground, in the accent colour: from the
+     * The route ahead as a line on the ground, in the colour of the theme: from the
      * feet to the end, only what is left of it, fading out further along. Seen
      * faintly through walls, clearly where it is in view.
      */
@@ -2236,7 +2236,7 @@ public final class Pathfinder {
         double wx = walker.lastTickPosX + (walker.posX - walker.lastTickPosX) * pt;
         double wy = walker.lastTickPosY + (walker.posY - walker.lastTickPosY) * pt;
         double wz = walker.lastTickPosZ + (walker.posZ - walker.lastTickPosZ) * pt;
-        int rgb = Style.getAccentColor();
+        int rgb = ThemeKey.ROUTE.get();
         float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
 
         GlStateManager.pushMatrix();

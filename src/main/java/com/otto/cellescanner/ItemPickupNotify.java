@@ -109,19 +109,19 @@ public class ItemPickupNotify {
             Item item = stack.getItem();
             if (item == net.minecraft.init.Items.skull
                     || item instanceof net.minecraft.item.ItemRecord) {
-                return 0xD9B36C;
+                return ThemeKey.ITEM_BEST.get();
             }
             if (item == net.minecraft.init.Items.diamond
                     || item == net.minecraft.init.Items.emerald
                     || item == Item.getItemFromBlock(net.minecraft.init.Blocks.diamond_block)
                     || item == Item.getItemFromBlock(net.minecraft.init.Blocks.emerald_block)) {
-                return 0x8FB2D9;
+                return ThemeKey.ITEM_RARE.get();
             }
         }
 
         String lower = displayName.toLowerCase();
 
-        // 1. Legendary (Gold: 0xD9B36C) - Player heads, key music discs
+        // 1. Legendary (gold) - Player heads, key music discs
         if (lower.contains("hoved")
                 || lower.contains("head")
                 || lower.contains("skalle")
@@ -129,18 +129,18 @@ public class ItemPickupNotify {
                 || lower.contains("nøgle")
                 || lower.contains("key")
                 || lower.contains("crate")) {
-            return 0xD9B36C;
+            return ThemeKey.ITEM_BEST.get();
         }
 
-        // 2. Rare (Blue: 0x8FB2D9) - Diamonds, emeralds, and diamond items
+        // 2. Rare (blue) - Diamonds, emeralds, and diamond items
         if (lower.contains("diamond")
                 || lower.contains("diamant")
                 || lower.contains("emerald")
                 || lower.contains("smaragd")) {
-            return 0x8FB2D9;
+            return ThemeKey.ITEM_RARE.get();
         }
 
-        // 3. Uncommon (Green: 0xC4C8D2) - Iron, gold, coal blocks, redstone, lapis, tools/armor
+        // 3. Uncommon (light grey) - Iron, gold, coal blocks, redstone, lapis, tools/armor
         if (lower.contains("jern")
                 || lower.contains("iron")
                 || lower.contains("guld")
@@ -165,11 +165,11 @@ public class ItemPickupNotify {
                 || lower.contains("leggings")
                 || lower.contains("støvler")
                 || lower.contains("boots")) {
-            return 0xC4C8D2;
+            return ThemeKey.ITEM_GOOD.get();
         }
 
-        // 4. Common (Grey: 0x9096A3) - Blocks (Cobble, Sandstone, etc.)
-        return 0x9096A3;
+        // 4. Common (grey) - Blocks (Cobble, Sandstone, etc.)
+        return ThemeKey.ITEM_PLAIN.get();
     }
 
     private void addTransaction(String key, ItemStack stack, int delta) {
@@ -191,7 +191,7 @@ public class ItemPickupNotify {
 
         e.count = delta;
         e.time = now;
-        e.color = (delta > 0) ? getRarityColor(displayName, stack) : 0xC97B72; // Red if negative, else rarity color
+        e.color = (delta > 0) ? getRarityColor(displayName, stack) : ThemeKey.ITEM_LOST.get();
         entries.add(e);
         while (entries.size() > MAX_LINES) {
             entries.remove(0);

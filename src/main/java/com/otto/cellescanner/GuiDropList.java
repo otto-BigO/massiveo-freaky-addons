@@ -27,7 +27,6 @@ public class GuiDropList extends GuiScreen {
     private static final int COLS = 9;
     private static final int CELL = 20;
     private static final int LIST_ROWS = 2;
-    private static final int DROP = 0xC97B72;
 
     private final ScreenIntro screenIntro = new ScreenIntro();
     /** Fixed while the window is open, so nothing moves out from under the mouse. */
@@ -132,15 +131,15 @@ public class GuiDropList extends GuiScreen {
 
         int cx = this.width / 2;
         int cy = this.height / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Auto Drop"), cx, cy - 106, Style.TEXT);
-        drawCenteredString(this.fontRendererObj, Lang.t("Klik på det der skal smides ud."), cx, cy - 93, Style.TEXT_DIM);
-        drawString(this.fontRendererObj, Lang.t("Din taske"), left(), bagTop() - 11, Style.TEXT_DIM);
-        drawString(this.fontRendererObj, Lang.t("Andre ting"), left(), listTop() - 11, Style.TEXT_DIM);
+        drawCenteredString(this.fontRendererObj, Lang.t("Auto Drop"), cx, cy - 106, ThemeKey.TEXT.get());
+        drawCenteredString(this.fontRendererObj, Lang.t("Klik på det der skal smides ud."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
+        drawString(this.fontRendererObj, Lang.t("Din taske"), left(), bagTop() - 11, ThemeKey.TEXT_DIM.get());
+        drawString(this.fontRendererObj, Lang.t("Andre ting"), left(), listTop() - 11, ThemeKey.TEXT_DIM.get());
         int rows = (offered.size() + COLS - 1) / COLS;
         if (rows > LIST_ROWS) {
             String more = Lang.t("scroll for flere");
             drawString(this.fontRendererObj, more, left() + COLS * CELL - this.fontRendererObj.getStringWidth(more),
-                    listTop() - 11, Style.TEXT_DISABLED);
+                    listTop() - 11, ThemeKey.TEXT_FAINT.get());
         }
 
         ItemStack[] bag = this.mc.thePlayer.inventory.mainInventory;
@@ -163,7 +162,7 @@ public class GuiDropList extends GuiScreen {
         boolean drop = entry != null && cfg().dropList.contains(entry);
         boolean hover = s != null && mx >= x && my >= y && mx < x + CELL && my < y + CELL;
         Gui.drawRect(x + 1, y + 1, x + CELL - 1, y + CELL - 1,
-                drop ? 0x66000000 | DROP : (hover ? 0x44FFFFFF : 0x22FFFFFF));
+                drop ? Style.fade(ThemeKey.WARN.get(), 0.4f) : (hover ? 0x44000000 | ThemeKey.SLOT.get() : 0x22000000 | ThemeKey.SLOT.get()));
         if (s == null) {
             return;
         }
@@ -179,7 +178,7 @@ public class GuiDropList extends GuiScreen {
         GlStateManager.disableLighting();
         GlStateManager.disableDepth();
         if (drop) {
-            Style.drawOutline(x + 1, y + 1, x + CELL - 1, y + CELL - 1, 0xFF000000 | DROP);
+            Style.drawOutline(x + 1, y + 1, x + CELL - 1, y + CELL - 1, ThemeKey.WARN.get());
         }
         GlStateManager.enableDepth();
         GlStateManager.color(1f, 1f, 1f, 1f);

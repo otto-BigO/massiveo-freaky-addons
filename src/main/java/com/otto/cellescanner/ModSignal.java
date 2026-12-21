@@ -308,7 +308,8 @@ final class ModSignal {
             int w = fr.getStringWidth(s) / 2;
             GlStateManager.disableTexture2D();
             GL11.glBegin(GL11.GL_QUADS);
-            GL11.glColor4f(0f, 0f, 0f, 0.35f);
+            int plate = ThemeKey.SIGNAL_LABEL.get();
+            GL11.glColor4ub((byte) (plate >> 16), (byte) (plate >> 8), (byte) plate, (byte) (plate >>> 24));
             GL11.glVertex3d(-w - 2, -1, 0);
             GL11.glVertex3d(-w - 2, 8, 0);
             GL11.glVertex3d(w + 2, 8, 0);

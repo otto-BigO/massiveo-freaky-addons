@@ -195,7 +195,7 @@ public class PvpMine {
         Style.hudBox(x - 3, y - 3, x + w + 3, y + boxH - 3);
         int dy = y;
         for (String s : lines) {
-            fr.drawStringWithShadow(s, x, dy, 0xFFFFFF);
+            Style.hudText(fr, s, x, dy);
             dy += lineH;
         }
         GlStateManager.popMatrix();

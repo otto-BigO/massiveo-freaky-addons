@@ -508,7 +508,7 @@ public class AutoMine {
         // 0 everything, 1 only the block and the iron, 2 nothing. Picking a place
         // always shows what is being picked, whatever this says.
         int show = cfg.autoMineOutline == null ? 0 : cfg.autoMineOutline.intValue();
-        MineOverlay.Theme t = MineOverlay.theme(cfg.autoMineOutlineTheme);
+        MineOverlay.Colours t = MineOverlay.now(cfg);
 
         net.minecraft.entity.Entity viewer = MassiveOsFreakyAddons.renderViewer();
         float pt = event.partialTicks;

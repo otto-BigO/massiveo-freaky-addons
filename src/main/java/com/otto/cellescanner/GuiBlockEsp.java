@@ -115,8 +115,8 @@ public class GuiBlockEsp extends GuiScreen {
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         Style.card(this.width, this.height);
         int cx = this.width / 2, cy = this.height / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Blok ESP"), cx, cy - 106, Style.TEXT);
-        drawCenteredString(this.fontRendererObj, Lang.t("Klik på dem du vil se. Det i din taske er med."), cx, cy - 93, Style.TEXT_DIM);
+        drawCenteredString(this.fontRendererObj, Lang.t("Blok ESP"), cx, cy - 106, ThemeKey.TEXT.get());
+        drawCenteredString(this.fontRendererObj, Lang.t("Klik på dem du vil se. Det i din taske er med."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
 
         for (int i = 0; i < ROWS * COLS; i++) {
             int n = i + scroll * COLS;
@@ -125,10 +125,10 @@ public class GuiBlockEsp extends GuiScreen {
             boolean on = e != null && cfg().blockEspBlocks.contains(e);
             boolean hover = e != null && e.equals(at(mouseX, mouseY));
             ItemStack s = DropList.stackOf(e);
-            int color = s == null || BlockEsp.blocksOf(s.getItem()).isEmpty() ? 0xFFFFFF
+            int color = s == null || BlockEsp.blocksOf(s.getItem()).isEmpty() ? ThemeKey.SLOT.get()
                     : BlockEsp.colorOf(BlockEsp.blocksOf(s.getItem()).get(0));
             Gui.drawRect(x + 1, y + 1, x + CELL - 1, y + CELL - 1,
-                    on ? 0x66000000 | color : (hover ? 0x44FFFFFF : 0x22FFFFFF));
+                    on ? 0x66000000 | color : (hover ? 0x44000000 | ThemeKey.SLOT.get() : 0x22000000 | ThemeKey.SLOT.get()));
             if (s == null) {
                 continue;
             }

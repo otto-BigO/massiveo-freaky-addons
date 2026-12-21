@@ -131,3 +131,13 @@ task hubPreview(type: JavaExec, dependsOn: testClasses) {
     workingDir = file("$buildDir/pathtest")
     doFirst { workingDir.mkdirs() }
 }
+
+// Themes: every colour is in one, does something, and comes back from the file as it was.
+task themeTest(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.ThemeTest'
+    args "$projectDir/src/main/java"
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+}

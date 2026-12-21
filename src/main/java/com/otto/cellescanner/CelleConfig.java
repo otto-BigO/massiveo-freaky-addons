@@ -400,7 +400,11 @@ public class CelleConfig {
     public boolean killFxBanner = true;
     public boolean killFxShake = false;
 
-    // Theme: one colour, used for what is switched on.
+    /** The theme in use, a folder in massiveo_themes. Null until there has been a start with themes. */
+    public String theme = null;
+
+    // From before there were themes, read once to make one: this and the opacity below, the
+    // ESP colours and glow, and (outside Lite, which still uses it) the Auto Mine set.
     public int themeAccentColor = Style.PRESETS[0];
     /** How solid windows and HUD boxes are. */
     public float themeBgAlpha = 0.80f;
@@ -902,6 +906,7 @@ public class CelleConfig {
                 this.alert10sEnabled = loaded.alert10sEnabled;
                 // Any colour that is not one of the ready-made ones is from the old
                 // colour picker, or the neon green it started on.
+                this.theme = loaded.theme;
                 this.themeAccentColor = Style.preset(loaded.themeAccentColor);
                 this.riskSeen = loaded.riskSeen;
                 this.toastsEnabled = loaded.toastsEnabled;

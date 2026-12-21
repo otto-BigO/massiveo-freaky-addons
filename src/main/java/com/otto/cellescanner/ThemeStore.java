@@ -1,0 +1,191 @@
+package com.otto.cellescanner;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * The themes on this computer, a folder each in config/massiveo_themes, and
+ * which of them is in use. The standard look is not a file and cannot be
+ * changed: changing something while it is on makes a theme called "Mit look".
+ */
+final class ThemeStore {
+
+    static final String STANDARD = "standard";
+
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Map<String, Theme> ALL = new TreeMap<String, Theme>();
+    private static File dir;
+    private static String id = STANDARD;
+    private static Theme now = new Theme("Standard");
+
+    private ThemeStore() {
+    }
+
+    static void init(File configDir) {
+        dir = new File(configDir, "massiveo_themes");
+        load();
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        if (cfg.theme == null) {
+            // The first start with themes: what was chosen until now becomes one.
+            cfg.theme = fromOldSettings(GSON.toJsonTree(cfg).getAsJsonObject(), "Mit look");
+            cfg.save();
+        }
+        Profiles.giveThemes();
+        sync();
+    }
+
+    private static void load() {
+        ALL.clear();
+        File[] folders = dir.listFiles();
+        if (folders == null) {
+            return;
+        }
+        for (File f : folders) {
+            File file = new File(f, "theme.json");
+            if (!file.isFile()) {
+                continue;
+            }
+            Theme t = null;
+            try {
+                InputStreamReader r = new InputStreamReader(new FileInputStream(file), "UTF-8");
+                try {
+                    JsonElement e = new JsonParser().parse(r);
+                    t = e.isJsonObject() ? Theme.fromJson(e.getAsJsonObject()) : null;
+                } finally {
+                    r.close();
+                }
+            } catch (Exception e) {
+                System.err.println("[CelleScanner] Theme not read: " + file + ": " + e);
+            }
+            if (t != null) {
+                ALL.put(f.getName(), t);
+            }
+        }
+    }
+
+    /** Reads the folder again, for somebody who has put a theme in it by hand. */
+    static void reload() {
+        if (dir != null) {
+            load();
+            sync();
+        }
+    }
+
+    /** Puts on the theme the settings name. One that is gone gives the standard look. */
+    static void sync() {
+        String want = MassiveOsFreakyAddons.config.theme;
+        Theme t = want == null ? null : ALL.get(want);
+        id = t == null ? STANDARD : want;
+        now = t == null ? new Theme("Standard") : t;
+        now.use();
+    }
+
+    static List<String> ids() {
+        List<String> out = new ArrayList<String>();
+        out.add(STANDARD);
+        out.addAll(ALL.keySet());
+        return out;
+    }
+
+    static String nameOf(String id) {
+        Theme t = ALL.get(id);
+        return t == null ? "Standard" : t.name;
+    }
+
+    static String current() {
+        return id;
+    }
+
+    static void use(String id) {
+        MassiveOsFreakyAddons.config.theme = ALL.containsKey(id) ? id : STANDARD;
+        MassiveOsFreakyAddons.config.save();
+        sync();
+    }
+
+    static void set(ThemeKey k, int v) {
+        own().set(k, v);
+        changed();
+    }
+
+    /** The theme in use, to be changed. Call {@link #changed()} after. */
+    static Theme own() {
+        if (id.equals(STANDARD)) {
+            id = add(now.copy("Mit look"));
+            now = ALL.get(id);
+            MassiveOsFreakyAddons.config.theme = id;
+            MassiveOsFreakyAddons.config.save();
+        }
+        return now;
+    }
+
+    static void changed() {
+        now.use();
+        write(id);
+    }
+
+    /** Gives it a folder of its own, never one that is there, and says what that is called. */
+    private static String add(Theme t) {
+        String base = t.name.toLowerCase().replace("\u00e6", "ae").replace("\u00f8", "oe").replace("\u00e5", "aa")
+                .replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        if (base.isEmpty() || base.equals(STANDARD)) {
+            base = "tema";
+        }
+        String free = base;
+        for (int i = 2; ALL.containsKey(free) || dir != null && new File(dir, free).exists(); i++) {
+            free = base + "-" + i;
+            t.name = t.name.replaceAll(" \\d+$", "") + " " + i;
+        }
+        ALL.put(free, t);
+        write(free);
+        return free;
+    }
+
+    /** The theme for these old settings: one that is there already if it looks the same. */
+    static String fromOldSettings(JsonObject cfg, String name) {
+        Theme t = Theme.fromOldSettings(cfg, name);
+        if (t.isStandard()) {
+            return STANDARD;
+        }
+        for (Map.Entry<String, Theme> e : ALL.entrySet()) {
+            if (e.getValue().sameLook(t)) {
+                return e.getKey();
+            }
+        }
+        return add(t);
+    }
+
+    private static void write(String id) {
+        if (dir == null) {
+            return; // a test without a game folder
+        }
+        try {
+            File folder = new File(dir, id);
+            Files.createDirectories(folder.toPath());
+            File tmp = new File(folder, "theme.json.tmp");
+            OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8");
+            try {
+                GSON.toJson(ALL.get(id).toJson(), w);
+            } finally {
+                w.close();
+            }
+            Files.move(tmp.toPath(), new File(folder, "theme.json").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) {
+            System.err.println("[CelleScanner] Theme not saved: " + e);
+        }
+    }
+}

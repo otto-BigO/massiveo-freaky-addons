@@ -110,12 +110,12 @@ public class Esp {
     /** The colour to draw a player in, or -1 for someone who is not being drawn. */
     static int colorOf(CelleConfig cfg, EntityPlayer p) {
         if (isFriend(cfg, p) || cfg.isBandeMember(p.getName())) {
-            return cfg.espColorBande & 0xFFFFFF;
+            return ThemeKey.ESP_FRIEND.get();
         }
         if (isVagt(p)) {
-            return cfg.espColorVagt & 0xFFFFFF;
+            return ThemeKey.ESP_STAFF.get();
         }
-        return cfg.espAllPlayers ? cfg.espColorOther & 0xFFFFFF : -1;
+        return cfg.espAllPlayers ? ThemeKey.ESP_OTHER.get() : -1;
     }
 
     private static boolean isFriend(CelleConfig cfg, EntityPlayer p) {
@@ -162,7 +162,7 @@ public class Esp {
             s.p = p;
             // FastPlace's hit flash: red for the half second after a blow.
             s.color = cfg.espHurtFlash && p.hurtTime > 0
-                    ? Style.mix(color, 0xFF2A2A, Math.min(1f, p.hurtTime / 8f)) & 0xFFFFFF : color;
+                    ? Style.mix(color, ThemeKey.ESP_HIT.get(), Math.min(1f, p.hurtTime / 8f)) & 0xFFFFFF : color;
             s.x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - cx;
             s.y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - cy;
             s.z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz;
@@ -184,7 +184,7 @@ public class Esp {
         boolean skin = cfg.espChams || glow || figure;
         if ((outline || skin) && !modelsBroken) {
             try {
-                EspModels.draw(mc, seen, pt, skin, outline, cfg.espFill, glow, cfg.espGlowColor);
+                EspModels.draw(mc, seen, pt, skin, outline, cfg.espFill, glow, ThemeKey.ESP_GLOW.get());
             } catch (Throwable t) {
                 // Some clients swap the player model for one that will not be drawn
                 // like this. Say so once and leave it, rather than failing every frame.
@@ -312,15 +312,15 @@ public class Esp {
             }
             if (box) {
                 // Black under, colour over: a thin line of one colour drowns in a wall of it.
-                frame(wr, x1, y1, x2, y2, corners, 1, 0x000000, 170);
+                frame(wr, x1, y1, x2, y2, corners, 1, ThemeKey.ESP_EDGE.get(), 170);
                 frame(wr, x1, y1, x2, y2, corners, 0, s.color, 255);
             }
             if (health) {
                 float max = Math.max(1f, s.p.getMaxHealth());
                 float part = Math.max(0f, Math.min(1f, s.p.getHealth() / max));
                 float hx = x1 - 7;
-                rect(wr, hx - 1, y1 - 1, hx + 3, y2 + 1, 0x000000, 170);
-                int c = part > 0.5f ? 0x55DD55 : (part > 0.25f ? 0xFFB02E : 0xF04040);
+                rect(wr, hx - 1, y1 - 1, hx + 3, y2 + 1, ThemeKey.ESP_EDGE.get(), 170);
+                int c = part > 0.5f ? ThemeKey.HEALTH_HIGH.get() : (part > 0.25f ? ThemeKey.HEALTH_HALF.get() : ThemeKey.HEALTH_LOW.get());
                 rect(wr, hx, y2 - (y2 - y1) * part, hx + 2, y2, c, 255);
             }
         }
@@ -490,7 +490,7 @@ public class Esp {
             GlStateManager.translate(cx + sin * (radius + 14), cy - cos * (radius + 14), 0);
             GlStateManager.scale(0.75f, 0.75f, 1f);
             GlStateManager.enableBlend();
-            fr.drawStringWithShadow(d, -fr.getStringWidth(d) / 2f, -4, a << 24 | 0xE6E6F0);
+            fr.drawStringWithShadow(d, -fr.getStringWidth(d) / 2f, -4, a << 24 | ThemeKey.ESP_DISTANCE.get());
             GlStateManager.popMatrix();
         }
         GlStateManager.color(1f, 1f, 1f, 1f);

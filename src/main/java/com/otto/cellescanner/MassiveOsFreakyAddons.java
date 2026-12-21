@@ -104,6 +104,9 @@ public class MassiveOsFreakyAddons {
         CellePositions.init(event.getSuggestedConfigurationFile().getParentFile());
         StaffWatch.init(event.getSuggestedConfigurationFile().getParentFile());
         Profiles.init(event.getSuggestedConfigurationFile().getParentFile());
+        if (!Edition.LITE) {
+            ThemeStore.init(event.getSuggestedConfigurationFile().getParentFile());
+        }
         MinecraftForge.EVENT_BUS.register(new StaffWatch());
         MinecraftForge.EVENT_BUS.register(new CelleTold());
         CelleTimingLog.init(event.getSuggestedConfigurationFile().getParentFile());

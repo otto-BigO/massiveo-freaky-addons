@@ -72,7 +72,6 @@ public final class BlockEsp {
     private static final int MAX_DRAWN = 2500;
     private static final int MAX_LABELS = 24;
     private static final int MAX_TRACERS = 64;
-    private static final int ITEM_COLOR = 0xFFE27A;
 
     private static final class Info {
         final String name;
@@ -178,20 +177,20 @@ public final class BlockEsp {
     }
 
     static int colorOf(Block b) {
-        if (b == Blocks.chest) return 0xFFA64D;
-        if (b == Blocks.trapped_chest) return 0xFF7A4D;
-        if (b == Blocks.ender_chest) return 0xB34DFF;
-        if (b == Blocks.diamond_ore || b == Blocks.diamond_block) return 0x4DE8FF;
-        if (b == Blocks.emerald_ore || b == Blocks.emerald_block) return 0x4DFF88;
-        if (b == Blocks.gold_ore || b == Blocks.gold_block) return 0xFFD84D;
-        if (b == Blocks.iron_ore || b == Blocks.iron_block) return 0xE6C3A8;
-        if (b == Blocks.redstone_ore || b == Blocks.lit_redstone_ore) return 0xFF4040;
-        if (b == Blocks.lapis_ore || b == Blocks.lapis_block) return 0x5C86FF;
-        if (b == Blocks.mob_spawner) return 0xFF4DD2;
-        if (b == Blocks.obsidian) return 0x8A6BFF;
+        if (b == Blocks.chest) return ThemeKey.BLOCK_CHEST.get();
+        if (b == Blocks.trapped_chest) return ThemeKey.BLOCK_TRAPPED.get();
+        if (b == Blocks.ender_chest) return ThemeKey.BLOCK_ENDER.get();
+        if (b == Blocks.diamond_ore || b == Blocks.diamond_block) return ThemeKey.BLOCK_DIAMOND.get();
+        if (b == Blocks.emerald_ore || b == Blocks.emerald_block) return ThemeKey.BLOCK_EMERALD.get();
+        if (b == Blocks.gold_ore || b == Blocks.gold_block) return ThemeKey.BLOCK_GOLD.get();
+        if (b == Blocks.iron_ore || b == Blocks.iron_block) return ThemeKey.BLOCK_IRON.get();
+        if (b == Blocks.redstone_ore || b == Blocks.lit_redstone_ore) return ThemeKey.BLOCK_REDSTONE.get();
+        if (b == Blocks.lapis_ore || b == Blocks.lapis_block) return ThemeKey.BLOCK_LAPIS.get();
+        if (b == Blocks.mob_spawner) return ThemeKey.BLOCK_SPAWNER.get();
+        if (b == Blocks.obsidian) return ThemeKey.BLOCK_OBSIDIAN.get();
         MapColor m = b.getMaterial().getMaterialMapColor();
         // Lifted until it can be seen: stone and coal are near black on a map.
-        return PlayerEsp.readable(m == null || m.colorValue == 0 ? 0xC8C8D2 : m.colorValue);
+        return PlayerEsp.readable(m == null || m.colorValue == 0 ? ThemeKey.BLOCK_PLAIN.get() : m.colorValue);
     }
 
     private void buildLookup(CelleConfig cfg) {
@@ -390,7 +389,7 @@ public final class BlockEsp {
                 }
                 ItemStack s = ((EntityItem) e).getEntityItem();
                 Drawn d = new Drawn(new AxisAlignedBB(x - 0.18, y + 0.02, z - 0.18, x + 0.18, y + 0.38, z + 0.18),
-                        s.getDisplayName() + (s.stackSize > 1 ? " x" + s.stackSize : ""), ITEM_COLOR, dist);
+                        s.getDisplayName() + (s.stackSize > 1 ? " x" + s.stackSize : ""), ThemeKey.BLOCK_ITEM.get(), dist);
                 d.inView = frustum.isBoundingBoxInFrustum(d.box);
                 all.add(d);
             }
@@ -574,14 +573,14 @@ public final class BlockEsp {
         GlStateManager.disableTexture2D();
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        Esp.v(wr, -w / 2f - 3, -2, 0, 0x0A0A0E, 170);
-        Esp.v(wr, -w / 2f - 3, 10, 0, 0x0A0A0E, 170);
-        Esp.v(wr, w / 2f + 3, 10, 0, 0x0A0A0E, 170);
-        Esp.v(wr, w / 2f + 3, -2, 0, 0x0A0A0E, 170);
+        Esp.v(wr, -w / 2f - 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), 170);
+        Esp.v(wr, -w / 2f - 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), 170);
+        Esp.v(wr, w / 2f + 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), 170);
+        Esp.v(wr, w / 2f + 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), 170);
         Tessellator.getInstance().draw();
         GlStateManager.enableTexture2D();
         fr.drawString(name, -w / 2f, 0, 0xFF000000 | color, false);
-        fr.drawString(dist, -w / 2f + fr.getStringWidth(name), 0, 0xFFCFCFDA, false);
+        fr.drawString(dist, -w / 2f + fr.getStringWidth(name), 0, ThemeKey.BLOCK_DISTANCE.get(), false);
         GlStateManager.popMatrix();
     }
 }

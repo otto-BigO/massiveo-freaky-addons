@@ -94,10 +94,11 @@ final class TagBatch {
             open = true;
         }
         int dark = (int) (card * 255);
-        at(wr, x, y, z, size, left, -1).tex(BLOCK_U, BLOCK_V).color(0, 0, 0, dark).endVertex();
-        at(wr, x, y, z, size, left, 8).tex(BLOCK_U, BLOCK_V).color(0, 0, 0, dark).endVertex();
-        at(wr, x, y, z, size, right, 8).tex(BLOCK_U, BLOCK_V).color(0, 0, 0, dark).endVertex();
-        at(wr, x, y, z, size, right, -1).tex(BLOCK_U, BLOCK_V).color(0, 0, 0, dark).endVertex();
+        int plate = ThemeKey.NAME_PLATE.get(), pr = plate >> 16 & 255, pg = plate >> 8 & 255, pb = plate & 255;
+        at(wr, x, y, z, size, left, -1).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();
+        at(wr, x, y, z, size, left, 8).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();
+        at(wr, x, y, z, size, right, 8).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();
+        at(wr, x, y, z, size, right, -1).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();
 
         FontRenderer fr = mc.fontRendererObj;
         int now = colour;

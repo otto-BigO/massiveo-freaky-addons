@@ -233,9 +233,9 @@ public final class KillEffects {
             return Style.getAccentColor();
         }
         switch (PlayerEsp.relationOf(Minecraft.getMinecraft(), p)) {
-            case PlayerEsp.REL_BANDE: return 0xFF000000 | cfg().espColorBande;
-            case PlayerEsp.REL_VAGT: return 0xFF000000 | cfg().espColorVagt;
-            default: return 0xFF000000 | cfg().espColorOther;
+            case PlayerEsp.REL_BANDE: return 0xFF000000 | ThemeKey.ESP_FRIEND.get();
+            case PlayerEsp.REL_VAGT: return 0xFF000000 | ThemeKey.ESP_STAFF.get();
+            default: return 0xFF000000 | ThemeKey.ESP_OTHER.get();
         }
     }
 
@@ -256,7 +256,7 @@ public final class KillEffects {
         Minecraft mc = Minecraft.getMinecraft();
         double cy = y + 1.0;
         boolean snd = cfg().killFxSound;
-        final int white = 0xFFFFFFFF;
+        final int white = ThemeKey.KILL_LIGHT.get();
         switch (mode) {
             case 0: { // Soul: the body floats up as a ghost while wisps spiral up around it
                 if (p != null) Fx.ghost(p, x, y, z, Style.mix(col, white, 0.55f));
@@ -310,7 +310,7 @@ public final class KillEffects {
                         mc.theWorld.addWeatherEffect(new EntityLightningBolt(mc.theWorld, x, y, z));
                     } catch (Throwable ignored) {}
                 }
-                int blue = 0xFFB8D8FF;
+                int blue = ThemeKey.KILL_LIGHTNING.get();
                 for (int i = 0; i < 2; i++) {
                     Fx.bolt(x + (Fx.R.nextDouble() - 0.5) * 4, y + 22, z + (Fx.R.nextDouble() - 0.5) * 4, x, y + 0.1, z,
                             2.4f, 0.5f, blue, i * 0.13f, 0.25f, 3);
@@ -340,9 +340,9 @@ public final class KillEffects {
                                 (Fx.R.nextDouble() - 0.5) * 0.4, Fx.R.nextDouble() * 0.4, (Fx.R.nextDouble() - 0.5) * 0.4, st);
                     }
                 }
-                Fx.burst(Fx.Shape.SHARD, x, cy, z, n(30), 4.5f, 0.07f, 1.0f, 0xFFB01020, 14f, 2f);
-                Fx.ring(x, y + 0.05, z, 2.2f, 0.5f, 0.7f, 0xFFB01020, 0f);
-                Fx.pulse(x, cy, z, 1.8f, 0.3f, 0.4f, 0xFFD02030, 0f);
+                Fx.burst(Fx.Shape.SHARD, x, cy, z, n(30), 4.5f, 0.07f, 1.0f, ThemeKey.KILL_BLOOD.get(), 14f, 2f);
+                Fx.ring(x, y + 0.05, z, 2.2f, 0.5f, 0.7f, ThemeKey.KILL_BLOOD.get(), 0f);
+                Fx.pulse(x, cy, z, 1.8f, 0.3f, 0.4f, ThemeKey.KILL_BLOOD_PULSE.get(), 0f);
                 break;
             case 6: { // Vortex: everything spirals in and up, then erupts out of the top
                 int m = n(70);
@@ -370,8 +370,8 @@ public final class KillEffects {
                 break;
             }
             case 7: { // Black Hole: dark matter gets sucked into a glowing core that bursts
-                int purple = Style.mix(col, 0xFF8A3CFF, 0.65f);
-                int dark = 0xFF180A26;
+                int purple = Style.mix(col, ThemeKey.KILL_HOLE.get(), 0.65f);
+                int dark = ThemeKey.KILL_HOLE_CORE.get();
                 for (int i = 0; i < n(60); i++) {
                     double th = Fx.R.nextDouble() * Math.PI * 2, ph = Math.acos(2 * Fx.R.nextDouble() - 1);
                     double r = 2.5 + Fx.R.nextDouble();
@@ -431,7 +431,8 @@ public final class KillEffects {
                 break;
             }
             case 9: { // Confetti: a party popper of fluttering paper
-                int[] cols = {0xFFFF4D5E, 0xFFFFC94D, 0xFF5CFF7C, 0xFF5CC8FF, 0xFFB05CFF, 0xFFFF8AC8, col};
+                int[] cols = {ThemeKey.CONFETTI_1.get(), ThemeKey.CONFETTI_2.get(), ThemeKey.CONFETTI_3.get(),
+                        ThemeKey.CONFETTI_4.get(), ThemeKey.CONFETTI_5.get(), ThemeKey.CONFETTI_6.get(), col};
                 for (int i = 0; i < n(90); i++) {
                     double th = Fx.R.nextDouble() * Math.PI * 2;
                     double sp = 1 + Fx.R.nextDouble() * 3.5;
@@ -470,8 +471,8 @@ public final class KillEffects {
             ex.setByte("Type", (byte) 1);
             ex.setBoolean("Flicker", true);
             ex.setBoolean("Trail", true);
-            ex.setIntArray("Colors", new int[]{col & 0xFFFFFF, Style.mix(col, 0xFFFFFFFF, 0.4f) & 0xFFFFFF});
-            ex.setIntArray("FadeColors", new int[]{0xFFFFFF});
+            ex.setIntArray("Colors", new int[]{col & 0xFFFFFF, Style.mix(col, ThemeKey.KILL_LIGHT.get(), 0.4f) & 0xFFFFFF});
+            ex.setIntArray("FadeColors", new int[]{ThemeKey.KILL_LIGHT.get() & 0xFFFFFF});
             NBTTagList list = new NBTTagList();
             list.appendTag(ex);
             NBTTagCompound fw = new NBTTagCompound();
@@ -529,9 +530,9 @@ public final class KillEffects {
         GlStateManager.translate(sr.getScaledWidth() / 2f, sr.getScaledHeight() * 0.28f, 0f);
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1f);
-        fr.drawString(head, -fr.getStringWidth(head) / 2f, -4f, Style.fade(Style.TEXT, a), true);
+        fr.drawString(head, -fr.getStringWidth(head) / 2f, -4f, Style.fade(ThemeKey.TEXT.get(), a), true);
         GlStateManager.popMatrix();
-        fr.drawString(bannerName, -fr.getStringWidth(bannerName) / 2f, 10f, Style.fade(Style.TEXT_DIM, a), true);
+        fr.drawString(bannerName, -fr.getStringWidth(bannerName) / 2f, 10f, Style.fade(ThemeKey.TEXT_DIM.get(), a), true);
         GlStateManager.disableBlend();
         GlStateManager.color(1f, 1f, 1f, 1f);
         GlStateManager.popMatrix();

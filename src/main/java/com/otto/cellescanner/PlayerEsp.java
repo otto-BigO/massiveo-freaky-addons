@@ -105,7 +105,7 @@ public class PlayerEsp {
                 : player.getDisplayName().getFormattedText();
         double up = player.isSneaking() ? 0.125 : 0.0; // the game lowers a sneaking player by this
         queue(event.x, event.y + up + player.height + 0.5, event.z, name,
-                esp ? nameColor(mc, player) : 0xFFFFFF, esp ? grow(player.getDistanceToEntity(mc.thePlayer)) : 1f,
+                esp ? nameColor(mc, player) : ThemeKey.NAME_TEXT.get(), esp ? grow(player.getDistanceToEntity(mc.thePlayer)) : 1f,
                 LabyTags.badge(player.getUniqueID()), LabyTags.voice(player.getUniqueID()));
     }
 
@@ -353,10 +353,12 @@ public class PlayerEsp {
             WorldRenderer wr = tess.getWorldRenderer();
             wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
             float a = solid ? 0.45F : 0.25F;
-            wr.pos(left, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
-            wr.pos(left, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
-            wr.pos(right, 8.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
-            wr.pos(right, -1.0D, 0.0D).color(0.0F, 0.0F, 0.0F, a).endVertex();
+            int plate = ThemeKey.NAME_PLATE.get();
+            float r = (plate >> 16 & 255) / 255f, g = (plate >> 8 & 255) / 255f, b = (plate & 255) / 255f;
+            wr.pos(left, -1.0D, 0.0D).color(r, g, b, a).endVertex();
+            wr.pos(left, 8.0D, 0.0D).color(r, g, b, a).endVertex();
+            wr.pos(right, 8.0D, 0.0D).color(r, g, b, a).endVertex();
+            wr.pos(right, -1.0D, 0.0D).color(r, g, b, a).endVertex();
             tess.draw();
             GlStateManager.enableTexture2D();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -478,12 +480,12 @@ public class PlayerEsp {
     private static int nameColor(Minecraft mc, EntityPlayer p) {
         CelleConfig cfg = MassiveOsFreakyAddons.config;
         if (cfg == null || !Boolean.TRUE.equals(cfg.nameEspColorByRelation)) {
-            return -1;
+            return 0xFF000000 | ThemeKey.NAME_TEXT.get();
         }
         switch (relationOf(mc, p)) {
-            case REL_BANDE: return 0xFF000000 | readable(cfg.espColorBande);
-            case REL_VAGT:  return 0xFF000000 | readable(cfg.espColorVagt);
-            default:        return 0xFF000000 | readable(cfg.espColorOther);
+            case REL_BANDE: return 0xFF000000 | readable(ThemeKey.ESP_FRIEND.get());
+            case REL_VAGT:  return 0xFF000000 | readable(ThemeKey.ESP_STAFF.get());
+            default:        return 0xFF000000 | readable(ThemeKey.ESP_OTHER.get());
         }
     }
 

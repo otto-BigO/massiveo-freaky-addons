@@ -225,7 +225,7 @@ final class Hearts {
         }
         t.draw();
         if (text != null) {
-            fr.drawStringWithShadow(text, left + perRow * 8 + 3, top + 1, 0xFFFFFFFF);
+            fr.drawStringWithShadow(text, left + perRow * 8 + 3, top + 1, ThemeKey.HEART_NUMBER.get());
             GlStateManager.color(1f, 1f, 1f, 1f);
         }
         GlStateManager.popMatrix();

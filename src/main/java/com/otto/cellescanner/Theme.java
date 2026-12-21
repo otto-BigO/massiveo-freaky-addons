@@ -1,0 +1,181 @@
+package com.otto.cellescanner;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * A look: what differs from the standard one, and nothing else. A theme that
+ * changes two colours is two lines, and gets whatever a later version of the mod
+ * adds without being touched.
+ *
+ * Only ever how things look. Nothing in here can switch a feature on.
+ */
+final class Theme {
+
+    /** What a file says it is written in. A higher number is from a newer mod. */
+    static final int FORMAT = 1;
+
+    /** What the drawing code reads: every key of the theme in use, worked out once. */
+    private static volatile int[] live = new Theme("Standard").all();
+
+    String name;
+    String author = "";
+    private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
+
+    Theme(String name) {
+        this.name = name;
+    }
+
+    static int value(ThemeKey k) {
+        return live[k.ordinal()];
+    }
+
+    /** This one is what everything is drawn with from now on. */
+    void use() {
+        live = all();
+    }
+
+    private int[] all() {
+        int[] out = new int[ThemeKey.values().length];
+        for (ThemeKey k : ThemeKey.values()) {
+            out[k.ordinal()] = get(k);
+        }
+        return out;
+    }
+
+    int get(ThemeKey k) {
+        Integer v = own.get(k);
+        if (v != null) {
+            return v;
+        }
+        ThemeKey other = k.follows();
+        return other == null ? k.standard() : k.fit(get(other));
+    }
+
+    void set(ThemeKey k, int v) {
+        int fits = k.fit(v);
+        if (k.follows() == null && fits == k.standard()) {
+            own.remove(k);
+        } else {
+            own.put(k, fits);
+        }
+    }
+
+    /** Back to what it is in the standard look. */
+    void reset(ThemeKey k) {
+        own.remove(k);
+    }
+
+    boolean isStandard() {
+        return own.isEmpty();
+    }
+
+    boolean sameLook(Theme t) {
+        return own.equals(t.own);
+    }
+
+    Theme copy(String name) {
+        Theme t = new Theme(name);
+        t.author = author;
+        t.own.putAll(own);
+        return t;
+    }
+
+    // ---- the file --------------------------------------------------------------
+
+    JsonObject toJson() {
+        JsonObject values = new JsonObject();
+        for (Map.Entry<ThemeKey, Integer> e : own.entrySet()) {
+            values.add(e.getKey().id, write(e.getKey(), e.getValue()));
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("format", FORMAT);
+        o.addProperty("name", name);
+        o.addProperty("author", author);
+        o.add("values", values);
+        return o;
+    }
+
+    /** Null when it is not a theme, or one from a newer mod. A line that makes no sense is left out. */
+    static Theme fromJson(JsonObject o) {
+        try {
+            if (o.get("format").getAsInt() > FORMAT) {
+                return null;
+            }
+            Theme t = new Theme(text(o, "name", "Uden navn"));
+            t.author = text(o, "author", "");
+            for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("values").entrySet()) {
+                ThemeKey k = ThemeKey.byId(e.getKey());
+                Integer v = k == null ? null : read(k, e.getValue());
+                if (v != null) {
+                    t.set(k, v);
+                }
+            }
+            return t;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String text(JsonObject o, String key, String otherwise) {
+        JsonElement e = o.get(key);
+        String s = e == null || !e.isJsonPrimitive() ? "" : e.getAsString().replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
+        return s.isEmpty() ? otherwise : s.substring(0, Math.min(32, s.length()));
+    }
+
+    private static JsonPrimitive write(ThemeKey k, int v) {
+        switch (k.kind) {
+            case PERCENT: return new JsonPrimitive(v);
+            case ARGB: return new JsonPrimitive(String.format("#%08X", v));
+            case MAYBE: return new JsonPrimitive(v == -1 ? "none" : String.format("#%06X", v));
+            default: return new JsonPrimitive(String.format("#%06X", v & 0xFFFFFF));
+        }
+    }
+
+    private static Integer read(ThemeKey k, JsonElement e) {
+        try {
+            if (k.kind == ThemeKey.Kind.PERCENT) {
+                return e.getAsInt();
+            }
+            String s = e.getAsString();
+            if (k.kind == ThemeKey.Kind.MAYBE && s.equals("none")) {
+                return -1;
+            }
+            if (!s.matches(k.kind == ThemeKey.Kind.ARGB ? "#[0-9A-Fa-f]{8}" : "#[0-9A-Fa-f]{6}")) {
+                return null;
+            }
+            return (int) Long.parseLong(s.substring(1), 16);
+        } catch (RuntimeException notThat) {
+            return null;
+        }
+    }
+
+    // ---- from before there were themes ---------------------------------------------
+
+    /** The look somebody had chosen in the settings (or in a profile), as a theme. */
+    static Theme fromOldSettings(JsonObject cfg, String name) {
+        Theme t = new Theme(name);
+        old(t, cfg, "themeAccentColor", ThemeKey.ACCENT);
+        old(t, cfg, "espColorBande", ThemeKey.ESP_FRIEND);
+        old(t, cfg, "espColorVagt", ThemeKey.ESP_STAFF);
+        old(t, cfg, "espColorOther", ThemeKey.ESP_OTHER);
+        old(t, cfg, "espGlowColor", ThemeKey.ESP_GLOW);
+        if (cfg.has("themeBgAlpha")) {
+            t.set(ThemeKey.OPACITY, Math.round(cfg.get("themeBgAlpha").getAsFloat() * 100));
+        }
+        if (cfg.has("autoMineOutlineTheme")) {
+            MineOverlay.theme(cfg.get("autoMineOutlineTheme").getAsInt()).into(t);
+        }
+        return t;
+    }
+
+    private static void old(Theme t, JsonObject cfg, String field, ThemeKey k) {
+        if (cfg.has(field)) {
+            t.set(k, cfg.get(field).getAsInt());
+        }
+    }
+}

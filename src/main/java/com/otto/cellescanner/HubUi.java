@@ -18,9 +18,6 @@ final class HubUi {
     static final int MAX_W = 400, MAX_H = 228;
     private static final int HEAD = 24, LIST_W = 112, ROW = 18, ITEM = 14, PAD = 10;
 
-    private static final int FILL = Style.BTN_BG, FILL_HOVER = Style.BTN_BG_HOVER;
-    private static final int TEXT = Style.TEXT, DIM = Style.TEXT_DIM, FAINT = Style.TEXT_DISABLED;
-
     private static final int GEAR_SIZE = 9;
 
     private final Motion motion = new Motion();
@@ -165,8 +162,8 @@ final class HubUi {
         int x = (sw - w) / 2, y = (sh - h) / 2 + Math.round(8 * (1f - shown) + 18 * away);
         c.fade(shown);
         int bg = Style.background();
-        int line = (bg & 0xFF000000) | Style.LINE;
-        c.rect(0, 0, sw, sh, 0x66000000);
+        int line = (bg & 0xFF000000) | ThemeKey.LINE.get();
+        c.rect(0, 0, sw, sh, ThemeKey.SHADE.get());
         c.rect(x, y, w, h, bg);
         frame(c, x, y, w, h, line);
 
@@ -233,14 +230,14 @@ final class HubUi {
         c.fade(shown * in);
         int bg = Style.background();
         c.rect(x, y, w, h, bg);
-        frame(c, x, y, w, h, (bg & 0xFF000000) | Style.LINE);
-        c.text(title, x + 8, y + 8, DIM);
+        frame(c, x, y, w, h, (bg & 0xFF000000) | ThemeKey.LINE.get());
+        c.text(title, x + 8, y + 8, ThemeKey.TEXT_DIM.get());
         String n = String.valueOf(on.size());
-        c.text(n, x + w - 8 - c.textWidth(n), y + 8, FAINT);
-        c.rect(x + 1, y + 20, w - 2, 1, (bg & 0xFF000000) | Style.LINE);
+        c.text(n, x + w - 8 - c.textWidth(n), y + 8, ThemeKey.TEXT_FAINT.get());
+        c.rect(x + 1, y + 20, w - 2, 1, (bg & 0xFF000000) | ThemeKey.LINE.get());
         int ty = y + 24;
         if (on.isEmpty()) {
-            c.text(Lang.t("Intet"), x + 8, ty + 2, FAINT);
+            c.text(Lang.t("Intet"), x + 8, ty + 2, ThemeKey.TEXT_FAINT.get());
         }
         int accent = 0xFF000000 | Style.getAccentColor();
         clip(c, x + 1, y + 21, w - 2, h - 22);
@@ -248,12 +245,12 @@ final class HubUi {
             boolean over = over(x + 3, ty, w - 6, 12), here = e == entry;
             float lit = motion.to("act" + e.name, over, 110f);
             if (lit > 0.01f || here) {
-                c.rect(x + 3, ty, w - 6, 12, Style.fade(FILL, here ? 0.9f : 0.6f * lit));
+                c.rect(x + 3, ty, w - 6, 12, Style.fade(ThemeKey.BUTTON.get(), here ? 0.9f : 0.6f * lit));
             }
             int nudge = Math.round(2 * lit);
-            int dot = here ? accent : Style.mix(0xFF6B7385, accent, lit);
+            int dot = here ? accent : Style.mix(ThemeKey.GROUP_DOT.get(), accent, lit);
             c.rect(x + 8 + nudge, ty + 4, 3, 3, dot);
-            c.text(Lang.t(e.name), x + 15 + nudge, ty + 2, here || over ? TEXT : 0xFFC9CDD7);
+            c.text(Lang.t(e.name), x + 15 + nudge, ty + 2, here || over ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get());
             spot(x + 3, ty, w - 6, 12, () -> {
                 search = "";
                 searching = false;
@@ -279,7 +276,7 @@ final class HubUi {
             if (i == Hub.GEAR) {
                 int gx = x + w - PAD - 27, gy = y + 8;
                 boolean on = !all && group == g, over = over(gx - 5, y, 20, HEAD);
-                gear(c, gx, gy, on || over ? 0xFFFFFFFF : 0xFFB0B0B8, over);
+                gear(c, gx, gy, on || over ? ThemeKey.ICON_HOVER.get() : ThemeKey.ICON.get(), over);
                 if (over) {
                     hint = Lang.t(Hub.GROUPS[g]);
                 }
@@ -292,7 +289,7 @@ final class HubUi {
             int tw = c.textWidth(Lang.t(Hub.GROUPS[i]));
             boolean on = !all && group == i;
             float lit = motion.to("group" + i, on ? 1f : over(tx - 5, y, tw + 10, HEAD) ? 0.75f : 0f, 130f);
-            c.text(Lang.t(Hub.GROUPS[i]), tx, y + 8, Style.mix(DIM, TEXT, lit));
+            c.text(Lang.t(Hub.GROUPS[i]), tx, y + 8, Style.mix(ThemeKey.TEXT_DIM.get(), ThemeKey.TEXT.get(), lit));
             if (on) {
                 underline(c, "group", x, tx - x, tw, y + HEAD - 1);
             }
@@ -335,7 +332,7 @@ final class HubUi {
     /** The GitHub mark, lifting a pixel and going white when pointed at. */
     private void github(HubCanvas c, int x, int y, boolean over) {
         float lit = motion.to("githubLit", over ? 1f : 0f, 140f);
-        int argb = Style.mix(0xFFB0B0B8, 0xFFFFFFFF, lit);
+        int argb = Style.mix(ThemeKey.ICON.get(), ThemeKey.ICON_HOVER.get(), lit);
         int lift = Math.round(lit);
         for (int r = 0; r < GITHUB.length; r++) {
             String row = GITHUB[r];
@@ -362,12 +359,12 @@ final class HubUi {
         int ry = y + 4 - scrolled;
         int at = l.indexOf(entry);
         if (at >= 0) {
-            c.rect(x + 4, ry + Math.round(motion.to(where + "at", at * ROW, 140f)), LIST_W - 8, ROW - 1, FILL);
+            c.rect(x + 4, ry + Math.round(motion.to(where + "at", at * ROW, 140f)), LIST_W - 8, ROW - 1, ThemeKey.BUTTON.get());
         }
         for (final Hub.Entry e : l) {
             boolean here = e == entry, over = over(x + 4, ry, LIST_W - 8, ROW);
             float lit = motion.to(e, over && !here, 120f);
-            c.rect(x + 4, ry, LIST_W - 8, ROW - 1, Style.fade(FILL, 0.55f * lit));
+            c.rect(x + 4, ry, LIST_W - 8, ROW - 1, Style.fade(ThemeKey.BUTTON.get(), 0.55f * lit));
             boolean on = e.power != null && e.power.on.getAsBoolean();
             int nudge = Math.round(2 * lit);
             if (here) {
@@ -377,7 +374,7 @@ final class HubUi {
                     c.rect(x + 4, ry, LIST_W - 8, ROW - 1, Style.fade(0xFF000000 | Style.getAccentColor(), 0.35f * flash));
                 }
             }
-            c.text(trim(c, Lang.t(e.name), LIST_W - 38), x + PAD + nudge, ry + 5, here || on || e.power == null ? TEXT : 0xFFC9CDD7);
+            c.text(trim(c, Lang.t(e.name), LIST_W - 38), x + PAD + nudge, ry + 5, here || on || e.power == null ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get());
             spot(x + 4, ry, LIST_W - 8, ROW - 1, () -> pick(e));
             if (e.power != null) {
                 knob(c, e.power, x + LIST_W - 25, ry + 4, 16, 9);
@@ -388,7 +385,7 @@ final class HubUi {
             ry += ROW;
         }
         if (l.isEmpty()) {
-            c.text(Lang.t("Intet fundet"), x + PAD, y + 8, FAINT);
+            c.text(Lang.t("Intet fundet"), x + PAD, y + 8, ThemeKey.TEXT_FAINT.get());
         }
         unclip(c);
         bar(c, x + LIST_W - 2, y, h, scrolled, listMax);
@@ -464,22 +461,22 @@ final class HubUi {
             c.fade(there);
             y += Math.round(4 * (1f - in));
         }
-        c.text(Lang.t(entry.name), x, y + 9, TEXT);
+        c.text(Lang.t(entry.name), x, y + 9, ThemeKey.TEXT.get());
         if (entry.power != null) {
             boolean on = entry.power.on.getAsBoolean();
             String s = Lang.t(on ? "Til" : "Fra");
             knob(c, entry.power, x + w - 24, y + 7, 24, 12);
-            c.text(s, x + w - 30 - c.textWidth(s), y + 9, on ? TEXT : DIM);
+            c.text(s, x + w - 30 - c.textWidth(s), y + 9, on ? ThemeKey.TEXT.get() : ThemeKey.TEXT_DIM.get());
             spot(x + w - 50, y + 3, 50, 20, entry.power.flip);
         }
         y += 25;
         String status = entry.status == null ? "" : Lang.t(entry.status.get());
         if (!status.isEmpty()) {
-            c.text(trim(c, Character.toUpperCase(status.charAt(0)) + status.substring(1), w), x, y, DIM);
+            c.text(trim(c, Character.toUpperCase(status.charAt(0)) + status.substring(1), w), x, y, ThemeKey.TEXT_DIM.get());
             y += 13;
             float part = entry.progress == null ? 0f : entry.progress.get();
             if (part > 0f) {
-                c.rect(x, y, w, 2, FILL);
+                c.rect(x, y, w, 2, ThemeKey.BUTTON.get());
                 c.rect(x, y, Math.round(w * part), 2, Style.getAccentColor());
                 y += 7;
             }
@@ -492,7 +489,7 @@ final class HubUi {
                 int tw = c.textWidth(name);
                 boolean here = i == tab();
                 float lit = motion.to(entry.tabs.get(i), here ? 1f : over(tx - 4, y - 3, tw + 8, 15) ? 0.75f : 0f, 130f);
-                c.text(name, tx, y + 1, Style.mix(DIM, TEXT, lit));
+                c.text(name, tx, y + 1, Style.mix(ThemeKey.TEXT_DIM.get(), ThemeKey.TEXT.get(), lit));
                 if (here) {
                     underline(c, "tab " + entry.name, x, tx - x, tw, y + 11);
                 }
@@ -503,7 +500,7 @@ final class HubUi {
         }
         if (entry.tabs.isEmpty()) {
             for (String s : wrap(c, Lang.t(entry.about), w)) {
-                c.text(s, x, y, DIM);
+                c.text(s, x, y, ThemeKey.TEXT_DIM.get());
                 y += 11;
             }
             return;
@@ -528,7 +525,7 @@ final class HubUi {
         }
         bar(c, x + w + 5, y, bottom - y, Math.min(scrolled, pageMax), pageMax);
         if (hint != null && !hint.isEmpty()) {
-            c.text(trim(c, Lang.t(hint), w), x, bottom + 3, DIM);
+            c.text(trim(c, Lang.t(hint), w), x, bottom + 3, ThemeKey.TEXT_DIM.get());
         }
     }
 
@@ -537,7 +534,7 @@ final class HubUi {
         if (r instanceof Hub.Note) {
             int ny = y;
             for (String s : wrap(c, Lang.t(((Hub.Note) r).text.get()), w)) {
-                c.text(s, x, ny + 4, DIM);
+                c.text(s, x, ny + 4, ThemeKey.TEXT_DIM.get());
                 ny += 11;
             }
             return ny - y + 6;
@@ -549,12 +546,12 @@ final class HubUi {
             return items(c, (Hub.Items) r, x, y, w);
         }
         boolean over = over(x - 4, y, w + 8, ROW);
-        c.rect(x - 4, y, w + 8, ROW - 1, Style.fade(FILL, 0.45f * motion.to(r, over, 120f)));
+        c.rect(x - 4, y, w + 8, ROW - 1, Style.fade(ThemeKey.BUTTON.get(), 0.45f * motion.to(r, over, 120f)));
         if (over) {
             hint = r.hint;
         }
-        c.rect(x, y + ROW - 1, w, 1, Style.fade(FILL, 0.5f)); // leads the eye from the label to what belongs to it
-        c.text(Lang.t(r.label), x, y + 5, TEXT);
+        c.rect(x, y + ROW - 1, w, 1, Style.fade(ThemeKey.BUTTON.get(), 0.5f)); // leads the eye from the label to what belongs to it
+        c.text(Lang.t(r.label), x, y + 5, ThemeKey.TEXT.get());
         if (r instanceof Hub.Toggle) {
             Hub.Toggle t = (Hub.Toggle) r;
             knob(c, t, x + w - 20, y + 3, 20, 11);
@@ -562,10 +559,10 @@ final class HubUi {
         } else if (r instanceof Hub.Choice) {
             final Hub.Choice ch = (Hub.Choice) r;
             int bw = 96, bx = x + w - bw;
-            c.rect(bx, y + 1, bw, 15, FILL);
+            c.rect(bx, y + 1, bw, 15, ThemeKey.BUTTON.get());
             boolean left = over(bx, y, 16, ROW), right = over(bx + bw - 16, y, 16, ROW);
-            c.text("<", bx + 6, y + 5, left ? TEXT : DIM);
-            c.text(">", bx + bw - 10, y + 5, right ? TEXT : DIM);
+            c.text("<", bx + 6, y + 5, left ? ThemeKey.TEXT.get() : ThemeKey.TEXT_DIM.get());
+            c.text(">", bx + bw - 10, y + 5, right ? ThemeKey.TEXT.get() : ThemeKey.TEXT_DIM.get());
             String s = trim(c, ch.own ? ch.value.get() : Lang.t(ch.value.get()), bw - 32);
             float kick = motion.kicked(ch);
             int left0 = bx + (bw - c.textWidth(s)) / 2 + Math.round(5 * kick), rgb = ch.swatch == null ? -1 : ch.swatch.getAsInt();
@@ -573,7 +570,7 @@ final class HubUi {
                 left0 += 6;
                 c.rect(left0 - 12, y + 4, 9, 9, 0xFF000000 | rgb);
             }
-            c.text(s, left0, y + 5, Style.fade(TEXT, 1f - 0.6f * Math.abs(kick)));
+            c.text(s, left0, y + 5, Style.fade(ThemeKey.TEXT.get(), 1f - 0.6f * Math.abs(kick)));
             spot(bx, y, bw / 2, ROW, () -> {
                 motion.kick(ch, -1);
                 ch.move.accept(-1);
@@ -587,9 +584,9 @@ final class HubUi {
             String s = trim(c, Lang.t(b.text.get()), 110);
             int bw = Math.max(48, c.textWidth(s) + 14), bx = x + w - bw;
             float kick = motion.kicked(b);
-            int fill = Style.mix(FILL, FILL_HOVER, motion.to(b.text, over(bx, y, bw, ROW), 120f));
-            c.rect(bx, y + 1, bw, 15, Style.mix(fill, 0xFF565D6E, kick));
-            c.text(s, bx + (bw - c.textWidth(s)) / 2, y + (kick > 0.4f ? 6 : 5), TEXT);
+            int fill = Style.mix(ThemeKey.BUTTON.get(), ThemeKey.BUTTON_HOVER.get(), motion.to(b.text, over(bx, y, bw, ROW), 120f));
+            c.rect(bx, y + 1, bw, 15, Style.mix(fill, ThemeKey.BUTTON_PRESS.get(), kick));
+            c.text(s, bx + (bw - c.textWidth(s)) / 2, y + (kick > 0.4f ? 6 : 5), ThemeKey.TEXT.get());
             spot(bx, y, bw, ROW, () -> {
                 motion.kick(b, 1);
                 if (b.closes) {
@@ -600,8 +597,8 @@ final class HubUi {
             if (b.clear != null && b.canClear.getAsBoolean()) {
                 int xx = bx - 19;
                 boolean overX = over(xx, y, 15, ROW);
-                c.rect(xx, y + 1, 15, 15, Style.mix(FILL, FILL_HOVER, motion.to(b.clear, overX, 120f)));
-                c.text("x", xx + (15 - c.textWidth("x")) / 2, y + 4, overX ? TEXT : DIM);
+                c.rect(xx, y + 1, 15, 15, Style.mix(ThemeKey.BUTTON.get(), ThemeKey.BUTTON_HOVER.get(), motion.to(b.clear, overX, 120f)));
+                c.text("x", xx + (15 - c.textWidth("x")) / 2, y + 4, overX ? ThemeKey.TEXT.get() : ThemeKey.TEXT_DIM.get());
                 if (overX) {
                     hint = Lang.t("Fjern det valgte");
                 }
@@ -626,20 +623,20 @@ final class HubUi {
     private int items(HubCanvas c, final Hub.Items r, int x, int y, int w) {
         List<String> l = new ArrayList<String>(r.items.get());
         if (l.isEmpty()) {
-            c.text(Lang.t(r.label), x, y + 5, FAINT);
+            c.text(Lang.t(r.label), x, y + 5, ThemeKey.TEXT_FAINT.get());
             return ROW;
         }
         int ry = y + 3;
         for (final String s : l) {
             boolean over = over(x - 4, ry, w + 8, ITEM);
             if (over) {
-                c.rect(x - 4, ry, w + 8, ITEM, Style.fade(FILL, 0.45f));
+                c.rect(x - 4, ry, w + 8, ITEM, Style.fade(ThemeKey.BUTTON.get(), 0.45f));
                 String verb = Lang.t(r.verb);
-                c.text(verb, x + w - c.textWidth(verb), ry + 3, TEXT);
+                c.text(verb, x + w - c.textWidth(verb), ry + 3, ThemeKey.TEXT.get());
             }
             String name = trim(c, s, w / 2);
-            c.text(name, x, ry + 3, over ? TEXT : 0xFFDDE0E7);
-            c.text(Lang.t(r.note.apply(s)), x + c.textWidth(name) + 8, ry + 3, FAINT);
+            c.text(name, x, ry + 3, over ? ThemeKey.TEXT.get() : ThemeKey.TEXT_ITEM.get());
+            c.text(Lang.t(r.note.apply(s)), x + c.textWidth(name) + 8, ry + 3, ThemeKey.TEXT_FAINT.get());
             spot(x - 4, ry, w + 8, ITEM, () -> r.click.accept(s));
             ry += ITEM;
         }
@@ -653,27 +650,27 @@ final class HubUi {
             int cx = x + (i % cols) * cw, cy = y + 5 + (i / cols) * 14;
             c.rect(cx, cy, 9, 9, 0xFF000000 | rgb[0]);
             c.rect(cx + 1, cy + 1, 7, 7, 0xFF000000 | rgb[i + 1]);
-            c.text(Lang.t(r.words[i]), cx + 14, cy + 1, DIM);
+            c.text(Lang.t(r.words[i]), cx + 14, cy + 1, ThemeKey.TEXT_DIM.get());
         }
         return 8 + (r.words.length + cols - 1) / cols * 14;
     }
 
     private void risk(HubCanvas c, int x, int y, int w, int h, int mx, int my) {
         spots.clear();
-        c.rect(x, y, w, h, 0xB0000000);
+        c.rect(x, y, w, h, ThemeKey.RISK_SHADE.get());
         int cw = 230, ch = 78, cx = x + (w - cw) / 2, cy = y + (h - ch) / 2;
-        c.rect(cx, cy, cw, ch, 0xFF000000 | Style.BG);
-        frame(c, cx, cy, cw, ch, 0xFF000000 | Style.LINE);
+        c.rect(cx, cy, cw, ch, 0xFF000000 | ThemeKey.WINDOW.get());
+        frame(c, cx, cy, cw, ch, 0xFF000000 | ThemeKey.LINE.get());
         int ty = cy + 11;
         for (String s : wrap(c, Lang.t("Noget her spiller for dig. Serveren kan give ban for det. Brug det på egen risiko."), cw - 24)) {
-            c.text(s, cx + 12, ty, TEXT);
+            c.text(s, cx + 12, ty, ThemeKey.TEXT.get());
             ty += 11;
         }
         int bw = 70, bx = cx + cw - bw - 12, by = cy + ch - 24;
         boolean over = mx >= bx && mx < bx + bw && my >= by && my < by + 15;
-        c.rect(bx, by, bw, 15, over ? FILL_HOVER : FILL);
+        c.rect(bx, by, bw, 15, over ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
         String ok = Lang.t("Forstået");
-        c.text(ok, bx + (bw - c.textWidth(ok)) / 2, by + 4, TEXT);
+        c.text(ok, bx + (bw - c.textWidth(ok)) / 2, by + 4, ThemeKey.TEXT.get());
         spot(bx, by, bw, 15, () -> {
             cfg().riskSeen = true;
             cfg().save();
@@ -684,35 +681,35 @@ final class HubUi {
 
     private void knob(HubCanvas c, Hub.Toggle t, int x, int y, int w, int h) {
         float at = motion.to(t.on, t.on.getAsBoolean(), 135f);
-        int fill = Style.mix(0xFF363B47, Style.getAccentColor(), at);
+        int fill = Style.mix(ThemeKey.SWITCH_OFF.get(), Style.getAccentColor(), at);
         c.rect(x + 1, y, w - 2, h, fill);
         c.rect(x, y + 1, w, h - 2, fill);
         int k = h - 4;
-        c.rect(x + 2 + Math.round((w - 4 - k) * at), y + 2, k, k, Style.mix(0xFF8E94A2, 0xFFF2F3F6, at));
+        c.rect(x + 2 + Math.round((w - 4 - k) * at), y + 2, k, k, Style.mix(ThemeKey.SWITCH_DOT.get(), ThemeKey.SWITCH_DOT_ON.get(), at));
     }
 
     private void box(HubCanvas c, Object key, int x, int y, int w, String s, String empty, boolean focused) {
-        c.rect(x, y, w, 14, 0xFF0E1014);
-        frame(c, x, y, w, 14, Style.mix(0xFF000000 | Style.LINE, 0xFF5A6070, motion.to(key, focused, 130f)));
+        c.rect(x, y, w, 14, ThemeKey.FIELD.get());
+        frame(c, x, y, w, 14, Style.mix(0xFF000000 | ThemeKey.LINE.get(), ThemeKey.FIELD_EDGE.get(), motion.to(key, focused, 130f)));
         boolean caret = focused && now / 500 % 2 == 0;
         if (s.isEmpty() && !focused) {
-            c.text(trim(c, empty, w - 10), x + 5, y + 3, FAINT);
+            c.text(trim(c, empty, w - 10), x + 5, y + 3, ThemeKey.TEXT_FAINT.get());
             return;
         }
         // The end is what is being written, so that is the part that stays in view.
         while (c.textWidth(s) > w - 12 && s.length() > 1) {
             s = s.substring(1);
         }
-        c.text(s, x + 5, y + 3, TEXT);
+        c.text(s, x + 5, y + 3, ThemeKey.TEXT.get());
         if (caret) {
-            c.rect(x + 5 + c.textWidth(s), y + 3, 1, 8, TEXT);
+            c.rect(x + 5 + c.textWidth(s), y + 3, 1, 8, ThemeKey.TEXT.get());
         }
     }
 
     /** The line under the tab that is open. It slides over when another one is picked. */
     private void underline(HubCanvas c, Object key, int x, int at, int w, int y) {
         int from = Math.round(motion.to(key + "x", at, 150f)), to = Math.round(motion.to(key + "end", at + w, 150f));
-        c.rect(x + from, y, to - from, 1, TEXT);
+        c.rect(x + from, y, to - from, 1, ThemeKey.TEXT.get());
     }
 
     private static void frame(HubCanvas c, int x, int y, int w, int h, int argb) {
@@ -734,14 +731,14 @@ final class HubUi {
             c.rect(x + 1, y, s - 2, 1, argb);
             c.rect(x, y + 1, s, s - 2, argb);
             c.rect(x + 1, y + s - 1, s - 2, 1, argb);
-            c.rect(cx - 1, cy - 1, 3, 3, 0xFF15151A);
+            c.rect(cx - 1, cy - 1, 3, 3, ThemeKey.ICON_HOLE.get());
         });
     }
 
     private static void bar(HubCanvas c, int x, int y, int h, int at, int max) {
         if (max > 0) {
             int bh = Math.max(12, h * h / (h + max));
-            c.rect(x, y + (h - bh) * at / max, 1, bh, 0xFF4A505E);
+            c.rect(x, y + (h - bh) * at / max, 1, bh, ThemeKey.SCROLL.get());
         }
     }
 

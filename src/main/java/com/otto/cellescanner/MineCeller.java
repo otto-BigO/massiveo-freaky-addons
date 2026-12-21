@@ -20,7 +20,6 @@ import org.lwjgl.opengl.GL11;
 public class MineCeller {
 
     private static final float LABEL_SCALE = 0.035F;
-    private static final int MINE_COLOR = 0xB273FF; // violet
 
     /** Asks the server for your own. The answer comes back in {@link #add}. */
     public static void fetch() {
@@ -83,7 +82,7 @@ public class MineCeller {
                 continue;
             }
             String label = p.displayId != null && !p.displayId.isEmpty() ? p.displayId : id;
-            drawLabel(fr, rm, label, p.x + 0.5, p.y + 1.2, p.z + 0.5, MINE_COLOR);
+            drawLabel(fr, rm, label, p.x + 0.5, p.y + 1.2, p.z + 0.5, ThemeKey.CELLE_OWN.get());
         }
 
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

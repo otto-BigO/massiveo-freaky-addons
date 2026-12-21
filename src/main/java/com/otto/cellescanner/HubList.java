@@ -132,13 +132,15 @@ final class HubList {
                 .tab("Omrids")
                 .with(new Hub.Choice("Vis", () -> OUTLINES[outline()],
                         d -> save(() -> c().autoMineOutline = wrap(outline() + d, OUTLINES.length))))
-                .with(new Hub.Choice("Farver", () -> MineOverlay.theme(c().autoMineOutlineTheme).name,
-                        d -> save(() -> c().autoMineOutlineTheme = wrap(
-                                (c().autoMineOutlineTheme == null ? 0 : c().autoMineOutlineTheme) + d,
-                                MineOverlay.THEMES.length))))
+                .with(new Hub.Choice("Farver", () -> MineOverlay.inTheme() < 0 ? "Egne" : MineOverlay.THEMES[MineOverlay.inTheme()].name,
+                        d -> {
+                            int to = wrap(MineOverlay.inTheme() < 0 ? 0 : MineOverlay.inTheme() + d, MineOverlay.THEMES.length);
+                            MineOverlay.THEMES[to].into(ThemeStore.own());
+                            ThemeStore.changed();
+                        }))
                 .with(new Hub.Colours(new String[] {"Minen", "Blokken", "Graver", "Jern", "Ruten", "Opgivet"}, () -> {
-                    MineOverlay.Theme t = MineOverlay.theme(c().autoMineOutlineTheme);
-                    return new int[] {0x16151C, t.area, t.goal, t.dig, t.iron, t.path, t.warn};
+                    MineOverlay.Colours t = MineOverlay.now(c());
+                    return new int[] {ThemeKey.SWATCH.get(), t.area, t.goal, t.dig, t.iron, t.path, t.warn};
                 }))
                 .with(key(() -> MassiveOsFreakyAddons.autoMineKey)));
 
@@ -584,11 +586,12 @@ final class HubList {
                 .also("tema farve hud gui sprog language")
                 .with(new Hub.Choice("Sprog / Language", () -> Lang.english() ? "English" : "Dansk",
                         d -> save(() -> c().language = Lang.english() ? "da" : "en")))
-                .with(new Hub.Choice("Farve", () -> Style.PRESET_NAMES[Style.presetIndex(c().themeAccentColor)],
-                        d -> save(() -> c().themeAccentColor = Style.PRESETS[
-                                wrap(Style.presetIndex(c().themeAccentColor) + d, Style.PRESETS.length)])))
-                .with(new Hub.Choice("Baggrund", () -> Math.round(c().themeBgAlpha * 100) + "%",
-                        d -> save(() -> c().themeBgAlpha = (float) step(c().themeBgAlpha, d * 0.1, 0.5, 1.0))))
+                .with(new Hub.Choice("Farve", () -> accent() < 0 ? "Egen" : Style.PRESET_NAMES[accent()],
+                        d -> ThemeStore.set(ThemeKey.ACCENT, Style.PRESETS[
+                                accent() < 0 ? 0 : wrap(accent() + d, Style.PRESETS.length)])))
+                .with(new Hub.Choice("Baggrund", () -> ThemeKey.OPACITY.get() + "%",
+                        d -> ThemeStore.set(ThemeKey.OPACITY,
+                                (int) Math.round(step(ThemeKey.OPACITY.get() / 100.0, d * 0.1, 0.5, 1.0) * 100))))
                 .with(new Hub.Choice("Tekst", () -> SIZES[c().hubSize],
                         d -> save(() -> c().hubSize = wrap(c().hubSize + d, SIZES.length))))
                 .with(flag("Animationer", () -> c().hubMotion, v -> c().hubMotion = v))
@@ -768,19 +771,23 @@ final class HubList {
     private static final String[] GLOW_NAMES = {"Spillerens", "Hvid", "Rød", "Orange", "Gul", "Grøn", "Cyan", "Blå",
             "Lilla", "Pink"};
 
+    private static int accent() {
+        return Style.presetIndex(ThemeKey.ACCENT.get());
+    }
+
     private static int glow() {
         for (int i = 0; i < GLOWS.length; i++) {
-            if (GLOWS[i] == c().espGlowColor) {
+            if (GLOWS[i] == ThemeKey.ESP_GLOW.get()) {
                 return i;
             }
         }
-        return 0;
+        return -1;
     }
 
     private static Hub.Row glowColour() {
-        Hub.Choice row = new Hub.Choice("Glow farve", () -> GLOW_NAMES[glow()],
-                d -> save(() -> c().espGlowColor = GLOWS[wrap(glow() + d, GLOWS.length)]));
-        row.swatch = () -> GLOWS[glow()];
+        Hub.Choice row = new Hub.Choice("Glow farve", () -> glow() < 0 ? "Egen" : GLOW_NAMES[glow()],
+                d -> ThemeStore.set(ThemeKey.ESP_GLOW, GLOWS[glow() < 0 ? 0 : wrap(glow() + d, GLOWS.length)]));
+        row.swatch = ThemeKey.ESP_GLOW::get;
         return row.hint("Spillerens: blå venner, grøn vagt, rød andre.");
     }
 

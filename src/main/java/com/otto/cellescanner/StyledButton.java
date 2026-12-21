@@ -40,7 +40,7 @@ public class StyledButton extends GuiButton {
 
         int x1 = this.xPosition, y1 = this.yPosition;
         int x2 = x1 + this.width, y2 = y1 + this.height;
-        int fill = this.enabled ? Style.mix(Style.BTN_BG, Style.BTN_BG_HOVER, hover.getValue()) : Style.BTN_BG_DISABLED;
+        int fill = this.enabled ? Style.mix(ThemeKey.BUTTON.get(), ThemeKey.BUTTON_HOVER.get(), hover.getValue()) : ThemeKey.BUTTON_OFF.get();
         Style.roundedRect(x1, y1, x2, y2, Style.fade(fill, alpha));
         if (on) {
             Gui.drawRect(x1, y1 + 2, x1 + 2, y2 - 2, Style.fade(Style.getAccentColor(), alpha));
@@ -48,6 +48,6 @@ public class StyledButton extends GuiButton {
         String text = Lang.t(this.displayString);
         int w = mc.fontRendererObj.getStringWidth(text);
         mc.fontRendererObj.drawString(text, x1 + (this.width - w) / 2, y1 + (this.height - 8) / 2,
-                Style.fade(this.enabled ? Style.TEXT : Style.TEXT_DISABLED, alpha), false);
+                Style.fade(this.enabled ? ThemeKey.TEXT.get() : ThemeKey.TEXT_FAINT.get(), alpha), false);
     }
 }

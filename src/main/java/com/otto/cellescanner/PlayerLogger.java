@@ -865,18 +865,18 @@ public class PlayerLogger {
             // The player as they stood, like the figure ESP: skin, armour and what
             // they held, seen through walls. A box only when they were never seen.
             if (marker.body == null || !EspModels.drawStill(mc, marker.body, marker.x, marker.y, marker.z, pt)) {
-                // White, and solid enough to read as a box rather than a wireframe:
+                // Solid enough to read as a box rather than a wireframe:
                 // faint faces for the volume, a bright edge for the shape.
-                drawFilledBox(box, 1.0F, 1.0F, 1.0F, 0.16F);
+                drawFilledBox(box, ThemeKey.LOGOUT.get(), 0.16F);
                 drawOutlinedBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                        1.0F, 1.0F, 1.0F, 0.95F);
+                        ThemeKey.LOGOUT.get(), 0.95F);
             }
 
             long elapsedMin = (now - marker.timestamp) / 60000;
             String elapsedStr = elapsedMin == 0 ? Lang.t("lige nu") : Lang.t(since(now - marker.timestamp) + " siden");
             String label = marker.name + " (" + elapsedStr + ")";
 
-            drawLabel(fr, rm, label, marker.x, box.maxY + 0.4, marker.z, 0xFFFFFF);
+            drawLabel(fr, rm, label, marker.x, box.maxY + 0.4, marker.z, ThemeKey.LOGOUT.get());
         }
 
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -889,8 +889,8 @@ public class PlayerLogger {
     }
 
     /** The six faces, faint, so the marker reads as a solid volume. */
-    private void drawFilledBox(AxisAlignedBB b, float r, float g, float bl, float a) {
-        GlStateManager.color(r, g, bl, a);
+    private void drawFilledBox(AxisAlignedBB b, int rgb, float a) {
+        Style.gl(rgb, a);
         GL11.glBegin(GL11.GL_QUADS);
         // bottom and top
         GL11.glVertex3d(b.minX, b.minY, b.minZ); GL11.glVertex3d(b.maxX, b.minY, b.minZ);
@@ -909,9 +909,9 @@ public class PlayerLogger {
         GL11.glEnd();
     }
 
-    private void drawOutlinedBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, float r, float g, float b, float a) {
+    private void drawOutlinedBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int rgb, float a) {
         GL11.glLineWidth(2.5F);
-        GlStateManager.color(r, g, b, a);
+        Style.gl(rgb, a);
 
         GL11.glBegin(GL11.GL_LINE_STRIP);
         GL11.glVertex3d(minX, minY, minZ);
@@ -952,7 +952,7 @@ public class PlayerLogger {
         GlStateManager.scale(-LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
 
         int halfWidth = fr.getStringWidth(text) / 2;
-        Gui.drawRect(-halfWidth - 2, -2, halfWidth + 2, 10, 0x88000000);
+        Gui.drawRect(-halfWidth - 2, -2, halfWidth + 2, 10, ThemeKey.LOGOUT_LABEL.get());
         
         fr.drawString(text, -halfWidth, 0, textColor, true);
         GlStateManager.popMatrix();

@@ -109,24 +109,24 @@ public class CelleHud {
 
         int drawX = sx + 4;
         int drawY = sy + 4;
-        fr.drawStringWithShadow(Lang.t("Celle Scanner"), drawX, drawY, Style.TEXT);
+        fr.drawStringWithShadow(Lang.t("Celle Scanner"), drawX, drawY, ThemeKey.TEXT.get());
         drawY += lineHeight + 2;
-        fr.drawStringWithShadow(Lang.t("Snart ledige"), drawX, drawY, Style.TEXT_DIM);
+        fr.drawStringWithShadow(Lang.t("Snart ledige"), drawX, drawY, ThemeKey.TEXT_DIM.get());
         drawY += lineHeight;
 
         if (shown == 0) {
-            fr.drawStringWithShadow(Lang.t("(ingen lige nu)"), drawX, drawY, 0xAAAAAA);
+            fr.drawStringWithShadow(Lang.t("(ingen lige nu)"), drawX, drawY, ThemeKey.HUD_DIM.get());
         } else {
             for (int i = 0; i < shown; i++) {
-                fr.drawStringWithShadow(nameLines.get(i), drawX, drawY, 0xFFFFFF);
+                fr.drawStringWithShadow(nameLines.get(i), drawX, drawY, ThemeKey.HUD_TEXT.get());
                 drawY += lineHeight;
-                fr.drawStringWithShadow(timeLines.get(i), drawX, drawY, 0xAAAAAA);
+                fr.drawStringWithShadow(timeLines.get(i), drawX, drawY, ThemeKey.HUD_DIM.get());
                 drawY += lineHeight;
             }
         }
 
         if (finderLine != null) {
-            fr.drawStringWithShadow(finderLine, drawX, drawY, Style.TEXT);
+            fr.drawStringWithShadow(finderLine, drawX, drawY, ThemeKey.TEXT.get());
         }
 
         org.lwjgl.opengl.GL11.glPopMatrix();
@@ -265,10 +265,10 @@ public class CelleHud {
         int entities = mc.theWorld != null ? mc.theWorld.loadedEntityList.size() : 0;
 
         Style.hudBox(x, y, x + w, y + h);
-        fr.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, Style.TEXT);
-        fr.drawStringWithShadow(String.format("FPS: %d (%.1f ms)", fps, renderMs), x + 6, y + 17, Style.TEXT);
-        fr.drawStringWithShadow(Lang.t("Hukommelse: " + usedMem + " / " + totalMem + " MB"), x + 6, y + 28, Style.TEXT_DIM);
-        fr.drawStringWithShadow(Lang.t("Ting i verden: " + entities), x + 6, y + 39, Style.TEXT_DIM);
+        fr.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, ThemeKey.TEXT.get());
+        fr.drawStringWithShadow(String.format("FPS: %d (%.1f ms)", fps, renderMs), x + 6, y + 17, ThemeKey.TEXT.get());
+        fr.drawStringWithShadow(Lang.t("Hukommelse: " + usedMem + " / " + totalMem + " MB"), x + 6, y + 28, ThemeKey.TEXT_DIM.get());
+        fr.drawStringWithShadow(Lang.t("Ting i verden: " + entities), x + 6, y + 39, ThemeKey.TEXT_DIM.get());
 
         org.lwjgl.opengl.GL11.glPopMatrix();
     }

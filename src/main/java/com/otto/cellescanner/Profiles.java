@@ -33,7 +33,8 @@ final class Profiles {
             + "|majesticaSelectedWeaponId|profile|gridPeriodMs|gridPhaseMs|ironPerDbRatio|timingLogEnabled"
             + "|chestAlarmKeyword|autoMineLeaveCommand|freecamEnabled|autoMineEnabled|fastMineEnabled|autoFishEnabled"
             + "|autoCrateEnabled|farmBotEnabled|antiAfkEnabled|autoTrashEnabled|celleBuyerEnabled|myCelleWarn"
-            + "|modSignalSend|modSignalTold)$"
+            + "|modSignalSend|modSignalTold|themeAccentColor|themeBgAlpha|espColorBande|espColorVagt|espColorOther"
+            + "|espGlowColor|autoMineOutlineTheme)$"
             + "|^(mineArea|autoUpdate|debug)|[XY]$");
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -64,6 +65,20 @@ final class Profiles {
             System.err.println("[CelleScanner] Profiles not read: " + e);
         } finally {
             close(r);
+        }
+    }
+
+    /** Profiles from before there were themes have colours of their own. Each becomes a theme. */
+    static void giveThemes() {
+        boolean any = false;
+        for (Map.Entry<String, JsonObject> e : SAVED.entrySet()) {
+            if (!e.getValue().has("theme")) {
+                e.getValue().addProperty("theme", ThemeStore.fromOldSettings(e.getValue(), e.getKey()));
+                any = true;
+            }
+        }
+        if (any) {
+            write();
         }
     }
 
@@ -136,6 +151,7 @@ final class Profiles {
         put(cfg, p);
         cfg.profile = name;
         cfg.save();
+        ThemeStore.sync();
         Toasts.show("Profil", name);
     }
 

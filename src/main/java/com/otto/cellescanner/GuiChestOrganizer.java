@@ -213,8 +213,8 @@ public class GuiChestOrganizer extends GuiScreen {
 
         Style.panel(startX, startY, startX + guiWidth, startY + guiHeight);
 
-        drawCenteredString(this.fontRendererObj, Lang.t("Ikon på kisten"), startX + guiWidth / 2, startY + 10, Style.TEXT);
-        drawString(this.fontRendererObj, Lang.t("Søg"), startX + 15, startY + 24, Style.TEXT_DIM);
+        drawCenteredString(this.fontRendererObj, Lang.t("Ikon på kisten"), startX + guiWidth / 2, startY + 10, ThemeKey.TEXT.get());
+        drawString(this.fontRendererObj, Lang.t("Søg"), startX + 15, startY + 24, ThemeKey.TEXT_DIM.get());
 
         this.searchField.drawTextBox();
 
@@ -236,10 +236,10 @@ public class GuiChestOrganizer extends GuiScreen {
             if (isSelected) {
                 drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, Style.getAccentColor());
             } else if (isHovered) {
-                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0x55FFFFFF);
+                drawRect(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0x55000000 | ThemeKey.SLOT.get());
             }
 
-            drawRect(slotX, slotY, slotX + 16, slotY + 16, 0x55000000);
+            drawRect(slotX, slotY, slotX + 16, slotY + 16, ThemeKey.SLOT_BACK.get());
             this.itemRender.renderItemIntoGUI(this.searchResults.get(i), slotX, slotY);
 
             if (isHovered) {
@@ -248,11 +248,11 @@ public class GuiChestOrganizer extends GuiScreen {
         }
 
         if (selectedStack != null) {
-            drawString(this.fontRendererObj, Lang.t("Valgt:"), startX + 15, startY + 150, 0x888888);
+            drawString(this.fontRendererObj, Lang.t("Valgt:"), startX + 15, startY + 150, ThemeKey.CARD_NOTE.get());
             this.itemRender.renderItemIntoGUI(selectedStack, startX + 50, startY + 147);
-            drawString(this.fontRendererObj, selectedStack.getDisplayName(), startX + 72, startY + 151, 0xFFFFFF);
+            drawString(this.fontRendererObj, selectedStack.getDisplayName(), startX + 72, startY + 151, ThemeKey.CARD_TEXT.get());
         } else {
-            drawString(this.fontRendererObj, Lang.t("Intet ikon valgt"), startX + 15, startY + 150, 0x888888);
+            drawString(this.fontRendererObj, Lang.t("Intet ikon valgt"), startX + 15, startY + 150, ThemeKey.CARD_NOTE.get());
         }
 
         RenderHelper.disableStandardItemLighting();

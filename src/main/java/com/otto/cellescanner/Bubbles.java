@@ -388,11 +388,11 @@ final class Bubbles {
         }
         int x = Math.round(screenW - 8 - b.w + (1f - k) * 24), y = Math.round(b.y);
         b.x = x;
-        int bg = Style.fade(0xF0000000 | Style.BG, k);
+        int bg = Style.fade(0xF0000000 | ThemeKey.WINDOW.get(), k);
         c.rect(x + 1, y, b.w - 2, 1, bg);
         c.rect(x, y + 1, b.w, b.h - 2, bg);
         c.rect(x + 1, y + b.h - 1, b.w - 2, 1, bg);
-        c.rect(x, y + 4, 2, b.h - 8, Style.fade(b.warn ? Style.WARN : Style.getAccentColor(), k));
+        c.rect(x, y + 4, 2, b.h - 8, Style.fade(b.warn ? ThemeKey.WARN.get() : Style.getAccentColor(), k));
         int tx = x + 8;
         if (b.figure != null) {
             tx += FIGURE_W;
@@ -400,10 +400,10 @@ final class Bubbles {
                 b.figure.draw(x + 5, y + (b.h - FIGURE_H) / 2, FIGURE_W, FIGURE_H);
             }
         }
-        c.text(b.title, tx, y + 5, Style.fade(Style.TEXT, k));
+        c.text(b.title, tx, y + 5, Style.fade(ThemeKey.TEXT.get(), k));
         int ty = y + 16;
         for (String s : b.lines) {
-            c.text(s, tx, ty, Style.fade(Style.TEXT_DIM, k));
+            c.text(s, tx, ty, Style.fade(ThemeKey.TEXT_DIM.get(), k));
             ty += LINE;
         }
     }

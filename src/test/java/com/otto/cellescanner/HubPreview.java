@@ -455,7 +455,7 @@ public class HubPreview {
 
         // Every colour there is.
         for (int i = 0; i < Style.PRESETS.length; i++) {
-            c.themeAccentColor = Style.PRESETS[i];
+            ThemeStore.set(ThemeKey.ACCENT, Style.PRESETS[i]);
             ui.open("ESP", "Spillere");
             frame(ui, w, h, 0, 0).save(new File(out, "94-farve-" + i + ".png"), 3);
         }
@@ -466,7 +466,7 @@ public class HubPreview {
             ui.press("Form");
         }
         check("Glow".equals(c.espMode), "the fifth shape is Glow");
-        check(ui.press("Glow farve") && c.espGlowColor == 0xFFFFFF, "and then it has a colour to choose");
+        check(ui.press("Glow farve") && ThemeKey.ESP_GLOW.get() == 0xFFFFFF, "and then it has a colour to choose");
         ui.press("Glow farve");
         ui.press("Glow farve");
         frame(ui, w, h, 0, 0).save(new File(out, "95-glow.png"), 3);
@@ -476,8 +476,8 @@ public class HubPreview {
         c.save();
         CelleConfig again = new CelleConfig(cfgFile);
         again.load();
-        check("en".equals(again.language) && "Glow".equals(again.espMode) && again.espGlowColor == c.espGlowColor
-                && again.hubSize == c.hubSize && again.themeBgAlpha == c.themeBgAlpha, "and it is all kept in the file");
+        check("en".equals(again.language) && "Glow".equals(again.espMode) && "mit-look".equals(again.theme)
+                && again.hubSize == c.hubSize, "and it is all kept in the file");
         ui.press("Sprog / Language");
 
         String me = "Otto";

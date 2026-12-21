@@ -156,19 +156,19 @@ public class GuiHub extends GuiScreen {
         if (held) {
             int cx = over.left + over.w() / 2, cy = over.top + over.h() / 2;
             if (Math.abs(cx - this.width / 2) <= 1) {
-                drawRect(this.width / 2, 0, this.width / 2 + 1, this.height, 0x44FFFFFF);
+                drawRect(this.width / 2, 0, this.width / 2 + 1, this.height, 0x44000000 | ThemeKey.GUIDE.get());
             }
             if (Math.abs(cy - this.height / 2) <= 1) {
-                drawRect(0, this.height / 2, this.width, this.height / 2 + 1, 0x44FFFFFF);
+                drawRect(0, this.height / 2, this.width, this.height / 2 + 1, 0x44000000 | ThemeKey.GUIDE.get());
             }
         }
-        Style.drawOutline(over.left - 1, over.top - 1, over.right + 1, over.bottom + 1, held ? accent : 0x88FFFFFF);
+        Style.drawOutline(over.left - 1, over.top - 1, over.right + 1, over.bottom + 1, held ? accent : 0x88000000 | ThemeKey.GUIDE.get());
         String label = Lang.t(over.name) + (held ? "" : "  " + Lang.t("Hold for at flytte"));
         int lw = this.fontRendererObj.getStringWidth(label) + 8;
         int lx = Math.max(2, Math.min(this.width - lw - 2, over.left - 1));
         int ly = over.top - 14 >= 2 ? over.top - 14 : over.bottom + 3;
-        Style.roundedRect(lx, ly, lx + lw, ly + 12, 0xE0101216);
-        this.fontRendererObj.drawString(label, lx + 4, ly + 2, held ? accent : Style.TEXT);
+        Style.roundedRect(lx, ly, lx + lw, ly + 12, ThemeKey.GUIDE_LABEL.get());
+        this.fontRendererObj.drawString(label, lx + 4, ly + 2, held ? accent : ThemeKey.TEXT.get());
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 

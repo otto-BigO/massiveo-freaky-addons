@@ -154,16 +154,16 @@ public class BotHud {
     static void draw(HubCanvas c, List<Row> rows, int x, int y) {
         int[] size = size(c, rows);
         int w = size[0], h = size[1];
-        int bg = 0xF0000000 | Style.BG;
+        int bg = 0xF0000000 | ThemeKey.WINDOW.get();
         c.rect(x + 1, y, w - 2, 1, bg);
         c.rect(x, y + 1, w, h - 2, bg);
         c.rect(x + 1, y + h - 1, w - 2, 1, bg);
         int ry = y + 5;
         for (Row r : rows) {
             c.rect(x, ry, 2, ROW_H - 3, Style.getAccentColor());
-            c.text(r.name, x + 8, ry, Style.TEXT);
-            c.text(r.time, x + w - 8 - c.textWidth(r.time), ry, Style.TEXT_DIM);
-            c.text(r.status, x + 8, ry + LINE, Style.TEXT_DIM);
+            c.text(r.name, x + 8, ry, ThemeKey.TEXT.get());
+            c.text(r.time, x + w - 8 - c.textWidth(r.time), ry, ThemeKey.TEXT_DIM.get());
+            c.text(r.status, x + 8, ry + LINE, ThemeKey.TEXT_DIM.get());
             ry += ROW_H + GAP;
         }
     }

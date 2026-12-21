@@ -2595,7 +2595,8 @@ public class BotGameTest {
 
     private static final class SettingsScreens extends Scenario {
         private final StringBuilder wrong = new StringBuilder();
-        private Integer show, theme;
+        private Integer show;
+        private String theme;
         private Boolean collect, loose;
         private boolean risk;
 
@@ -2615,11 +2616,11 @@ public class BotGameTest {
         void begin(Minecraft mc) {
             CelleConfig c = MassiveOsFreakyAddons.config;
             show = c.autoMineOutline;
-            theme = c.autoMineOutlineTheme;
+            theme = c.theme;
             collect = c.autoMineCollectDrops;
             loose = c.autoMineCollectLoose;
             c.autoMineOutline = Integer.valueOf(0);
-            c.autoMineOutlineTheme = Integer.valueOf(0);
+            ThemeStore.use(ThemeStore.STANDARD);
             c.autoMineCollectDrops = Boolean.TRUE;
             c.autoMineCollectLoose = Boolean.FALSE;
             risk = c.riskSeen;
@@ -2631,7 +2632,7 @@ public class BotGameTest {
             super.end(mc);
             CelleConfig c = MassiveOsFreakyAddons.config;
             c.autoMineOutline = show;
-            c.autoMineOutlineTheme = theme;
+            ThemeStore.use(theme);
             c.autoMineCollectDrops = collect;
             c.autoMineCollectLoose = loose;
             c.riskSeen = risk;
@@ -2658,7 +2659,7 @@ public class BotGameTest {
                     expect(mc.currentScreen instanceof GuiHub, "the window did not open");
                     press("Farver");
                     press("Farver");
-                    expect(Integer.valueOf(2).equals(c.autoMineOutlineTheme), "Farver did not step through the sets");
+                    expect(MineOverlay.inTheme() == 2, "Farver did not step through the sets");
                     press("Vis");
                     expect(Integer.valueOf(1).equals(c.autoMineOutline), "Vis did not step on");
                 } else if (ticks == 40) {
@@ -2772,6 +2773,15 @@ public class BotGameTest {
                     && e.posY >= y - 0.5;
         }
 
+        private static void outline(int set) {
+            if (Edition.LITE) {
+                MassiveOsFreakyAddons.config.autoMineOutlineTheme = Integer.valueOf(set);
+            } else {
+                MineOverlay.THEMES[set].into(ThemeStore.own());
+                ThemeStore.changed();
+            }
+        }
+
         private static boolean isOre(ItemStack s) {
             return s != null && s.getItem() == net.minecraft.item.Item.getItemFromBlock(Blocks.iron_ore);
         }
@@ -2785,7 +2795,7 @@ public class BotGameTest {
                 int k = ticks - 240, set = k / 70;
                 if (k >= 0 && set < MineOverlay.THEMES.length) {
                     if (k % 70 == 0) {
-                        MassiveOsFreakyAddons.config.autoMineOutlineTheme = Integer.valueOf(set);
+                        outline(set);
                         mc.gameSettings.thirdPersonView = set % 2 == 0 ? 1 : 0;
                     } else if (k % 70 == 45) {
                         net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir,
@@ -2793,7 +2803,7 @@ public class BotGameTest {
                                 mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
                     }
                 } else if (k >= 0 && set == MineOverlay.THEMES.length && k % 70 == 0) {
-                    MassiveOsFreakyAddons.config.autoMineOutlineTheme = Integer.valueOf(0);
+                    outline(0);
                     mc.gameSettings.thirdPersonView = 0;
                 }
             }

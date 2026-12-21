@@ -1,6 +1,8 @@
 package com.otto.cellescanner;
 
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.EnumChatFormatting;
 
 /**
@@ -12,17 +14,6 @@ public final class Style {
     /** The colours there are to choose from, and what they are called. */
     public static final int[] PRESETS = {0x7F9CC0, 0x86AD90, 0xC6A36E, 0xB98A9C};
     public static final String[] PRESET_NAMES = {"Skifer", "Salvie", "Rav", "Rosa"};
-
-    public static final int BG = 0x14161B;
-    public static final int LINE = 0x343945;
-
-    public static final int BTN_BG = 0xFF2A2E38;
-    public static final int BTN_BG_HOVER = 0xFF383D4A;
-    public static final int BTN_BG_DISABLED = 0xFF1A1C22;
-    public static final int TEXT = 0xFFF6F7FA;
-    public static final int TEXT_DIM = 0xFFBAC0CC;
-    public static final int TEXT_DISABLED = 0xFF979EAC;
-    public static final int WARN = 0xFFC97B72;
 
     private Style() {
     }
@@ -37,18 +28,18 @@ public final class Style {
         return PRESETS[0];
     }
 
+    /** Which of the ready-made ones it is, or -1 for a colour of somebody's own. */
     static int presetIndex(int colour) {
         for (int i = 0; i < PRESETS.length; i++) {
-            if (PRESETS[i] == colour) {
+            if (PRESETS[i] == (colour & 0xFFFFFF)) {
                 return i;
             }
         }
-        return 0;
+        return -1;
     }
 
     public static int getAccentColor() {
-        CelleConfig c = MassiveOsFreakyAddons.config;
-        return 0xFF000000 | (c == null ? PRESETS[0] : c.themeAccentColor & 0xFFFFFF);
+        return ThemeKey.ACCENT.get();
     }
 
     /** For the part of a label that says what is chosen. Chat codes only have 16 colours, so it is white. */
@@ -74,14 +65,13 @@ public final class Style {
     }
 
     private static int bgAlpha(float part) {
-        CelleConfig c = MassiveOsFreakyAddons.config;
-        float alpha = (c == null ? 0.9f : c.themeBgAlpha) * part;
+        float alpha = ThemeKey.OPACITY.get() / 100f * part;
         return Math.max(60, Math.min(255, (int) (alpha * 255)));
     }
 
     /** What a window is filled with. */
     public static int background() {
-        return (bgAlpha(1f) << 24) | BG;
+        return (bgAlpha(1f) << 24) | ThemeKey.WINDOW.get();
     }
 
     public static void drawOutline(int x1, int y1, int x2, int y2, int color) {
@@ -100,13 +90,13 @@ public final class Style {
     /** A window: dark, with one thin line round it. */
     public static void panel(int x1, int y1, int x2, int y2) {
         int a = bgAlpha(1f);
-        drawOutline(x1, y1, x2, y2, (a << 24) | LINE);
-        Gui.drawRect(x1 + 1, y1 + 1, x2 - 1, y2 - 1, (a << 24) | BG);
+        drawOutline(x1, y1, x2, y2, (a << 24) | ThemeKey.LINE.get());
+        Gui.drawRect(x1 + 1, y1 + 1, x2 - 1, y2 - 1, (a << 24) | ThemeKey.WINDOW.get());
     }
 
     /** The box behind something that sits on the screen while you play: the same, but easier to see through. */
     public static void hudBox(int x1, int y1, int x2, int y2) {
-        roundedRect(x1, y1, x2, y2, (bgAlpha(0.75f) << 24) | BG);
+        roundedRect(x1, y1, x2, y2, (bgAlpha(0.75f) << 24) | ThemeKey.WINDOW.get());
     }
 
     /** The card the content of a screen sits in, in the middle. */
@@ -114,5 +104,47 @@ public final class Style {
         int cx = screenW / 2, cy = screenH / 2;
         int halfW = Math.min(screenW / 2 - 8, 170), halfH = Math.min(screenH / 2 - 8, 150);
         panel(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+    }
+
+    /** Text on a card. Grey and white written as chat codes are the theme's, not Minecraft's. */
+    static void cardText(FontRenderer fr, String s, int x, int y, int colour) {
+        coded(fr, s, x, y, colour, ThemeKey.CARD_TEXT, ThemeKey.CARD_DIM, ThemeKey.CARD_FAINT, null);
+    }
+
+    /** The same for a box on the screen. */
+    static void hudText(FontRenderer fr, String s, int x, int y) {
+        coded(fr, s, x, y, ThemeKey.HUD_TEXT.get(), ThemeKey.HUD_TEXT, ThemeKey.HUD_DIM, ThemeKey.HUD_FAINT,
+                ThemeKey.HUD_ALARM);
+    }
+
+    private static void coded(FontRenderer fr, String s, int x, int y, int colour, ThemeKey white, ThemeKey grey,
+            ThemeKey dark, ThemeKey red) {
+        int from = 0;
+        for (int i = 0; i + 1 < s.length(); i++) {
+            if (s.charAt(i) != '\u00a7') {
+                continue;
+            }
+            char c = Character.toLowerCase(s.charAt(i + 1));
+            ThemeKey k = c == 'f' ? white : c == '7' ? grey : c == '8' ? dark : c == 'c' ? red : null;
+            if (k == null) {
+                continue; // a colour that means something of its own, like the name of an item
+            }
+            String part = s.substring(from, i);
+            fr.drawStringWithShadow(part, x, y, colour);
+            x += fr.getStringWidth(part);
+            colour = k.get();
+            from = i + 2;
+        }
+        fr.drawStringWithShadow(s.substring(from), x, y, colour);
+    }
+
+    /** What is drawn next in the world has this colour, this solid. */
+    static void gl(int rgb, float alpha) {
+        GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, alpha);
+    }
+
+    /** The same for a colour that says itself how solid it is. */
+    static void gl(int argb) {
+        gl(argb, (argb >>> 24) / 255f);
     }
 }

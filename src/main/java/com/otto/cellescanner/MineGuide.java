@@ -134,16 +134,16 @@ public class MineGuide {
             w = Math.max(w, c.textWidth(one));
         }
         w += 16;
-        int x = (screen - w) / 2, y = 8, h = 46, bg = 0xF0000000 | Style.BG;
+        int x = (screen - w) / 2, y = 8, h = 46, bg = 0xF0000000 | ThemeKey.WINDOW.get();
         c.rect(x + 1, y, w - 2, 1, bg);
         c.rect(x, y + 1, w, h - 2, bg);
         c.rect(x + 1, y + h - 1, w - 2, 1, bg);
-        c.text(s[0], x + 8, y + 6, Style.TEXT);
-        c.text(s[1], x + 8, y + 18, Style.TEXT);
-        c.text(s[2], x + 8, y + 29, Style.TEXT_DIM);
+        c.text(s[0], x + 8, y + 6, ThemeKey.TEXT.get());
+        c.text(s[1], x + 8, y + 18, ThemeKey.TEXT.get());
+        c.text(s[2], x + 8, y + 29, ThemeKey.TEXT_DIM.get());
         int part = (w - 16 - 9) / 4;
         for (int i = 0; i < 4; i++) {
-            c.rect(x + 8 + i * (part + 3), y + 41, part, 2, i <= step ? Style.getAccentColor() : 0x40FFFFFF);
+            c.rect(x + 8 + i * (part + 3), y + 41, part, 2, i <= step ? Style.getAccentColor() : ThemeKey.STEP.get());
         }
     }
 }

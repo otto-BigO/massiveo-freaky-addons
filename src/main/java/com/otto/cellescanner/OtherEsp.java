@@ -27,7 +27,6 @@ import java.util.List;
 /** Boxes round what is not a player: monsters, animals and things on the ground. From FastPlace. */
 public class OtherEsp {
 
-    private static final int MOB = 0xFF9A3D, ANIMAL = 0x4DFF88, ITEM = 0x4DD8FF;
     private static final int MOST = 200, MOST_NAMES = 32;
 
     private static final class Found {
@@ -40,14 +39,14 @@ public class OtherEsp {
     /** The colour it is drawn in, or -1 for something that is not shown. */
     private static int colorOf(CelleConfig cfg, Entity e) {
         if (e instanceof EntityItem) {
-            return cfg.espItems ? ITEM : -1;
+            return cfg.espItems ? ThemeKey.ESP_ITEM.get() : -1;
         }
         if (e instanceof IMob) {
-            return cfg.espMobs ? MOB : -1;
+            return cfg.espMobs ? ThemeKey.ESP_MOB.get() : -1;
         }
         boolean animal = e instanceof EntityAnimal || e instanceof EntityWaterMob || e instanceof EntityAmbientCreature
                 || e instanceof EntityVillager || e instanceof EntityGolem;
-        return animal && cfg.espAnimals ? ANIMAL : -1;
+        return animal && cfg.espAnimals ? ThemeKey.ESP_ANIMAL.get() : -1;
     }
 
     @SubscribeEvent
