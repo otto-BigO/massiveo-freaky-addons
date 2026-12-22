@@ -162,25 +162,8 @@ final class HubUi {
         int w = Math.min(Size.WINDOW_W.get(), sw - 12), h = Math.min(Size.WINDOW_H.get(), sh - 12);
         int x = (sw - w) / 2, y = (sh - h) / 2 + Math.round(8 * (1f - shown) + 18 * away);
         c.fade(shown);
-        int bg = Style.background();
-        int line = (bg & 0xFF000000) | ThemeKey.LINE.get();
         c.rect(0, 0, sw, sh, ThemeKey.SHADE.get());
-        hintAt = null;
-        Sheet s = new Sheet(c, Surface.WINDOW)
-                .box(Part.WINDOW_CARD, bg)
-                .edge(Part.WINDOW_EDGE, line)
-                .add(Part.HEAD, 0, 0, b -> head(c, b))
-                .box(Part.HEAD_LINE, line)
-                .box(Part.LIST_LINE, line)
-                .add(Part.LIST, 0, 0, b -> list(c, b));
-        if (entry != null) {
-            s.add(Part.PAGE, 0, 0, b -> page(c, b.x, b.y, b.w, b.h));
-        }
-        s.draw(new Box(x, y, w, h));
-        if (hintAt != null && hint != null && !hint.isEmpty()) {
-            // Last, for whatever has something to say to have said it.
-            new Sheet(c, Surface.PAGE).only().text(Part.PAGE_HINT, Lang.t(hint), ThemeKey.TEXT_DIM.get()).draw(hintAt);
-        }
+        window(c, new Box(x, y, w, h));
         winX = x;
         winY = y;
         winW = w;
@@ -192,6 +175,56 @@ final class HubUi {
             risk(c, x, y, w, h, mx, my);
         }
         c.fade(1f);
+    }
+
+    /** Drawn as an example, for the Studio: nothing in it reacts, and what it says is made up. */
+    private boolean sample;
+
+    /** The window with this page in it, and nothing round it. */
+    void sample(HubCanvas c, Hub.Entry page, Box at, long time) {
+        still(time);
+        entry = page;
+        hint = "Mens menuen er åben.";
+        window(c, at);
+    }
+
+    /** The card beside the window. Says how large it came out. */
+    Box sampleCard(HubCanvas c, int x, int y, long time) {
+        still(time);
+        active(c, x, y, Integer.MAX_VALUE);
+        return new Box(cardX, cardY, cardW, cardH);
+    }
+
+    private void still(long time) {
+        sample = true;
+        now = time;
+        motion.frame(time, false);
+        shown = 1f;
+        spots.clear();
+        mouseX = mouseY = -1;
+        clipTop = 0;
+        clipBottom = Integer.MAX_VALUE;
+    }
+
+    private void window(HubCanvas c, Box at) {
+        int bg = Style.background();
+        int line = (bg & 0xFF000000) | ThemeKey.LINE.get();
+        hintAt = null;
+        Sheet s = new Sheet(c, Surface.WINDOW)
+                .box(Part.WINDOW_CARD, bg)
+                .edge(Part.WINDOW_EDGE, line)
+                .add(Part.HEAD, 0, 0, b -> head(c, b))
+                .box(Part.HEAD_LINE, line)
+                .box(Part.LIST_LINE, line)
+                .add(Part.LIST, 0, 0, b -> list(c, b));
+        if (entry != null) {
+            s.add(Part.PAGE, 0, 0, b -> page(c, b.x, b.y, b.w, b.h));
+        }
+        s.draw(at);
+        if (hintAt != null && hint != null && !hint.isEmpty()) {
+            // Last, for whatever has something to say to have said it.
+            new Sheet(c, Surface.PAGE).only().text(Part.PAGE_HINT, Lang.t(hint), ThemeKey.TEXT_DIM.get()).draw(hintAt);
+        }
     }
 
     private int winX, winY, winW, winH;
@@ -210,7 +243,7 @@ final class HubUi {
         cardW = 0;
         List<Hub.Entry> on = new ArrayList<Hub.Entry>();
         for (Hub.Entry e : HubList.all()) {
-            if (e.group != Hub.GEAR && e.power != null && e.power.on.getAsBoolean()) {
+            if (e.group != Hub.GEAR && e.power != null && (sample ? on.size() < 3 : e.power.on.getAsBoolean())) {
                 on.add(e);
             }
         }
@@ -395,7 +428,7 @@ final class HubUi {
         int scrolled = Math.round(motion.to(where, listScroll, 150f));
         clip(c, x + 1, y, b.w - 1, h);
         int top = y + 4 - scrolled;
-        int at = l.indexOf(entry);
+        int at = sample ? 0 : l.indexOf(entry);
         if (at >= 0) {
             c.rect(x + 4 + Math.round(motion.to(where + "atx", at % columns * cw, 140f)),
                     top + Math.round(motion.to(where + "at", at / columns * high, 140f)), cw, high - 1, ThemeKey.BUTTON.get());
@@ -403,7 +436,7 @@ final class HubUi {
         for (int i = 0; i < l.size(); i++) {
             final Hub.Entry e = l.get(i);
             final int rx = x + 4 + i % columns * cw, ry = top + i / columns * high;
-            boolean here = e == entry, over = over(rx, ry, cw, high);
+            boolean here = i == at, over = over(rx, ry, cw, high);
             float lit = motion.to(e, over && !here, 120f);
             c.rect(rx, ry, cw, high - 1, Style.fade(ThemeKey.BUTTON.get(), 0.55f * lit));
             boolean on = e.power != null && e.power.on.getAsBoolean();

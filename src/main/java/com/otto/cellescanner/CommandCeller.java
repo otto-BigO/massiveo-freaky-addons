@@ -49,7 +49,7 @@ public class CommandCeller extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/celler [menu|settings|toggle|notify|reload|debug|clear|move|esp|"
+        return "/celler [menu|settings|tema nulstil|toggle|notify|reload|debug|clear|move|esp|"
                 + "showseconds|showowner|showstatus|showdistance|esplabels|espdistance <blocks>|"
                 + "bot <url|off|clear|test>|special <add|remove|clear|list> [id]|"
                 + "find [<id>|stop]|min <t>|max <t>|help]";
@@ -79,6 +79,8 @@ public class CommandCeller extends CommandBase {
             CelleActions.auditMap();
         } else if ("settings".equals(sub)) {
             CelleActions.openSettings();
+        } else if ("tema".equals(sub) || "theme".equals(sub)) {
+            CelleActions.theme(args.length > 1 ? args[1] : "");
         } else if ("help".equals(sub)) {
             printHelp();
         } else if ("toggle".equals(sub)) {

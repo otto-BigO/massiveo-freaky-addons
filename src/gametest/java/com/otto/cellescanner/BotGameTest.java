@@ -130,6 +130,7 @@ public class BotGameTest {
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
             scenarios.add(new MovedAbout());
+            scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
             scenarios.add(new FlyingMine());
@@ -2594,6 +2595,112 @@ public class BotGameTest {
         }
     }
 
+    /** The addon in the game: opened from its button, a part moved and coloured, the theme tried, and the way out. */
+    private static final class Studio extends Scenario {
+        private String was, made, wrong;
+        private boolean risk;
+
+        String name() {
+            return "full: theme studio";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 54);
+            place(mp, 45.5, 61, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            was = c.theme;
+            risk = c.riskSeen;
+            c.riskSeen = true;
+            ThemeStore.use(ThemeStore.STANDARD);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.displayGuiScreen(null);
+            if (made != null) {
+                ThemeStore.remove(made);
+            }
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 200;
+        }
+
+        private void need(boolean ok, String what) {
+            if (!ok && wrong == null) {
+                wrong = what;
+            }
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "studio-" + name + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (StudioAddon.open == null) { // the main mod by itself
+                return "Hent".equals(StudioAddon.text()) ? "PASS  without the addon, which can be downloaded" : "FAIL  " + StudioAddon.text();
+            }
+            StudioUi ui = GuiStudio.ui();
+            StudioUi.Pick title = new StudioUi.Pick(Part.BUBBLE_TITLE);
+            if (t == 5) {
+                need("\u00c5bn".equals(StudioAddon.text()), "the button says " + StudioAddon.text());
+                StudioAddon.press();
+                ui.go(Surface.BUBBLE);
+            } else if (t == 15) {
+                need(mc.currentScreen instanceof GuiStudio, "not open");
+                Box b = ui.outOf(title);
+                ui.click(b.x + 8, b.y + 4, false);
+                ui.drag(b.x + 60, b.y + 4, true);
+            } else if (t == 20) {
+                shot(mc, "1-traek");
+                ui.release(0, 0);
+                made = ThemeStore.current();
+                need(ThemeStore.now().layout.get(Part.BUBBLE_TITLE).x > 8 && !made.equals(ThemeStore.STANDARD), "the title did not move");
+                ThemeStore.set(ThemeKey.ACCENT, 0xC65B5B);
+                ui.opened();
+                ui.pick(null);
+                ui.go(Surface.ARMOR);
+            } else if (t == 30) {
+                shot(mc, "2-rustning");
+                ui.go(Surface.ROW);
+            } else if (t == 40) {
+                shot(mc, "3-menu");
+                ui.go(Surface.SCREEN);
+            } else if (t == 50) {
+                shot(mc, "4-skaerm");
+                int[] at = ui.word(Lang.t("Prøv"));
+                ui.click(at[0] + 2, at[1] + 2, false);
+            } else if (t == 65) {
+                need(!(mc.currentScreen instanceof GuiStudio) && mc.currentScreen != null, "not tried");
+                shot(mc, "5-proev");
+                mc.displayGuiScreen(null);
+                GuiHub hub = new GuiHub("Udseende");
+                hub.plain = true;
+                mc.displayGuiScreen(hub);
+            } else if (t == 75) {
+                need((ThemeKey.ACCENT.get() & 0xFFFFFF) == 0x7F9CC0, "the plain window has the theme");
+                shot(mc, "6-standard");
+                mc.displayGuiScreen(null);
+                need((ThemeKey.ACCENT.get() & 0xFFFFFF) == 0xC65B5B, "the theme did not come back");
+                net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(mc.thePlayer, "/celler tema nulstil");
+                need(ThemeStore.current().equals(ThemeStore.STANDARD) && ThemeStore.ids().contains(made), "the way out");
+            } else if (t == 80) {
+                return wrong == null ? "PASS  6 pictures in run/screenshots" : "FAIL  " + wrong;
+            }
+            return null;
+        }
+    }
+
     /** The boxes on the screen, the window and the box editor, first as they are and then with a theme file written by hand. */
     private static final class MovedAbout extends Scenario {
         private String was;
@@ -2753,6 +2860,9 @@ public class BotGameTest {
             super.end(mc);
             CelleConfig c = MassiveOsFreakyAddons.config;
             c.autoMineOutline = show;
+            if (!ThemeStore.current().equals(theme)) {
+                ThemeStore.remove(ThemeStore.current()); // the one the course made
+            }
             ThemeStore.use(theme);
             c.autoMineCollectDrops = collect;
             c.autoMineCollectLoose = loose;

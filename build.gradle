@@ -151,3 +151,70 @@ task themeTest(type: JavaExec, dependsOn: testClasses) {
     workingDir = file("$buildDir/pathtest")
     doFirst { workingDir.mkdirs() }
 }
+
+// Theme Studio, the addon themes are made in: a jar of its own with the same
+// version, uploaded beside the main one. It is compiled against the main mod
+// but has nothing of it inside.
+//   ./gradlew studioJar        ->  build/libs/freaky-theme-studio-<version>.jar
+sourceSets {
+    studio {
+        java { srcDir 'src/studio/java' }
+        resources { srcDir 'src/studio/resources' }
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    }
+    test {
+        compileClasspath += sourceSets.studio.output
+        runtimeClasspath += sourceSets.studio.output
+    }
+    gametest {
+        compileClasspath += sourceSets.studio.output
+    }
+}
+
+// The @Mod line wants its version in the source, so it is put in a copy.
+task studioSource(type: Copy) {
+    inputs.property "version", project.version
+    from 'src/studio/java'
+    into "$buildDir/studio-src"
+    filteringCharset = 'UTF-8'
+    filter { it.replace('@VERSION@', project.version.toString()) }
+}
+compileStudioJava {
+    dependsOn studioSource
+    source = fileTree("$buildDir/studio-src")
+}
+
+processStudioResources {
+    inputs.property "version", project.version
+    filteringCharset = 'UTF-8'
+    filesMatching('mcmod.info') {
+        expand 'version': project.version, 'mcversion': project.minecraft.version
+    }
+}
+
+task studioJar(type: Jar, dependsOn: studioClasses) {
+    from sourceSets.studio.output
+    baseName = 'freaky-theme-studio'
+}
+reobf {
+    studioJar { classpath = sourceSets.studio.compileClasspath }
+}
+// The same for the dev game, with the names as they are.
+task studioDevJar(type: Jar, dependsOn: studioClasses) {
+    from sourceSets.studio.output
+    baseName = 'freaky-theme-studio'
+    version = ''
+    destinationDir = file('run/mods')
+}
+gameTest.dependsOn studioDevJar
+afterEvaluate { tasks.runClient.mustRunAfter studioDevJar }
+
+// The Studio without the game: everything pressed, dragged and undone, and pictures of it.
+task studioTest(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.StudioTest'
+    args "$buildDir/studio-test"
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+}

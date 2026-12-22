@@ -144,6 +144,7 @@ public class MassiveOsFreakyAddons {
             return;
         }
 
+        StudioAddon.init();
         MinecraftForge.EVENT_BUS.register(new AutoUpdater());
         ClientCommandHandler.instance.registerCommand(new CommandClearLogouts());
         ClientCommandHandler.instance.registerCommand(new CommandFollow());

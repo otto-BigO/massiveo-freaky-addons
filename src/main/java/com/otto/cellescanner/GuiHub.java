@@ -21,6 +21,9 @@ public class GuiHub extends GuiScreen {
     private static final HubUi UI = new HubUi(() -> Minecraft.getMinecraft().displayGuiScreen(null));
     private final HubGl canvas = new HubGl();
 
+    /** Drawn in the standard look for as long as it is open. The theme is still the one that is chosen. */
+    boolean plain;
+
     public GuiHub() {
         UI.opened();
     }
@@ -42,12 +45,18 @@ public class GuiHub extends GuiScreen {
     @Override
     public void initGui() {
         Keyboard.enableRepeatEvents(true);
+        if (plain) {
+            new Theme("Standard").use();
+        }
     }
 
     @Override
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         UI.blur();
+        if (plain) {
+            ThemeStore.now().use();
+        }
     }
 
     /**

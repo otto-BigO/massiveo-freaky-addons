@@ -376,6 +376,18 @@ final class Bubbles {
                 });
     }
 
+    /** One for the Studio, with its corner here. Says how large it came out. */
+    static Box sample(HubCanvas c, int x, int y, String title, List<String> texts, Figure figure) {
+        Bubble b = new Bubble();
+        b.title = title;
+        b.texts.addAll(texts);
+        b.figure = figure;
+        new Bubbles().layout(c, b);
+        Box at = new Box(x, y, b.w, b.h);
+        sheet(c, b, 1f).draw(at);
+        return at;
+    }
+
     private static List<String> wrap(HubCanvas c, String s, int w) {
         List<String> out = new ArrayList<String>();
         String line = "";

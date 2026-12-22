@@ -128,6 +128,38 @@ final class Layout {
         own.remove(o);
     }
 
+    /** Those on one surface, in the order they are drawn. */
+    List<Own> on(Surface s) {
+        List<Own> l = new ArrayList<Own>();
+        for (Own o : own) {
+            if (o.on == s) {
+                l.add(o);
+            }
+        }
+        return l;
+    }
+
+    /** Changes one that came from {@link #on}: this very one, not another that looks like it. */
+    void put(Own was, Place at) {
+        for (int i = 0; i < own.size(); i++) {
+            if (own.get(i) == was) {
+                own.set(i, new Own(was.on, was.kind, at.copy()));
+            }
+        }
+    }
+
+    void reset(Size s) {
+        sizes.remove(s);
+    }
+
+    boolean has(Part p) {
+        return places.containsKey(p);
+    }
+
+    boolean has(Size s) {
+        return sizes.containsKey(s);
+    }
+
     boolean isStandard() {
         return places.isEmpty() && sizes.isEmpty() && own.isEmpty();
     }

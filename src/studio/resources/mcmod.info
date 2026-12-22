@@ -1,0 +1,16 @@
+[
+{
+  "modid": "freakythemestudio",
+  "name": "Freaky Theme Studio",
+  "description": "Lav temaer til Massiveo's Freaky Addons. Tryk B, tandhjulet, Udseende.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "",
+  "updateUrl": "",
+  "authorList": ["Otto"],
+  "credits": "",
+  "logoFile": "",
+  "screenshots": [],
+  "dependencies": ["cellescanner"]
+}
+]

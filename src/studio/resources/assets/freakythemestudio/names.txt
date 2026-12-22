@@ -1,0 +1,237 @@
+# What everything that can be changed is called in the Studio: id = Danish = English
+surface:screen = Skærmen = The screen
+surface:window = Menuen = The menu
+surface:head = Menu: toppen = Menu: top
+surface:listrow = Menu: liste = Menu: list
+surface:page = Menu: siden = Menu: page
+surface:row = Menu: række = Menu: row
+surface:card = Slået til = Switched on
+surface:bubble = Boble = Bubble
+surface:bot = Bot-HUD = Bot HUD
+surface:guide = Mine-guide = Mine guide
+surface:celle = Celle-boks = Cell box
+surface:armor = Rustning = Armour
+surface:items = Item-log = Item log
+surface:pvp = PvP Mine = PvP Mine
+surface:debug = Debug = Debug
+
+part:screen.bubbles = Bobler = Bubbles
+part:screen.guide = Mine-guide = Mine guide
+part:window.back = Baggrund = Background
+part:window.edge = Kant = Edge
+part:window.head = Toppen = Top
+part:window.head.line = Streg i toppen = Line at top
+part:window.list.line = Streg ved listen = Line by list
+part:window.list = Listen = The list
+part:window.page = Siden = The page
+part:head.groups = Grupper = Groups
+part:head.gear = Tandhjul = Gear
+part:head.github = GitHub = GitHub
+part:head.search = Søgefelt = Search field
+part:listrow.name = Navn = Name
+part:listrow.switch = Kontakt = Switch
+part:page.title = Titel = Title
+part:page.switch = Kontakt = Switch
+part:page.state = Til/Fra = On/Off
+part:page.status = Status = Status
+part:page.progress = Fremgang = Progress
+part:page.tabs = Faner = Tabs
+part:page.hint = Hjælpetekst = Help text
+part:row.name = Navn = Name
+part:row.line = Streg = Line
+part:row.switch = Kontakt = Switch
+part:row.choice = Valg = Choice
+part:row.button = Knap = Button
+part:row.field = Tekstfelt = Text field
+part:card.back = Baggrund = Background
+part:card.edge = Kant = Edge
+part:card.title = Titel = Title
+part:card.count = Antal = Count
+part:card.line = Streg = Line
+part:card.list = Liste = List
+part:bubble.back = Baggrund = Background
+part:bubble.stripe = Stribe = Stripe
+part:bubble.figure = Figur = Figure
+part:bubble.title = Titel = Title
+part:bubble.text = Besked = Message
+part:bot.stripe = Stribe = Stripe
+part:bot.name = Navn = Name
+part:bot.time = Tid = Time
+part:bot.status = Status = Status
+part:guide.back = Baggrund = Background
+part:guide.step = Trin = Step
+part:guide.tell = Besked = Message
+part:guide.keys = Taster = Keys
+part:guide.bar = Fremgang = Progress
+part:celle.back = Baggrund = Background
+part:celle.title = Titel = Title
+part:celle.heading = Overskrift = Heading
+part:celle.list = Liste = List
+part:armor.icon = Ikon = Icon
+part:armor.text = Tal = Numbers
+part:items.back = Baggrund = Background
+part:items.list = Liste = List
+part:pvp.back = Baggrund = Background
+part:pvp.title = Titel = Title
+part:pvp.timer = Tid = Timer
+part:pvp.list = Spillere = Players
+part:debug.back = Baggrund = Background
+part:debug.title = Titel = Title
+part:debug.fps = FPS = FPS
+part:debug.memory = Hukommelse = Memory
+part:debug.things = Ting = Things
+
+size:window.w = Bredde = Width
+size:window.h = Højde = Height
+size:head.gap = Afstand = Spacing
+size:list.row = Linjehøjde = Line height
+size:list.column = Spalte = Column
+size:page.head = Plads øverst = Room on top
+size:page.foot = Plads nederst = Room below
+size:row.h = Rækkehøjde = Row height
+size:item.h = Listelinje = List line
+size:card.row = Linjehøjde = Line height
+size:bubble.text = Tekstbredde = Text width
+size:bubble.min = Mindst bred = Min. width
+size:bubble.line = Linjehøjde = Line height
+size:bubble.gap = Afstand = Spacing
+size:bot.row = Højde pr. bot = Height per bot
+size:bot.gap = Afstand = Spacing
+size:guide.w = Mindst bred = Min. width
+size:guide.h = Mindst høj = Min. height
+size:celle.w = Mindst bred = Min. width
+size:celle.line = Linjehøjde = Line height
+size:armor.w = Bredde = Width
+size:armor.row = Højde pr. del = Height each
+size:items.line = Linjehøjde = Line height
+size:pvp.line = Linjehøjde = Line height
+size:debug.w = Mindst bred = Min. width
+
+# The colours, in groups. "surface" is where they are also shown.
+group:menu = Menuen = The menu
+key:accent = Accent = Accent
+key:window.background = Baggrund = Background
+key:window.opacity = Synlighed = Opacity
+key:window.line = Streger = Lines
+key:window.shade = Mørkt bagved = Shade behind
+key:text.main = Tekst = Text
+key:text.dim = Svag tekst = Dim text
+key:text.faint = Svagest tekst = Faint text
+key:text.list = Tekst i listen = List text
+key:text.item = Tekst i rækker = Item text
+key:warning = Advarsel = Warning
+key:button.normal = Knap = Button
+key:button.hover = Knap, mus over = Button, hover
+key:button.disabled = Knap, fra = Button, off
+key:button.pressed = Knap, trykket = Button, pressed
+key:switch.off = Kontakt, fra = Switch, off
+key:switch.dot = Prik, fra = Dot, off
+key:switch.dot-on = Prik, til = Dot, on
+key:field.background = Tekstfelt = Text field
+key:field.edge = Kant, i brug = Edge, in use
+key:group.dot = Prik i liste = List dot
+key:icon.normal = Ikon = Icon
+key:icon.hover = Ikon, mus over = Icon, hover
+key:icon.hole = Hul i tandhjul = Hole in gear
+key:scrollbar = Rullebjælke = Scrollbar
+key:swatch.background = Farveprøve = Swatch
+key:risk.shade = Bag advarslen = Behind warning
+group:cards = Andre vinduer = Other screens
+key:card.text = Tekst = Text
+key:card.item = Ting = Items
+key:card.dim = Svag tekst = Dim text
+key:card.note = Note = Note
+key:card.slot = Tom plads = Empty slot
+key:card.faint = Svagest tekst = Faint text
+key:card.head = Overskrift = Heading
+key:card.unknown = Ukendt = Unknown
+key:card.done = Færdig = Done
+key:card.model = Bag figuren = Behind figure
+key:slot.hover = Plads, mus over = Slot, hover
+key:slot.background = Plads = Slot
+key:reply.shade = Bag svaret = Behind reply
+key:reply.field = Svarfelt = Reply field
+key:guide.line = Hjælpelinjer = Guide lines
+key:guide.label = Mærkat = Label
+key:guide.step = Trin, mangler = Step, missing
+group:hud = Bokse på skærmen = Boxes on screen
+key:hud.text = Tekst = Text
+key:hud.dim = Svag tekst = Dim text
+key:hud.faint = Svagest tekst = Faint text
+key:hud.alarm = Alarm = Alarm
+key:armor.ok = Rustning, god = Armour, good
+key:armor.low = Rustning, lav = Armour, low
+key:armor.warning = Rustning, slidt = Armour, worn
+key:items.best = Ting, bedst = Items, best
+key:items.rare = Ting, sjælden = Items, rare
+key:items.good = Ting, god = Items, good
+key:items.plain = Ting, normal = Items, plain
+key:items.lost = Ting, mistet = Items, lost
+key:hearts.number = Hjerte-tal = Heart number
+group:esp = Spillere og ESP = Players and ESP
+key:esp.friend = Ven = Friend
+key:esp.staff = Vagt = Staff
+key:esp.other = Andre = Others
+key:esp.glow = Glow = Glow
+key:esp.hit = Ramt = Hit
+key:esp.edge = Kant = Edge
+key:esp.distance = Afstand = Distance
+key:esp.health-high = Liv, højt = Health, high
+key:esp.health-half = Liv, halvt = Health, half
+key:esp.health-low = Liv, lavt = Health, low
+key:esp.mob = Mobs = Mobs
+key:esp.animal = Dyr = Animals
+key:esp.item = Ting på jorden = Dropped items
+key:logger.marker = Logget ud = Logged out
+key:logger.label = Mærkat, logget ud = Label, logged out
+key:name.text = Navneskilt = Name tag
+key:name.plate = Bag navnet = Behind name
+key:signal.label = Mod-mærke = Mod badge
+key:aim.mark = Aim-mærke = Aim mark
+key:aim.blink = Aim, blink = Aim, blink
+key:aim.ring = Aim-ring = Aim ring
+key:aim.locked = Aim, låst = Aim, locked
+group:blocks = Blokke = Blocks
+key:block.chest = Kiste = Chest
+key:block.trapped-chest = Fældekiste = Trapped chest
+key:block.ender-chest = Enderkiste = Ender chest
+key:block.diamond = Diamant = Diamond
+key:block.emerald = Smaragd = Emerald
+key:block.gold = Guld = Gold
+key:block.iron = Jern = Iron
+key:block.redstone = Redstone = Redstone
+key:block.lapis = Lapis = Lapis
+key:block.spawner = Spawner = Spawner
+key:block.obsidian = Obsidian = Obsidian
+key:block.plain = Andre blokke = Other blocks
+key:block.item = Ting = Item
+key:block.label = Bag mærkat = Behind label
+key:block.distance = Afstand = Distance
+group:celler = Celler = Cells
+key:celle.for-sale = Til salg = For sale
+key:celle.sold = Solgt = Sold
+key:celle.found = Fundet = Found
+key:celle.picked = Valgt = Picked
+key:celle.own = Din egen = Your own
+key:celle.label = Bag mærkat = Behind label
+group:lines = Ruter og Auto Mine = Routes and Auto Mine
+key:route.line = Rute på jorden = Route on ground
+key:mine.area = Minen = The mine
+key:mine.goal = Mål = Goal
+key:mine.dig = Graver nu = Digging now
+key:mine.iron = Jern = Iron
+key:mine.path = Auto Mines rute = Auto Mine route
+key:mine.given-up = Opgivet blok = Given up block
+group:kill = Kill-effekter = Kill effects
+key:kill.light = Lys = Light
+key:kill.lightning = Lyn = Lightning
+key:kill.blood = Blod = Blood
+key:kill.blood-pulse = Blod, puls = Blood, pulse
+key:kill.hole = Sort hul = Black hole
+key:kill.hole-core = Sort hul, midte = Black hole, core
+key:kill.confetti-1 = Konfetti 1 = Confetti 1
+key:kill.confetti-2 = Konfetti 2 = Confetti 2
+key:kill.confetti-3 = Konfetti 3 = Confetti 3
+key:kill.confetti-4 = Konfetti 4 = Confetti 4
+key:kill.confetti-5 = Konfetti 5 = Confetti 5
+key:kill.confetti-6 = Konfetti 6 = Confetti 6

@@ -21,6 +21,16 @@ final class Sheet {
         final Part part;
         final Layout.Own own;
         final Box box, on;
+        /** How large it is by itself, where its place does not say. */
+        int w, h;
+        /** Its number on the sheet before the layers were looked at. */
+        int order;
+        /** What it says right now. Null for what is not writing. */
+        String text;
+        /** The colour it is drawn in. */
+        int argb;
+        /** How far it has been moved aside for something else. */
+        int dx;
 
         Seen(Part part, Layout.Own own, Box box, Box on) {
             this.part = part;
@@ -37,7 +47,7 @@ final class Sheet {
         Part part;
         Layout.Own own;
         Place place;
-        int cw, ch, dx, argb, full;
+        int cw, ch, dx, argb, full, order;
         String text;
         Draw draw;
     }
@@ -137,6 +147,7 @@ final class Sheet {
         Item i = new Item();
         i.part = p;
         i.place = p.place();
+        i.order = items.size();
         items.add(i);
         return i;
     }
@@ -160,6 +171,7 @@ final class Sheet {
         for (Layout.Own o : only ? new Layout.Own[0] : Layout.live.own[surface.ordinal()]) {
             Item i = new Item();
             i.own = o;
+            i.order = items.size();
             i.place = o.place;
             if (o.kind == Part.Kind.TEXT) {
                 i.text = o.place.text == null ? "" : fill(o.place.text);
@@ -228,7 +240,14 @@ final class Sheet {
                 b = new Box(b.x + i.dx, b.y, b.w, b.h);
             }
             if (watch != null) {
-                watch.add(new Seen(i.part, i.own, b, on));
+                Seen seen = new Seen(i.part, i.own, b, on);
+                seen.w = i.cw;
+                seen.h = i.ch;
+                seen.order = i.order;
+                seen.text = i.text;
+                seen.argb = colour(i);
+                seen.dx = i.dx;
+                watch.add(seen);
             }
             if (i.text != null) {
                 write(i, b);

@@ -305,7 +305,24 @@ public final class CelleActions {
             Minecraft.getMinecraft().displayGuiScreen(new GuiLite());
             return;
         }
-        Minecraft.getMinecraft().displayGuiScreen(new GuiHub());
+        GuiHub hub = new GuiHub();
+        if (net.minecraft.client.gui.GuiScreen.isShiftKeyDown() && !ThemeStore.now().isStandard()) {
+            hub.plain = true; // the way in when a theme has made the window impossible to use
+            Toasts.say("Menuen vises i standard-udseendet. Skift tema under Udseende.");
+        }
+        Minecraft.getMinecraft().displayGuiScreen(hub);
+    }
+
+    /** The way back when a theme has made the menu impossible to use. The theme itself is kept. */
+    static void theme(String what) {
+        if (Edition.LITE) {
+            message("Temaer er ikke med i Lite.");
+        } else if (what.equalsIgnoreCase("nulstil") || what.equalsIgnoreCase("reset")) {
+            ThemeStore.use(ThemeStore.STANDARD);
+            message("Standard-udseendet er på igen. Dit tema er gemt.");
+        } else {
+            message("Brug: /celler tema nulstil");
+        }
     }
 
     public static void openArmorSkins() {

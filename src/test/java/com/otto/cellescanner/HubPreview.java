@@ -31,10 +31,10 @@ public class HubPreview {
         }
 
         public void rect(int x, int y, int w, int h, int argb) {
-            if (k != 1f) {
-                int x1 = Math.round(px + (x + w - px) * k), y1 = Math.round(py + (y + h - py) * k);
-                x = Math.round(px + (x - px) * k);
-                y = Math.round(py + (y - py) * k);
+            if (k != 1f || px != 0 || py != 0) {
+                int x1 = Math.round(px + (x + w) * k), y1 = Math.round(py + (y + h) * k);
+                x = Math.round(px + x * k);
+                y = Math.round(py + y * k);
                 w = x1 - x;
                 h = y1 - y;
             }
@@ -67,11 +67,14 @@ public class HubPreview {
         private float px, py, k = 1f;
 
         public void scaled(float x, float y, float times, Runnable drawing) {
-            px = x;
-            py = y;
-            k = times;
+            float px0 = px, py0 = py, k0 = k;
+            px += x * k * (1f - times);
+            py += y * k * (1f - times);
+            k *= times;
             drawing.run();
-            k = 1f;
+            px = px0;
+            py = py0;
+            k = k0;
         }
 
         public int textWidth(String s) {

@@ -133,6 +133,53 @@ final class ThemeStore {
         return now;
     }
 
+    /** The one in use. Only to look at: {@link #own()} is for changing it. */
+    static Theme now() {
+        return now;
+    }
+
+    /** The theme in use looks like this from now on. @param save false while something is being dragged */
+    static void put(Theme look, boolean save) {
+        own().become(look);
+        if (save) {
+            changed();
+        } else {
+            now.use();
+        }
+    }
+
+    /** A new theme that starts out like this one, and is put on. */
+    static void make(String name, Theme like) {
+        use(add(like.copy(name)));
+    }
+
+    static void rename(String name) {
+        name = Place.clean(name).trim();
+        if (!id.equals(STANDARD) && !name.isEmpty()) {
+            now.name = name.substring(0, Math.min(32, name.length()));
+            write(id);
+        }
+    }
+
+    /** Takes it out of the list. The folder is kept in ".slettet", in case it was a mistake. */
+    static void remove(String id) {
+        if (ALL.remove(id) == null) {
+            return;
+        }
+        if (dir != null) {
+            try {
+                File bin = new File(dir, ".slettet");
+                Files.createDirectories(bin.toPath());
+                Files.move(new File(dir, id).toPath(), new File(bin, id + "-" + System.currentTimeMillis()).toPath());
+            } catch (Exception e) {
+                System.err.println("[CelleScanner] Theme not removed: " + e);
+            }
+        }
+        if (id.equals(ThemeStore.id)) {
+            use(STANDARD);
+        }
+    }
+
     static void changed() {
         now.use();
         write(id);

@@ -55,6 +55,15 @@ final class Lang {
     private Lang() {
     }
 
+    private static final List<String> FILES = new ArrayList<String>(Collections.singletonList(FILE));
+
+    /** One more file of the same kind, for the addon's own texts. */
+    static synchronized void also(String file) {
+        FILES.add(file);
+        whole = null;
+        DONE.clear();
+    }
+
     static boolean english() {
         CelleConfig c = MassiveOsFreakyAddons.config;
         return c != null && "en".equals(c.language) && !Edition.LITE;
@@ -123,7 +132,20 @@ final class Lang {
     private static void load() {
         whole = new HashMap<String, String>();
         forms = new ArrayList<Form>();
-        InputStream in = Lang.class.getResourceAsStream(FILE);
+        for (String file : FILES) {
+            read(file);
+        }
+        // The one that says the most first, so "{0} celler" does not take what "Sporer {0} celler" is for.
+        Collections.sort(forms, new Comparator<Form>() {
+            @Override
+            public int compare(Form a, Form b) {
+                return b.fixed - a.fixed;
+            }
+        });
+    }
+
+    private static void read(String file) {
+        InputStream in = Lang.class.getResourceAsStream(file);
         if (in == null) {
             return;
         }
@@ -142,13 +164,6 @@ final class Lang {
         } catch (IOException e) {
             System.err.println("[CelleScanner] No English: " + e);
         }
-        // The one that says the most first, so "{0} celler" does not take what "Sporer {0} celler" is for.
-        Collections.sort(forms, new Comparator<Form>() {
-            @Override
-            public int compare(Form a, Form b) {
-                return b.fixed - a.fixed;
-            }
-        });
     }
 
     private static void add(String danish, String english) {

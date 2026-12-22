@@ -92,6 +92,7 @@ public class AutoUpdater {
             public void run() {
                 try {
                     check(force);
+                    StudioAddon.follow(installedVersion == null ? MassiveOsFreakyAddons.VERSION : installedVersion);
                 } catch (Exception e) {
                     status = "tjek fejlede: " + e.getMessage();
                     System.err.println("[CelleScanner] Update check failed: " + e);
@@ -180,7 +181,7 @@ public class AutoUpdater {
         tmp.delete();
         try {
             download(assetUrl, tmp);
-            verifyJar(tmp, asset);
+            verifyJar(tmp, asset, "com/otto/cellescanner/MassiveOsFreakyAddons.class");
         } catch (Exception e) {
             tmp.delete(); // half a jar is worse than the old one
             throw e;
@@ -237,8 +238,8 @@ public class AutoUpdater {
         }
     }
 
-    // Set once a swap has been staged, so re-checks don't register several hooks.
-    private static volatile boolean swapScheduled = false;
+    // The files a swap has been staged for, so re-checks don't register several hooks.
+    private static final java.util.Set<String> SWAPS = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
 
     /**
      * Registers a JVM shutdown hook that, as the game exits, launches a small
@@ -248,8 +249,8 @@ public class AutoUpdater {
      * while the game holds it open. Returns false if the helper couldn't be
      * written (the caller then falls back to a manual-download message).
      */
-    private static boolean scheduleSwapOnExit(final File oldJar, final File pending, final File dest) {
-        if (swapScheduled) {
+    static boolean scheduleSwapOnExit(final File oldJar, final File pending, final File dest) {
+        if (SWAPS.contains(dest.getName())) {
             return true;
         }
         final boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
@@ -275,8 +276,13 @@ public class AutoUpdater {
                 }
             }
         }, "Massiveo-UpdateSwap"));
-        swapScheduled = true;
+        SWAPS.add(dest.getName());
         return true;
+    }
+
+    /** The addon has a helper of its own, since both can be waiting at once. */
+    private static String mark(File dest) {
+        return dest.getName().startsWith(StudioAddon.FILE) ? "-studio" : "";
     }
 
     private static File writeSwapScript(File oldJar, File pending, File dest, boolean windows) throws Exception {
@@ -306,7 +312,7 @@ public class AutoUpdater {
             // The wait is bounded. It used to loop forever, so a jar that could
             // never be deleted, for instance because of file permissions, left a
             // hidden process spinning until the machine was restarted.
-            script = new File(dir, "massiveo-update.bat");
+            script = new File(dir, "massiveo-update" + mark(dest) + ".bat");
             content = "@echo off\r\n"
                     + "if not exist \"" + pend + "\" goto done\r\n"
                     + "set /a MASSIVEO_TRIES=0\r\n"
@@ -326,7 +332,7 @@ public class AutoUpdater {
             // Bounded for the same reason as above. Deleting the script while the
             // shell still has it open is fine here: the file stays readable
             // through the open descriptor until the shell is done with it.
-            script = new File(dir, "massiveo-update.sh");
+            script = new File(dir, "massiveo-update" + mark(dest) + ".sh");
             content = "#!/bin/sh\n"
                     + "[ -f \"" + pend + "\" ] || exit 0\n"
                     + "i=0\n"
@@ -390,7 +396,7 @@ public class AutoUpdater {
     }
 
     /** GETs a GitHub API URL and returns the parsed JSON, or null if there are no releases yet (404). */
-    private static JsonElement fetchJson(String urlStr) throws Exception {
+    static JsonElement fetchJson(String urlStr) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setRequestMethod("GET");
         conn.setRequestProperty("Accept", "application/vnd.github+json");
@@ -446,7 +452,7 @@ public class AutoUpdater {
      * Throws unless the download is whole and is this mod. GitHub gives a SHA-256
      * with each file; an older release without one is still opened and looked in.
      */
-    private static void verifyJar(File jar, JsonObject asset) throws Exception {
+    static void verifyJar(File jar, JsonObject asset, String mustHave) throws Exception {
         if (asset.has("digest") && !asset.get("digest").isJsonNull()) {
             String want = asset.get("digest").getAsString();
             if (want.startsWith("sha256:") && !want.substring(7).equalsIgnoreCase(sha256(jar))) {
@@ -455,7 +461,7 @@ public class AutoUpdater {
         }
         java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar);
         try {
-            if (zip.getEntry("com/otto/cellescanner/MassiveOsFreakyAddons.class") == null) {
+            if (zip.getEntry(mustHave) == null) {
                 throw new Exception("filen er ikke modden");
             }
         } finally {
@@ -488,7 +494,7 @@ public class AutoUpdater {
     }
 
     /** The jar this mod is running from, or null if running from a classes dir (dev). */
-    private static File runningJar() {
+    static File runningJar() {
         try {
             File f = new File(AutoUpdater.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             if (f.isFile() && f.getName().toLowerCase().endsWith(".jar")) {
@@ -516,7 +522,7 @@ public class AutoUpdater {
         return null;
     }
 
-    private static void download(String url, File dest) throws Exception {
+    static void download(String url, File dest) throws Exception {
         String currentUrl = url;
         HttpURLConnection conn = null;
         InputStream in = null;

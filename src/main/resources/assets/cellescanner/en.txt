@@ -915,3 +915,18 @@ Højreklik kisten eller stedet til jern. => Right-click the chest or the place f
 Backspace: stop => Backspace: stop
 Enter: spring over   Backspace: stop => Enter: skip   Backspace: stop
 Enter: behold det der er sat   Backspace: stop => Enter: keep what is set   Backspace: stop
+
+# Themes
+Tema => Theme
+Flyt og farv alting. Et lille addon, der hentes for sig. => Move and colour everything. A small extra download.
+Henter => Getting it
+Genstart => Restart
+Temaer er ikke med i Lite. => Themes are not part of Lite.
+Standard-udseendet er på igen. Dit tema er gemt. => The standard look is back on. Your theme is saved.
+Brug: /celler tema nulstil => Use: /celler tema reset
+Theme Studio er hentet. Genstart spillet. => Theme Studio is here. Restart the game.
+Theme Studio er hentet. Luk spillet helt og åbn det igen. => Theme Studio is here. Close the game completely and open it again.
+Theme Studio er ikke med i {0} endnu. => Theme Studio is not in {0} yet.
+Theme Studio kunne ikke hentes: {0} => Theme Studio could not be downloaded: {0}
+Theme Studio passer ikke til denne version. Tryk Opdater under Udseende. => Theme Studio does not fit this version. Press Update under Appearance.
+Menuen vises i standard-udseendet. Skift tema under Udseende. => The menu is shown in the standard look. Change theme under Appearance.

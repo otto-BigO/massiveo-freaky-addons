@@ -81,6 +81,18 @@ final class Theme {
         return own.equals(t.own) && layout.same(t.layout);
     }
 
+    /** Looks like the other one from now on. The name stays. */
+    void become(Theme t) {
+        own.clear();
+        own.putAll(t.own);
+        layout = t.layout.copy();
+    }
+
+    /** Whether it has been given one of its own. */
+    boolean has(ThemeKey k) {
+        return own.containsKey(k);
+    }
+
     Theme copy(String name) {
         Theme t = new Theme(name);
         t.author = author;

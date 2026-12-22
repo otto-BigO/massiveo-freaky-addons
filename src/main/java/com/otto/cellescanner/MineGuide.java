@@ -128,8 +128,14 @@ public class MineGuide {
     }
 
     static void draw(HubCanvas c, int screen, int tall, int step, MineProfile p, boolean corner) {
+        Sheet card = sheet(c, step, p, corner);
+        int w = card.needW(Size.GUIDE_W.get()), h = card.needH(Size.GUIDE_H.get());
+        card.draw(Part.GUIDE.on(new Box(0, 0, screen, tall), w, h));
+    }
+
+    static Sheet sheet(HubCanvas c, int step, MineProfile p, boolean corner) {
         String[] s = lines(step, p, corner);
-        Sheet card = new Sheet(c, Surface.GUIDE).name("trin", s[0]).name("besked", s[1]).name("taster", s[2])
+        return new Sheet(c, Surface.GUIDE).name("trin", s[0]).name("besked", s[1]).name("taster", s[2])
                 .card(Part.GUIDE_CARD, 0xF0000000 | ThemeKey.WINDOW.get())
                 .text(Part.GUIDE_STEP, s[0], ThemeKey.TEXT.get())
                 .text(Part.GUIDE_TELL, s[1], ThemeKey.TEXT.get())
@@ -140,7 +146,5 @@ public class MineGuide {
                         c.rect(b.x + i * (part + 3), b.y, part, b.h, i <= step ? Style.getAccentColor() : ThemeKey.STEP.get());
                     }
                 });
-        int w = card.needW(Size.GUIDE_W.get()), h = card.needH(Size.GUIDE_H.get());
-        card.draw(Part.GUIDE.on(new Box(0, 0, screen, tall), w, h));
     }
 }

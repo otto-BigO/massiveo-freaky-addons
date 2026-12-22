@@ -586,6 +586,9 @@ final class HubList {
                 .also("tema farve hud gui sprog language")
                 .with(new Hub.Choice("Sprog / Language", () -> Lang.english() ? "English" : "Dansk",
                         d -> save(() -> c().language = Lang.english() ? "da" : "en")))
+                .with(whichTheme())
+                .with(new Hub.Button("Theme Studio", StudioAddon::text, StudioAddon::press, false)
+                        .hint("Flyt og farv alting. Et lille addon, der hentes for sig."))
                 .with(new Hub.Choice("Farve", () -> accent() < 0 ? "Egen" : Style.PRESET_NAMES[accent()],
                         d -> ThemeStore.set(ThemeKey.ACCENT, Style.PRESETS[
                                 accent() < 0 ? 0 : wrap(accent() + d, Style.PRESETS.length)])))
@@ -817,6 +820,15 @@ final class HubList {
 
     private static MineProfile mine() {
         return c().activeMineProfile();
+    }
+
+    private static Hub.Row whichTheme() {
+        Hub.Choice row = new Hub.Choice("Tema", () -> ThemeStore.nameOf(ThemeStore.current()), d -> {
+            List<String> all = ThemeStore.ids();
+            ThemeStore.use(all.get(wrap(all.indexOf(ThemeStore.current()) + d, all.size())));
+        });
+        row.own = true;
+        return row;
     }
 
     private static Hub.Row whichMine() {

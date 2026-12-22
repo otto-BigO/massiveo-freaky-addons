@@ -113,7 +113,11 @@ public class ThemeTest {
         ui.open("Udseende", null);
         ui.draw(l, 427, 240, 0, 0, time += 100);
         try {
-            ui.click(13 + 400 - 34, 6 + 50 + 18 * 8 + 8); // Nulstil
+            ui.wheel(300, 150, -9);
+            for (int i = 0; i < 9; i++) {
+                ui.draw(l, 427, 240, 0, 0, time += 100);
+            }
+            ui.click(13 + 400 - 34, 6 + 228 - 15 - 9); // Nulstil, the last one
         } catch (Throwable noGame) {
             // what it does needs the game, that it was pressed does not
         }
