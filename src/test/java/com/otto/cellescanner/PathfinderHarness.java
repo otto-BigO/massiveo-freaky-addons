@@ -1724,6 +1724,7 @@ public class PathfinderHarness {
 
     /** A canvas that only measures: 6 pixels a letter, as the game's font roughly is. */
     static final class Measure implements HubCanvas {
+        public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) { }
         public void rect(int x, int y, int w, int h, int argb) { }
         public void text(String s, int x, int y, int argb) { }
         public void shadow(String s, int x, int y, int argb) { }

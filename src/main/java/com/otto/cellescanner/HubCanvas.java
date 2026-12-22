@@ -12,6 +12,13 @@ interface HubCanvas {
 
     int textWidth(String s);
 
+    /**
+     * This piece of a picture, made to fit here.
+     *
+     * @param argb what the picture is seen through: white is as it is, and how much of it is there
+     */
+    void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb);
+
     /** Whatever is drawn in here comes out this many times as large, growing from a point. */
     void scaled(float x, float y, float k, Runnable drawing);
 

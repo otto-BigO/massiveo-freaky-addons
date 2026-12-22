@@ -9,11 +9,13 @@ import com.google.gson.JsonParser;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -29,6 +31,8 @@ final class ThemeStore {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Map<String, Theme> ALL = new TreeMap<String, Theme>();
+    /** The icons that are in the folder of each, so only those that are new are written. */
+    private static final Map<String, Map<String, Icon>> SAVED = new HashMap<String, Map<String, Icon>>();
     private static File dir;
     private static String id = STANDARD;
     private static Theme now = new Theme("Standard");
@@ -38,7 +42,8 @@ final class ThemeStore {
 
     static void init(File configDir) {
         dir = new File(configDir, "massiveo_themes");
-        load();
+        Pictures.init(dir);
+        load(true);
         CelleConfig cfg = MassiveOsFreakyAddons.config;
         if (cfg.theme == null) {
             // The first start with themes: what was chosen until now becomes one.
@@ -49,8 +54,10 @@ final class ThemeStore {
         sync();
     }
 
-    private static void load() {
+    /** @param tidy pictures no theme uses any more are thrown out. Not while somebody can still undo */
+    private static void load(boolean tidy) {
         ALL.clear();
+        SAVED.clear();
         File[] folders = dir.listFiles();
         if (folders == null) {
             return;
@@ -65,7 +72,10 @@ final class ThemeStore {
                 InputStreamReader r = new InputStreamReader(new FileInputStream(file), "UTF-8");
                 try {
                     JsonElement e = new JsonParser().parse(r);
-                    t = e.isJsonObject() ? Theme.fromJson(e.getAsJsonObject()) : null;
+                    t = e.isJsonObject() ? Theme.fromJson(e.getAsJsonObject(), f) : null;
+                    if (tidy && t != null) {
+                        Pictures.tidy(f, e.toString());
+                    }
                 } finally {
                     r.close();
                 }
@@ -74,6 +84,7 @@ final class ThemeStore {
             }
             if (t != null) {
                 ALL.put(f.getName(), t);
+                SAVED.put(f.getName(), t.icons);
             }
         }
     }
@@ -81,7 +92,7 @@ final class ThemeStore {
     /** Reads the folder again, for somebody who has put a theme in it by hand. */
     static void reload() {
         if (dir != null) {
-            load();
+            load(false);
             sync();
         }
     }
@@ -166,6 +177,7 @@ final class ThemeStore {
         if (ALL.remove(id) == null) {
             return;
         }
+        SAVED.remove(id);
         if (dir != null) {
             try {
                 File bin = new File(dir, ".slettet");
@@ -216,6 +228,30 @@ final class ThemeStore {
         return add(t);
     }
 
+    /** The folder of the one in use, for somebody who wants to look in it. Null for the standard look. */
+    static File folder() {
+        return dir == null || id.equals(STANDARD) ? null : new File(dir, id);
+    }
+
+    private static void icons(File folder, Map<String, Icon> now, Map<String, Icon> was) throws IOException {
+        if (now == was || was == null && now.isEmpty()) {
+            return;
+        }
+        Files.createDirectories(new File(folder, "icons").toPath());
+        for (Map.Entry<String, Icon> e : now.entrySet()) {
+            if (was == null || was.get(e.getKey()) != e.getValue()) {
+                File file = Icons.file(folder, e.getKey()), tmp = new File(file.getPath() + ".tmp");
+                e.getValue().write(tmp);
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        for (String gone : was == null ? now.keySet() : was.keySet()) {
+            if (!now.containsKey(gone)) {
+                Icons.file(folder, gone).delete();
+            }
+        }
+    }
+
     private static void write(String id) {
         if (dir == null) {
             return; // a test without a game folder
@@ -223,10 +259,14 @@ final class ThemeStore {
         try {
             File folder = new File(dir, id);
             Files.createDirectories(folder.toPath());
+            Theme t = ALL.get(id);
+            icons(folder, t.icons, SAVED.get(id));
+            SAVED.put(id, t.icons);
+            Pictures.keep(t.layout.images(), folder);
             File tmp = new File(folder, "theme.json.tmp");
             OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8");
             try {
-                GSON.toJson(ALL.get(id).toJson(), w);
+                GSON.toJson(t.toJson(), w);
             } finally {
                 w.close();
             }

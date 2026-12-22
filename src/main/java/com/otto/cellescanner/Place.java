@@ -48,6 +48,12 @@ final class Place {
         return this;
     }
 
+    /** Not there unless a theme says so. */
+    Place hidden() {
+        shown = false;
+        return this;
+    }
+
     Place copy() {
         Place p = new Place(side, x, edge, y, w, h);
         p.size = size;

@@ -46,6 +46,20 @@ public class HubPreview {
             }
         }
 
+        public void image(Img im, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) {
+            int x1 = Math.round(px + (x + w) * k), y1 = Math.round(py + (y + h) * k);
+            x = Math.round(px + x * k);
+            y = Math.round(py + y * k);
+            w = x1 - x;
+            h = y1 - y;
+            for (int j = Math.max(y, cy0); j < Math.min(y + h, cy1); j++) {
+                for (int i = Math.max(x, cx0); i < Math.min(x + w, cx1); i++) {
+                    int p = Img.times(im.at(fromX + fromW * (i - x + 0.5f) / w, fromY + fromH * (j - y + 0.5f) / h), argb);
+                    img.setRGB(i, j, Style.mix(img.getRGB(i, j), p | 0xFF000000, (p >>> 24) / 255f * fade));
+                }
+            }
+        }
+
         public void text(String s, int x, int y, int argb) {
             int w = Math.min(400, textWidth(s));
             letters.rect(0, 0, 400, 8, 0, LiteCanvas.SOLID);

@@ -10,7 +10,9 @@ import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import java.io.File;
 import java.io.IOException;
+import java.util.List;
 
 /** The Studio, in the game: StudioUi with a mouse, keys and something to draw on. There is one, so it comes back as it was left. */
 public class GuiStudio extends GuiScreen {
@@ -29,6 +31,26 @@ public class GuiStudio extends GuiScreen {
         public void tryOut(Surface s) {
             Minecraft mc = Minecraft.getMinecraft();
             mc.displayGuiScreen(s == Surface.WINDOW || s == Surface.CARD ? new TryMenu() : new TryScreen());
+        }
+
+        @Override
+        public List<StudioUi.Thing> things(String search) {
+            return GameThings.find(search);
+        }
+
+        @Override
+        public File file() throws Exception {
+            return FilePick.choose();
+        }
+
+        @Override
+        public Film copied() throws Exception {
+            return FilePick.pasted();
+        }
+
+        @Override
+        public void folder(File f) {
+            FilePick.show(f);
         }
     }, GuiStudio::armour);
 

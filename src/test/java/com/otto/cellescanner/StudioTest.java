@@ -21,7 +21,7 @@ import java.util.Set;
 public class StudioTest {
 
     /** A picture that remembers where each word was written. */
-    private static final class Look implements HubCanvas {
+    static final class Look implements HubCanvas {
         final HubPreview.Picture to;
         final List<String> words = new ArrayList<String>();
         final List<int[]> at = new ArrayList<int[]>();
@@ -29,6 +29,10 @@ public class StudioTest {
 
         Look(int w, int h) throws Exception {
             to = new HubPreview.Picture(w, h);
+        }
+
+        public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) {
+            to.image(i, fromX, fromY, fromW, fromH, x, y, w, h, argb);
         }
 
         public void rect(int x, int y, int w, int h, int argb) {
@@ -74,37 +78,38 @@ public class StudioTest {
         }
     }
 
-    private static int w = 640, h = 360;
+    static int w = 640, h = 360;
     private static long time = 1000;
-    private static StudioUi ui;
-    private static Look look;
+    static StudioUi ui;
+    static Look look;
     private static int closed, tried;
-    private static File out;
+    static File out, chosen, opened;
+    static java.awt.Image onClipboard;
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         if (!ok) {
             throw new AssertionError(what);
         }
         System.out.println("ok  " + what);
     }
 
-    private static void need(boolean ok, String what) {
+    static void need(boolean ok, String what) {
         if (!ok) {
             throw new AssertionError(what);
         }
     }
 
-    private static void frame(int mx, int my) throws Exception {
+    static void frame(int mx, int my) throws Exception {
         look = new Look(w, h);
         ui.draw(look, w, h, mx, my, time += 1000, 1f);
     }
 
-    private static void picture(String name, int mx, int my) throws Exception {
+    static void picture(String name, int mx, int my) throws Exception {
         frame(mx, my);
         look.to.save(new File(out, name + ".png"), 2);
     }
 
-    private static StudioUi studio() {
+    static StudioUi studio() {
         StudioUi u = new StudioUi(new StudioUi.Host() {
             public void close() {
                 closed++;
@@ -113,6 +118,25 @@ public class StudioTest {
             public void tryOut(Surface s) {
                 tried++;
             }
+
+            public List<StudioUi.Thing> things(String search) {
+                int[] a = new int[256];
+                Arrays.fill(a, 40, 200, 0xFF33CCDD);
+                return "diamond".contains(search) ? Arrays.asList(new StudioUi.Thing("Diamond", new Img(16, 16, a, false)))
+                        : new ArrayList<StudioUi.Thing>();
+            }
+
+            public File file() {
+                return chosen;
+            }
+
+            public Film copied() throws Exception {
+                return onClipboard == null ? null : Photo.of(onClipboard);
+            }
+
+            public void folder(File f) {
+                opened = f;
+            }
         }, (c, piece, at) -> new Sheet(c, Surface.ARMOR).name("tilbage", "300").name("max", "363").name("procent", "82")
                 .add(Part.ARMOR_ICON, 0, 0, b -> c.rect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 0xFF5BC8C0))
                 .text(Part.ARMOR_TEXT, "300/363", Sheet.solid(ThemeKey.ARMOR_OK.get())).draw(at));
@@ -120,7 +144,7 @@ public class StudioTest {
         return u;
     }
 
-    private static void fresh() throws Exception {
+    static void fresh() throws Exception {
         for (String id : ThemeStore.ids()) {
             ThemeStore.remove(id);
         }
@@ -129,7 +153,7 @@ public class StudioTest {
         frame(0, 0);
     }
 
-    private static int[] find(String word) {
+    static int[] find(String word) {
         for (int i = look.words.size() - 1; i >= 0; i--) {
             if (look.words.get(i).equals(word)) {
                 return look.at.get(i);
@@ -138,14 +162,14 @@ public class StudioTest {
         throw new AssertionError("not there: " + word + " in " + look.words);
     }
 
-    private static void press(String word) throws Exception {
+    static void press(String word) throws Exception {
         int[] at = find(word);
         ui.click(at[0] + 2, at[1] + 3, false);
         ui.release(at[0] + 2, at[1] + 3);
         frame(0, 0);
     }
 
-    private static void drag(int x, int y, int dx, int dy, boolean free) throws Exception {
+    static void drag(int x, int y, int dx, int dy, boolean free) throws Exception {
         ui.click(x, y, false);
         frame(x, y);
         ui.drag(x + dx / 2, y + dy / 2, free);
@@ -156,22 +180,22 @@ public class StudioTest {
         frame(0, 0);
     }
 
-    private static void type(String s) {
+    static void type(String s) {
         for (char ch : s.toCharArray()) {
             ui.key(ch, 0, false, false, null);
         }
     }
 
-    private static void key(int key, boolean ctrl, boolean shift) throws Exception {
+    static void key(int key, boolean ctrl, boolean shift) throws Exception {
         ui.key((char) 0, key, ctrl, shift, null);
         frame(0, 0);
     }
 
-    private static Theme start() {
+    static Theme start() {
         return ui.theme().copy("");
     }
 
-    private static void allBack(Theme start, String what) throws Exception {
+    static void allBack(Theme start, String what) throws Exception {
         for (int i = 0; i < 100 && ui.undo(); i++) { }
         frame(0, 0);
         need(ui.theme().sameLook(start), "undone all the way: " + what);
@@ -563,7 +587,9 @@ public class StudioTest {
             need(!ui.busy(), "let go");
             if (i % 100 == 0) {
                 JsonObject o = new JsonParser().parse(ui.theme().toJson().toString()).getAsJsonObject();
-                need(Theme.fromJson(o).sameLook(ui.theme()), "the file says the same");
+                Theme read = Theme.fromJson(o);
+                read.icons = ui.theme().icons; // those are in files of their own
+                need(read.sameLook(ui.theme()), "the file says the same");
             }
         }
         w = 640;
@@ -650,6 +676,7 @@ public class StudioTest {
         standsAlone();
         everyPart();
         pictures(c);
+        PictureTest.all();
         anything();
         System.out.println("all good");
     }

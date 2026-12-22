@@ -31,6 +31,8 @@ final class Sheet {
         int argb;
         /** How far it has been moved aside for something else. */
         int dx;
+        /** Which icon it is, for what is one. */
+        String icon;
 
         Seen(Part part, Layout.Own own, Box box, Box on) {
             this.part = part;
@@ -47,8 +49,8 @@ final class Sheet {
         Part part;
         Layout.Own own;
         Place place;
-        int cw, ch, dx, argb, full, order;
-        String text;
+        int cw, ch, dx, less, argb, full, order;
+        String text, icon;
         Draw draw;
     }
 
@@ -100,11 +102,33 @@ final class Sheet {
         return this;
     }
 
+    /** The same beside an icon, that takes this much of its room. */
+    Sheet text(Part p, String s, int argb, int dx, int icon) {
+        text(p, s, argb, dx + icon);
+        Item i = items.get(items.size() - 1);
+        i.less = i.dx == 0 ? 0 : icon;
+        return this;
+    }
+
+    /** One of the icons, ours or the theme's. */
+    Sheet icon(Part p, String id, Icon.State state, int dx) {
+        return add(p, 0, 0, dx, b -> Icons.draw(c, id, b, state, fade)).as(id);
+    }
+
+    /** What was put on last is this icon. */
+    Sheet as(String id) {
+        items.get(items.size() - 1).icon = id;
+        return this;
+    }
+
     /** A plain rectangle. */
     Sheet box(Part p, int argb) {
         Item i = item(p);
         i.argb = argb;
-        i.draw = b -> c.rect(b.x, b.y, b.w, b.h, colour(i));
+        i.draw = b -> {
+            c.rect(b.x, b.y, b.w, b.h, colour(i));
+            cover(p, b, false);
+        };
         return this;
     }
 
@@ -117,8 +141,16 @@ final class Sheet {
             c.rect(b.x + 1, b.y, b.w - 2, 1, col);
             c.rect(b.x, b.y + 1, b.w, b.h - 2, col);
             c.rect(b.x + 1, b.y + b.h - 1, b.w - 2, 1, col);
+            cover(p, b, true);
         };
         return this;
+    }
+
+    private void cover(Part p, Box b, boolean card) {
+        Cover over = Layout.live.covers[p.ordinal()];
+        if (over != null) {
+            over.draw(c, b, card, fade);
+        }
     }
 
     /** One pixel all the way round. */
@@ -177,6 +209,13 @@ final class Sheet {
                 i.text = o.place.text == null ? "" : fill(o.place.text);
                 i.argb = solid(ThemeKey.TEXT.get());
                 measure(i);
+            } else if (o.kind == Part.Kind.PICTURE) {
+                i.argb = -1;
+                i.draw = b -> o.cover.draw(c, b, false, fade);
+            } else if (o.kind == Part.Kind.ICON) {
+                i.argb = -1;
+                i.icon = o.icon;
+                i.draw = b -> Icons.draw(c, o.icon, b, Icon.State.NORMAL, fade);
             } else {
                 i.argb = Style.getAccentColor();
                 i.draw = b -> c.rect(b.x, b.y, b.w, b.h, colour(i));
@@ -203,7 +242,7 @@ final class Sheet {
         int w = least;
         for (Item i : items) {
             Place p = i.place;
-            int own = p.side != Place.Side.FILL && p.w > 0 ? p.w : i.cw;
+            int own = (p.side != Place.Side.FILL && p.w > 0 ? p.w : i.cw) + i.less;
             w = Math.max(w, p.side == Place.Side.FILL ? p.x + own + p.w
                     : p.side == Place.Side.MIDDLE ? own + 2 * Math.abs(p.x) + 2 * pad : p.x + own + pad);
             if (i.text == null || p.side != Place.Side.LEFT) {
@@ -235,9 +274,11 @@ final class Sheet {
     void draw(Box on) {
         finish();
         for (Item i : items) {
-            Box b = i.place.on(on, i.cw, i.ch, i.part == null ? 1 : i.part.kind.least);
+            Box b = i.place.on(on, i.cw, i.ch, i.part == null ? i.own.kind.least : i.part.kind.least);
+            int from = b.x;
             if (i.dx != 0) {
-                b = new Box(b.x + i.dx, b.y, b.w, b.h);
+                // Never pushed out of what it is on.
+                b = new Box(Math.min(b.x + i.dx, Math.max(b.x, on.x + on.w - b.w)), b.y, i.place.side == Place.Side.FILL ? Math.max(1, b.w - i.less) : b.w, b.h);
             }
             if (watch != null) {
                 Seen seen = new Seen(i.part, i.own, b, on);
@@ -246,7 +287,8 @@ final class Sheet {
                 seen.order = i.order;
                 seen.text = i.text;
                 seen.argb = colour(i);
-                seen.dx = i.dx;
+                seen.dx = b.x - from;
+                seen.icon = i.icon;
                 watch.add(seen);
             }
             if (i.text != null) {

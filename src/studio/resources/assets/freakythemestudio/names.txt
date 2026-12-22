@@ -28,8 +28,10 @@ part:head.groups = Grupper = Groups
 part:head.gear = Tandhjul = Gear
 part:head.github = GitHub = GitHub
 part:head.search = Søgefelt = Search field
+part:listrow.icon = Ikon = Icon
 part:listrow.name = Navn = Name
 part:listrow.switch = Kontakt = Switch
+part:page.icon = Ikon = Icon
 part:page.title = Titel = Title
 part:page.switch = Kontakt = Switch
 part:page.state = Til/Fra = On/Off
@@ -52,9 +54,11 @@ part:card.list = Liste = List
 part:bubble.back = Baggrund = Background
 part:bubble.stripe = Stribe = Stripe
 part:bubble.figure = Figur = Figure
+part:bubble.icon = Ikon = Icon
 part:bubble.title = Titel = Title
 part:bubble.text = Besked = Message
 part:bot.stripe = Stribe = Stripe
+part:bot.icon = Ikon = Icon
 part:bot.name = Navn = Name
 part:bot.time = Tid = Time
 part:bot.status = Status = Status

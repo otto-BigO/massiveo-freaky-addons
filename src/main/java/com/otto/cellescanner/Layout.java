@@ -8,10 +8,13 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Where everything sits in a theme: what differs from the standard places, and
- * the texts and boxes somebody has put in. A place that is not in here is the
+ * the texts, boxes and pictures somebody has put in. A place that is not in here is the
  * one Part has.
  */
 final class Layout {
@@ -19,19 +22,35 @@ final class Layout {
     /** Something of the user's own. */
     static final class Own {
         final Surface on;
-        /** TEXT or BOX. */
+        /** TEXT, BOX, PICTURE or ICON. */
         final Part.Kind kind;
         final Place place;
+        /** Which picture, and how it is seen. Only for a PICTURE. */
+        final Cover cover;
+        /** Which icon. Only for an ICON. */
+        final String icon;
 
         Own(Surface on, Part.Kind kind, Place place) {
+            this(on, kind, place, null, null);
+        }
+
+        Own(Surface on, Part.Kind kind, Place place, Cover cover, String icon) {
             this.on = on;
+            this.cover = cover;
+            this.icon = icon;
             this.kind = kind;
             this.place = place.fit(kind);
         }
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof Own && on == ((Own) o).on && kind == ((Own) o).kind && place.equals(((Own) o).place);
+            return o instanceof Own && on == ((Own) o).on && kind == ((Own) o).kind && place.equals(((Own) o).place)
+                    && Objects.equals(cover, ((Own) o).cover) && Objects.equals(icon, ((Own) o).icon);
+        }
+
+        /** The same thing in another place. */
+        Own at(Place place) {
+            return new Own(on, kind, place, cover, icon);
         }
 
         @Override
@@ -45,6 +64,7 @@ final class Layout {
         final Place[] places = new Place[Part.values().length];
         final int[] sizes = new int[Size.values().length];
         final Own[][] own = new Own[Surface.values().length][];
+        final Cover[] covers = new Cover[Part.values().length];
     }
 
     /** The most own parts on one surface. */
@@ -56,11 +76,14 @@ final class Layout {
     private final Map<Part, Place> places = new EnumMap<Part, Place>(Part.class);
     private final Map<Size, Integer> sizes = new EnumMap<Size, Integer>(Size.class);
     private final List<Own> own = new ArrayList<Own>();
+    /** The pictures that fill a background. */
+    private final Map<Part, Cover> covers = new EnumMap<Part, Cover>(Part.class);
 
     Live live() {
         Live l = new Live();
         for (Part p : Part.values()) {
             l.places[p.ordinal()] = get(p);
+            l.covers[p.ordinal()] = covers.get(p);
         }
         for (Size s : Size.values()) {
             l.sizes[s.ordinal()] = get(s);
@@ -69,7 +92,7 @@ final class Layout {
             List<Own> here = new ArrayList<Own>();
             for (Own o : own) {
                 if (o.on == s) {
-                    here.add(new Own(s, o.kind, o.place.copy()));
+                    here.add(o.at(o.place.copy()));
                 }
             }
             l.own[s.ordinal()] = here.toArray(new Own[0]);
@@ -143,9 +166,45 @@ final class Layout {
     void put(Own was, Place at) {
         for (int i = 0; i < own.size(); i++) {
             if (own.get(i) == was) {
-                own.set(i, new Own(was.on, was.kind, at.copy()));
+                own.set(i, was.at(at.copy()));
             }
         }
+    }
+
+    /** The same place with something else in it. */
+    void put(Own was, Own is) {
+        for (int i = 0; i < own.size(); i++) {
+            if (own.get(i) == was) {
+                own.set(i, is);
+            }
+        }
+    }
+
+    Cover cover(Part p) {
+        return covers.get(p);
+    }
+
+    /** @param c null for none */
+    void put(Part p, Cover c) {
+        if (c == null || !p.canCover()) {
+            covers.remove(p);
+        } else {
+            covers.put(p, c);
+        }
+    }
+
+    /** Every picture it needs. */
+    Set<String> images() {
+        Set<String> all = new TreeSet<String>();
+        for (Cover c : covers.values()) {
+            all.add(c.image);
+        }
+        for (Own o : own) {
+            if (o.cover != null) {
+                all.add(o.cover.image);
+            }
+        }
+        return all;
     }
 
     void reset(Size s) {
@@ -161,11 +220,11 @@ final class Layout {
     }
 
     boolean isStandard() {
-        return places.isEmpty() && sizes.isEmpty() && own.isEmpty();
+        return places.isEmpty() && sizes.isEmpty() && own.isEmpty() && covers.isEmpty();
     }
 
     boolean same(Layout l) {
-        return places.equals(l.places) && sizes.equals(l.sizes) && own.equals(l.own);
+        return places.equals(l.places) && sizes.equals(l.sizes) && own.equals(l.own) && covers.equals(l.covers);
     }
 
     Layout copy() {
@@ -175,8 +234,9 @@ final class Layout {
         }
         l.sizes.putAll(sizes);
         for (Own o : own) {
-            l.own.add(new Own(o.on, o.kind, o.place.copy()));
+            l.own.add(o.at(o.place.copy()));
         }
+        l.covers.putAll(covers);
         return l;
     }
 
@@ -195,7 +255,20 @@ final class Layout {
             JsonObject j = one.place.toJson(PLAIN);
             j.addProperty("on", one.on.id);
             j.addProperty("kind", one.kind.name().toLowerCase());
+            if (one.cover != null) {
+                j.add("cover", one.cover.toJson());
+            }
+            if (one.icon != null) {
+                j.addProperty("icon", one.icon);
+            }
             mine.add(j);
+        }
+        if (!covers.isEmpty()) {
+            JsonObject behind = new JsonObject();
+            for (Map.Entry<Part, Cover> e : covers.entrySet()) {
+                behind.add(e.getKey().id, e.getValue().toJson());
+            }
+            o.add("pictures", behind);
         }
         o.add("parts", at);
         o.add("sizes", how);
@@ -223,6 +296,12 @@ final class Layout {
                 l.put(s, Place.number(how, s.id, s.standard));
             }
         }
+        for (Map.Entry<String, JsonElement> one : object(o, "pictures").entrySet()) {
+            Part p = Part.byId(one.getKey());
+            if (p != null && one.getValue().isJsonObject()) {
+                l.put(p, Cover.read(one.getValue().getAsJsonObject()));
+            }
+        }
         if (o.has("own") && o.get("own").isJsonArray()) {
             for (JsonElement one : o.getAsJsonArray("own")) {
                 if (!one.isJsonObject()) {
@@ -230,10 +309,14 @@ final class Layout {
                 }
                 JsonObject j = one.getAsJsonObject();
                 Part.Kind kind = Place.one(j, "kind", Part.Kind.values(), null);
-                String on = Place.string(j, "on");
+                String on = Place.string(j, "on"), icon = Place.string(j, "icon");
+                Cover cover = Cover.read(object(j, "cover"));
+                boolean whole = kind == Part.Kind.TEXT || kind == Part.Kind.BOX || kind == Part.Kind.PICTURE && cover != null
+                        || kind == Part.Kind.ICON && Icons.named(icon);
                 for (Surface s : Surface.values()) {
-                    if (s.id.equals(on) && (kind == Part.Kind.TEXT || kind == Part.Kind.BOX)) {
-                        l.add(new Own(s, kind, Place.read(j, PLAIN)));
+                    if (s.id.equals(on) && whole) {
+                        l.add(new Own(s, kind, Place.read(j, PLAIN), kind == Part.Kind.PICTURE ? cover : null,
+                                kind == Part.Kind.ICON ? icon : null));
                     }
                 }
             }

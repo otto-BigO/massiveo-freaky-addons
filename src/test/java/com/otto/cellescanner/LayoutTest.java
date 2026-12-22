@@ -30,6 +30,10 @@ public class LayoutTest {
             all.add(String.format("rect %d,%d %dx%d %08X", x, y, w, h, argb));
         }
 
+        public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) {
+            all.add(String.format("image %dx%d %.1f,%.1f %.1fx%.1f to %d,%d %dx%d %08X", i.w, i.h, fromX, fromY, fromW, fromH, x, y, w, h, argb));
+        }
+
         public void text(String s, int x, int y, int argb) {
             all.add(String.format("text %s %d,%d %08X", s, x, y, argb));
         }
@@ -201,6 +205,17 @@ public class LayoutTest {
         return all;
     }
 
+    /** With the parts that are not there in the standard look. */
+    private static Layout shown() {
+        Layout l = new Layout();
+        for (Part p : Part.values()) {
+            Place at = l.get(p);
+            at.shown = true;
+            l.put(p, at);
+        }
+        return l;
+    }
+
     private static void use(Layout l) {
         Theme t = new Theme("Flyttet");
         t.layout = l;
@@ -211,7 +226,7 @@ public class LayoutTest {
 
     private static void parts() {
         long before = time;
-        use(new Layout());
+        use(shown());
         Log standard = new Log();
         List<Sheet.Seen> seen = everything(standard, 700, 240);
         Set<Part> met = EnumSet.copyOf(GAME);
@@ -228,7 +243,7 @@ public class LayoutTest {
             if (GAME.contains(p)) {
                 continue;
             }
-            Layout l = new Layout();
+            Layout l = shown();
             Place at = l.get(p);
             l.put(p, at.moved(at.side == Place.Side.RIGHT ? -5 : 5, at.edge == Place.Edge.BOTTOM ? -3 : 3));
             use(l);

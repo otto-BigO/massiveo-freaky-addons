@@ -250,9 +250,9 @@ final class HubUi {
         String title = Lang.t("Slået til");
         String n = String.valueOf(on.size());
         int bg = Style.background(), line = (bg & 0xFF000000) | ThemeKey.LINE.get(), high = Size.CARD_ROW.get();
-        int widest = 0;
+        int widest = 0, aside = Part.LIST_ICON.place().shown ? 7 : 0; // it goes with the list: a dot, or an icon
         for (Hub.Entry e : on) {
-            widest = Math.max(widest, c.textWidth(Lang.t(e.name)) + 26);
+            widest = Math.max(widest, c.textWidth(Lang.t(e.name)) + 26 + aside);
         }
         Sheet s = new Sheet(c, Surface.CARD).name("titel", title).name("antal", n)
                 .box(Part.CARD_CARD, bg)
@@ -295,8 +295,15 @@ final class HubUi {
             }
             int nudge = Math.round(2 * lit);
             int dot = here ? accent : Style.mix(ThemeKey.GROUP_DOT.get(), accent, lit);
-            c.rect(x + 5 + nudge, ty + mid + 2, 3, 3, dot);
-            c.text(Lang.t(e.name), x + 12 + nudge, ty + mid, here || over ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get());
+            int aside = 0;
+            if (Part.LIST_ICON.place().shown) {
+                aside = 7;
+                Icons.draw(c, Icons.of(e.name), new Box(x + 3 + nudge, ty + (high - 12) / 2, 12, 12), here ? Icon.State.ON
+                        : over ? Icon.State.HOVER : Icon.State.OFF, 1f);
+            } else {
+                c.rect(x + 5 + nudge, ty + mid + 2, 3, 3, dot);
+            }
+            c.text(Lang.t(e.name), x + 12 + aside + nudge, ty + mid, here || over ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get());
             spot(x, ty, w, high, () -> {
                 search = "";
                 searching = false;
@@ -321,8 +328,8 @@ final class HubUi {
         Box groups = Part.HEAD_TABS.on(head, wide, 8);
         new Sheet(c, Surface.HEAD)
                 .add(Part.HEAD_TABS, wide, 8, b -> groups(c, b, gap))
-                .add(Part.HEAD_GEAR, 0, 0, b -> gearSpot(c, b))
-                .add(Part.HEAD_GITHUB, 0, 0, b -> githubSpot(c, b))
+                .add(Part.HEAD_GEAR, 0, 0, b -> gearSpot(c, b)).as(Icons.GEAR)
+                .add(Part.HEAD_GITHUB, 0, 0, b -> githubSpot(c, b)).as(Icons.GITHUB)
                 .add(Part.HEAD_SEARCH, 0, 0, b -> {
                     // The groups need the room, unless it has been put right on top of them.
                     int right = b.x + b.w, room = right - 2 - groups.x - groups.w;
@@ -359,7 +366,12 @@ final class HubUi {
 
     private void gearSpot(HubCanvas c, Box b) {
         boolean on = search.trim().isEmpty() && group == Hub.GEAR, over = over(b.x - 5, b.y - 8, b.w + 11, b.h + 15);
-        gear(c, b.x, b.y, Math.min(b.w, b.h), on || over ? ThemeKey.ICON_HOVER.get() : ThemeKey.ICON.get(), over);
+        if (Icons.live.containsKey(Icons.GEAR)) {
+            // Its teeth are outside the box, so one that is drawn may be too.
+            Icons.draw(c, Icons.GEAR, new Box(b.x - 2, b.y - 2, b.w + 4, b.h + 4), on ? Icon.State.ON : over ? Icon.State.HOVER : Icon.State.NORMAL, 1f);
+        } else {
+            gear(c, b.x, b.y, Math.min(b.w, b.h), on || over ? ThemeKey.ICON_HOVER.get() : ThemeKey.ICON.get(), over);
+        }
         if (over) {
             hint = Lang.t(Hub.GROUPS[Hub.GEAR]);
         }
@@ -371,7 +383,11 @@ final class HubUi {
 
     private void githubSpot(HubCanvas c, Box b) {
         boolean overHub = over(b.x - 4, b.y - 7, b.w + 8, b.h + 13);
-        github(c, b.x, b.y, overHub);
+        if (Icons.live.containsKey(Icons.GITHUB)) {
+            Icons.draw(c, Icons.GITHUB, b, overHub ? Icon.State.HOVER : Icon.State.NORMAL, 1f);
+        } else {
+            github(c, b.x, b.y, overHub);
+        }
         if (overHub) {
             hint = Lang.t("Åbn modden på GitHub");
         }
@@ -449,8 +465,10 @@ final class HubUi {
                 }
             }
             spot(rx, ry, cw, high - 1, () -> pick(e));
-            Sheet s = new Sheet(c, Surface.LIST_ROW).name("navn", Lang.t(e.name)).text(Part.LIST_NAME, Lang.t(e.name),
-                    here || on || e.power == null ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get(), nudge);
+            Sheet s = new Sheet(c, Surface.LIST_ROW).name("navn", Lang.t(e.name))
+                    .icon(Part.LIST_ICON, Icons.of(e.name), on ? Icon.State.ON : over || here ? Icon.State.HOVER : e.power == null ? Icon.State.NORMAL : Icon.State.OFF, nudge)
+                    .text(Part.LIST_NAME, Lang.t(e.name),
+                    here || on || e.power == null ? ThemeKey.TEXT.get() : ThemeKey.TEXT_LIST.get(), nudge, Icons.room(Part.LIST_ICON));
             if (e.power != null) {
                 s.add(Part.LIST_SWITCH, 0, 0, k -> {
                     knob(c, e.power, k);
@@ -542,7 +560,8 @@ final class HubUi {
         String said = entry.status == null ? "" : Lang.t(entry.status.get());
         String status = said.isEmpty() ? "" : Character.toUpperCase(said.charAt(0)) + said.substring(1);
         Sheet top = new Sheet(c, Surface.PAGE).name("navn", Lang.t(entry.name)).name("status", status)
-                .text(Part.PAGE_TITLE, Lang.t(entry.name), ThemeKey.TEXT.get());
+                .icon(Part.PAGE_ICON, Icons.of(entry.name), Icon.State.NORMAL, 0)
+                .text(Part.PAGE_TITLE, Lang.t(entry.name), ThemeKey.TEXT.get(), 0, Icons.room(Part.PAGE_ICON));
         if (entry.power != null) {
             boolean on = entry.power.on.getAsBoolean();
             top.add(Part.PAGE_SWITCH, 0, 0, b -> {

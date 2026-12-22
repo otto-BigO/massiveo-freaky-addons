@@ -366,7 +366,8 @@ final class Bubbles {
                 }
             });
         }
-        return s.text(Part.BUBBLE_TITLE, b.title, ThemeKey.TEXT.get(), aside)
+        return s.icon(Part.BUBBLE_ICON, Icons.of(b.title), b.warn ? Icon.State.NORMAL : Icon.State.ON, aside)
+                .text(Part.BUBBLE_TITLE, b.title, ThemeKey.TEXT.get(), aside, Icons.room(Part.BUBBLE_ICON))
                 .add(Part.BUBBLE_TEXT, widest, line * b.lines.size() - 2, aside, in -> {
                     int ty = in.y;
                     for (String one : b.lines) {

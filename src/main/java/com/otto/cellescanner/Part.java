@@ -31,9 +31,11 @@ enum Part {
     HEAD_GITHUB(Surface.HEAD, "github", Kind.ICON, at(RIGHT, 11, TOP, 7, 11, 11)),
     HEAD_SEARCH(Surface.HEAD, "search", Kind.CONTROL, at(RIGHT, 46, TOP, 5, 94, 14)),
 
+    LIST_ICON(Surface.LIST_ROW, "icon", Kind.ICON, at(LEFT, 5, TOP, 3, 12, 12).hidden()),
     LIST_NAME(Surface.LIST_ROW, "name", Kind.TEXT, at(FILL, 6, TOP, 5, 24, 0)),
     LIST_SWITCH(Surface.LIST_ROW, "switch", Kind.CONTROL, at(RIGHT, 5, TOP, 4, 16, 9)),
 
+    PAGE_ICON(Surface.PAGE, "icon", Kind.ICON, at(LEFT, 0, TOP, 6, 12, 12).hidden()),
     PAGE_TITLE(Surface.PAGE, "title", Kind.TEXT, at(LEFT, 0, TOP, 9, 0, 0)),
     PAGE_SWITCH(Surface.PAGE, "switch", Kind.CONTROL, at(RIGHT, 0, TOP, 7, 24, 12)),
     PAGE_STATE(Surface.PAGE, "state", Kind.TEXT, at(RIGHT, 30, TOP, 9, 0, 0)),
@@ -59,10 +61,12 @@ enum Part {
     BUBBLE_CARD(Surface.BUBBLE, "back", Kind.BOX, all(0, 0, 0, 0)),
     BUBBLE_STRIPE(Surface.BUBBLE, "stripe", Kind.BOX, new Place(LEFT, 0, Place.Edge.FILL, 4, 2, 4)),
     BUBBLE_FIGURE(Surface.BUBBLE, "figure", Kind.ICON, new Place(LEFT, 5, Place.Edge.MIDDLE, 0, 34, 58)),
+    BUBBLE_ICON(Surface.BUBBLE, "icon", Kind.ICON, at(LEFT, 8, TOP, 2, 12, 12).hidden()),
     BUBBLE_TITLE(Surface.BUBBLE, "title", Kind.TEXT, at(LEFT, 8, TOP, 5, 0, 0)),
     BUBBLE_TEXT(Surface.BUBBLE, "text", Kind.AREA, at(LEFT, 8, TOP, 16, 0, 0)),
 
     BOT_STRIPE(Surface.BOT, "stripe", Kind.BOX, at(LEFT, 0, TOP, 0, 2, 18)),
+    BOT_ICON(Surface.BOT, "icon", Kind.ICON, at(LEFT, 8, TOP, 3, 12, 12).hidden()),
     BOT_NAME(Surface.BOT, "name", Kind.TEXT, at(LEFT, 8, TOP, 0, 0, 0)),
     BOT_TIME(Surface.BOT, "time", Kind.TEXT, at(RIGHT, 8, TOP, 0, 0, 0)),
     BOT_STATUS(Surface.BOT, "status", Kind.TEXT, at(LEFT, 8, TOP, 10, 0, 0)),
@@ -101,6 +105,8 @@ enum Part {
         /** A filled shape. */
         BOX(1),
         ICON(4),
+        /** A photo of somebody's own. */
+        PICTURE(4),
         /** Lines or boxes the mod puts in by itself. */
         AREA(1),
         /** The same, and it needs room to be of use. It cannot be hidden. */
@@ -153,6 +159,11 @@ enum Part {
 
     Box on(Box surface, int w, int h) {
         return place().on(surface, w, h, kind.least);
+    }
+
+    /** Whether a picture can fill it: what is behind everything else on its surface. */
+    boolean canCover() {
+        return id.endsWith(".back");
     }
 
     static Part byId(String id) {

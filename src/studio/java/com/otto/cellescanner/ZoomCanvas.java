@@ -43,6 +43,11 @@ final class ZoomCanvas implements HubCanvas {
     }
 
     @Override
+    public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) {
+        to.image(i, fromX, fromY, fromW, fromH, x + dx, y + dy, w, h, argb);
+    }
+
+    @Override
     public void text(String s, int x, int y, int argb) {
         to.text(s, x + dx, y + dy, argb);
     }
@@ -93,6 +98,8 @@ final class ZoomCanvas implements HubCanvas {
         }
 
         public void rect(int x, int y, int w, int h, int argb) { }
+
+        public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) { }
 
         public void text(String s, int x, int y, int argb) { }
 

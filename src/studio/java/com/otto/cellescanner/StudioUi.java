@@ -11,7 +11,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
@@ -29,6 +31,28 @@ final class StudioUi {
 
         /** Shows the theme for real. */
         void tryOut(Surface s);
+
+        /** What there is in the game that is called something with this in it. */
+        List<Thing> things(String search);
+
+        /** A file somebody chooses, or null. It waits, and is not called on the game's own thread. */
+        java.io.File file() throws Exception;
+
+        /** What has been copied, if it is a picture. The same goes for this one. */
+        Film copied() throws Exception;
+
+        void folder(java.io.File f);
+    }
+
+    /** Something from the game, as it looks in a slot. */
+    static final class Thing {
+        final String name;
+        final Img look;
+
+        Thing(String name, Img look) {
+            this.name = name;
+            this.look = look;
+        }
     }
 
     /** One of the mod's parts, or one of the user's own by its number on the surface. */
@@ -63,7 +87,7 @@ final class StudioUi {
     }
 
     /** The mouse button is down on something. */
-    private abstract static class Hold {
+    abstract static class Hold {
         /** The canvas must not find a new size while this goes on. */
         boolean canvas;
 
@@ -72,7 +96,7 @@ final class StudioUi {
         void drop() { }
     }
 
-    private interface Press {
+    interface Press {
         void at(int mx, int my);
     }
 
@@ -95,12 +119,14 @@ final class StudioUi {
     }
 
     /** A colour being chosen. */
-    private static final class Picker {
+    static final class Picker {
         String title;
         java.util.function.IntSupplier get;
         IntConsumer set;
         Runnable reset;
         boolean alpha, none;
+        /** It is not in the theme, so there is nothing to save or undo. */
+        boolean quiet;
         /** What it looks like when none is chosen. */
         int without;
         float hue, sat, val;
@@ -110,7 +136,8 @@ final class StudioUi {
     private static final Theme PLAIN = new Theme("Standard");
     /** From this width there is room for a panel on each side. */
     static final int WIDE = 560;
-    private static final int TOP = 20, FOOT = 16, LINE = 15, LEFT_W = 122, RIGHT_W = 158, STEPS = 100;
+    static final int LINE = 15;
+    private static final int TOP = 20, FOOT = 16, LEFT_W = 122, RIGHT_W = 158, STEPS = 100;
     private static final String[] SIDES = {"Venstre", "Midten", "Højre", "Fyld"}, EDGES = {"Toppen", "Midten", "Bunden", "Fyld"};
     private static final ThemeKey[] SIMPLE = {ThemeKey.ACCENT, ThemeKey.WINDOW, ThemeKey.TEXT};
     private static final String[] TABS = {"Flader", "Lag", "Ret"};
@@ -148,6 +175,17 @@ final class StudioUi {
     private final Set<String> openGroups = new HashSet<String>();
     private int tab;
 
+    /** The icon that is being drawn, in place of the canvas. */
+    IconEditor editor;
+    /** All the icons, to choose one to draw. */
+    private boolean gallery;
+    /** What has been fetched outside the game, to be taken in on its own thread. */
+    private final Queue<Runnable> inbox = new ConcurrentLinkedQueue<Runnable>();
+    /** Said at the bottom for a while. */
+    private String note;
+    private long noteUntil;
+    private volatile boolean fetching;
+
     private int mode, zoomBy, panX, panY;
     private ZoomCanvas zoom;
     private Box view = new Box(0, 0, 1, 1), stage = new Box(0, 0, 1, 1);
@@ -176,6 +214,8 @@ final class StudioUi {
         typing = null;
         picker = null;
         menu = false;
+        editor = null;
+        gallery = false;
         locked.removeIf(p -> p.part == null);
         keepPick();
     }
@@ -197,7 +237,7 @@ final class StudioUi {
     // ------------------------------------------------------------ changing the theme
 
     /** Before a change. Changes of the same kind right after each other are one step. */
-    private void step(String what) {
+    void step(String what) {
         if (what == null || !what.equals(lastStep) || now - lastStepAt > 900) {
             undo.push(work.copy(""));
             if (undo.size() > STEPS) {
@@ -213,7 +253,7 @@ final class StudioUi {
         ThemeStore.put(work, false);
     }
 
-    private void save() {
+    void save() {
         ThemeStore.put(work, true);
     }
 
@@ -235,6 +275,9 @@ final class StudioUi {
         lastStep = null;
         save();
         keepPick();
+        if (editor != null && editor.id.startsWith(IconEditor.OWN) && !work.icons.containsKey(editor.id)) {
+            editor = null;
+        }
         return true;
     }
 
@@ -266,10 +309,19 @@ final class StudioUi {
             return StudioNames.of(p.part);
         }
         Place at = place(p);
-        return kind(p) == Part.Kind.BOX ? Lang.t("Egen boks") : at.text == null || at.text.trim().isEmpty() ? Lang.t("Egen tekst") : at.text;
+        Part.Kind k = kind(p);
+        if (k == Part.Kind.ICON) {
+            return IconEditor.title(own(p).icon);
+        }
+        return k == Part.Kind.PICTURE ? Lang.t("Eget billede") : k == Part.Kind.BOX ? Lang.t("Egen boks") : at.text == null || at.text.trim().isEmpty() ? Lang.t("Egen tekst") : at.text;
+    }
+
+    private Layout.Own own(Pick p) {
+        return work.layout.on(p.on).get(p.own);
     }
 
     void pick(Pick p) {
+        gallery = false;
         if (p == null ? picked == null : p.equals(picked)) {
             return;
         }
@@ -300,13 +352,7 @@ final class StudioUi {
 
     private void add(Part.Kind kind) {
         stopTyping(true);
-        Box on = stage;
-        for (Sheet.Seen s : seen) {
-            if (surface(s) == surface) {
-                on = s.on;
-                break;
-            }
-        }
+        Box on = canvasBox();
         Place p = new Place(Place.Side.LEFT, Math.max(0, on.w / 2 - 15), Place.Edge.TOP, Math.max(0, on.h / 2 - 4),
                 kind == Part.Kind.BOX ? 30 : 0, kind == Part.Kind.BOX ? 6 : 0);
         p.text = kind == Part.Kind.TEXT ? Lang.t("Ny tekst") : null;
@@ -314,6 +360,226 @@ final class StudioUi {
         if (picked != null && kind == Part.Kind.TEXT) {
             typeText();
         }
+    }
+
+    /** What is being looked at, that something new is put in the middle of. */
+    private Box canvasBox() {
+        for (Sheet.Seen s : seen) {
+            if (surface(s) == surface) {
+                return s.on;
+            }
+        }
+        return stage;
+    }
+
+    // ------------------------------------------------------------ pictures and icons
+
+    /** Somebody chooses a picture, and this is what is done with it. */
+    void want(Consumer<Film> then) {
+        fetch(() -> {
+            java.io.File f = host.file();
+            return f == null ? null : Photo.read(f);
+        }, null, then);
+    }
+
+    private void fetch(java.util.concurrent.Callable<Film> from, String none, Consumer<Film> then) {
+        stopTyping(true);
+        if (fetching) {
+            return;
+        }
+        fetching = true;
+        String theme = ThemeStore.current();
+        IconEditor drawing = editor;
+        Thread t = new Thread(() -> {
+            try {
+                Film f = from.call();
+                inbox.add(() -> {
+                    if (f == null) {
+                        say(none);
+                    } else if (theme.equals(ThemeStore.current()) && drawing == editor) { // else it was meant for something else
+                        then.accept(f);
+                    }
+                });
+            } catch (Throwable e) { // also when there is no memory for it
+                System.err.println("[Theme Studio] Picture not read: " + e);
+                String why = e.getMessage();
+                inbox.add(() -> say("Filen er for stor.".equals(why) || e instanceof OutOfMemoryError ? "Filen er for stor." : "Kan ikke læse billedet."));
+            } finally {
+                fetching = false;
+            }
+        }, "Massiveo-Photo");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void say(String danish) {
+        note = danish;
+        noteUntil = now + 5000;
+    }
+
+    boolean fetching() {
+        return fetching || !inbox.isEmpty();
+    }
+
+    String note() {
+        return now < noteUntil ? note : null;
+    }
+
+    /** Ctrl+V with a picture: into what is chosen, if it can have one, and otherwise as something new. */
+    private void paste() {
+        Pick p = picked;
+        fetch(host::copied, "Du har ikke kopieret et billede.", f -> {
+            if (editor != null) {
+                editor.start(IconEditor.from(f.frames[0], 32));
+            } else if (p != null && p.part != null && p.part.canCover()) {
+                cover(p.part, f);
+            } else if (p != null && p.equals(picked) && kind(p) == Part.Kind.PICTURE) {
+                replace(p, f);
+            } else {
+                addPicture(f);
+            }
+        });
+    }
+
+    void cover(Part p, Film f) {
+        step(null);
+        Cover was = work.layout.cover(p);
+        String name = Pictures.add(f);
+        work.layout.put(p, was == null ? new Cover(name).with(Cover.DIM, 40) : was.with(name));
+        save();
+    }
+
+    private void replace(Pick p, Film f) {
+        step(null);
+        Layout.Own o = own(p);
+        work.layout.put(o, new Layout.Own(o.on, o.kind, o.place, o.cover.with(Pictures.add(f)), null));
+        save();
+    }
+
+    private void addPicture(Film f) {
+        if (surface == Surface.SCREEN) {
+            return;
+        }
+        Box on = canvasBox();
+        Img i = f.frames[0];
+        float k = Math.min(1f, Math.min(on.w * 0.5f / i.w, on.h * 0.6f / i.h));
+        int wide = Math.max(8, Math.round(i.w * k)), high = Math.max(8, Math.round(i.h * k));
+        addOwn(new Layout.Own(surface, Part.Kind.PICTURE, new Place(Place.Side.LEFT, Math.max(0, (on.w - wide) / 2), Place.Edge.TOP,
+                Math.max(0, (on.h - high) / 2), wide, high), new Cover(Pictures.add(f)), null));
+    }
+
+    /** One more icon of somebody's own, to be drawn right away. */
+    private void addIcon() {
+        stopTyping(true);
+        int n = 1;
+        while (work.icons.containsKey(IconEditor.OWN + n)) {
+            n++;
+        }
+        String id = IconEditor.OWN + n;
+        Box on = canvasBox();
+        Theme before = work.copy("");
+        Layout.Own o = new Layout.Own(surface, Part.Kind.ICON, new Place(Place.Side.LEFT, Math.max(0, on.w / 2 - 8), Place.Edge.TOP,
+                Math.max(0, on.h / 2 - 8), 16, 16), null, id);
+        work.icon(id, IconEditor.from("hjerter", work));
+        if (work.icons.containsKey(id) && work.layout.add(o)) {
+            undo.push(before);
+            redo.clear();
+            lastStep = null;
+            save();
+            pick(new Pick(o.on, work.layout.on(o.on).size() - 1));
+            edit(id);
+            editor.starting = true;
+        } else {
+            work.become(before);
+        }
+    }
+
+    void deleteIcon(String id) {
+        step(null);
+        work.icon(id, null);
+        for (Layout.Own o : work.layout.own()) {
+            if (id.equals(o.icon)) {
+                work.layout.remove(o);
+            }
+        }
+        locked.removeIf(p -> p.part == null);
+        picked = null;
+        picker = null;
+        save();
+        edit(null);
+    }
+
+    /** @param id null to go back to the canvas */
+    void edit(String id) {
+        stopTyping(true);
+        menu = false;
+        editor = id == null ? null : new IconEditor(this, id);
+        tab = 2;
+    }
+
+    /** The parts that are icons for the features. They come and go together. */
+    private static final Part[] ICONS = {Part.LIST_ICON, Part.PAGE_ICON, Part.BUBBLE_ICON, Part.BOT_ICON};
+    /** How much wider the list is made for them, and the window with it. */
+    private static final int ASIDE = 16;
+
+    private boolean iconsOn() {
+        return work.layout.get(Part.LIST_ICON).shown;
+    }
+
+    private void iconsOn(boolean on) {
+        step(null);
+        for (Part p : ICONS) {
+            Place at = work.layout.get(p);
+            at.shown = on;
+            work.layout.put(p, at);
+        }
+        Part[] beside = {Part.LIST, Part.LIST_LINE, Part.PAGE};
+        boolean as = true; // only where nobody has moved it
+        for (Part p : beside) {
+            as &= work.layout.get(p).equals(on ? p.standard() : wider(p));
+        }
+        int wide = Size.WINDOW_W.standard + (on ? 0 : ASIDE);
+        if (as && work.layout.get(Size.WINDOW_W) == wide) {
+            for (Part p : beside) {
+                work.layout.put(p, on ? wider(p) : p.standard());
+            }
+            work.layout.put(Size.WINDOW_W, Size.WINDOW_W.standard + (on ? ASIDE : 0));
+        }
+        save();
+    }
+
+    private static Place wider(Part p) {
+        Place at = p.standard();
+        if (p == Part.LIST) {
+            at.w += ASIDE;
+        } else {
+            at.x += ASIDE;
+        }
+        return at;
+    }
+
+    private void themeFrom(Film f) {
+        step(null);
+        Palette.into(work, f);
+        save();
+        go(Surface.WINDOW);
+    }
+
+    private long looked;
+    private String lookedIn;
+    private List<java.io.File> loose = Collections.emptyList();
+
+    /** Pictures somebody has put in the folder of the theme themselves. */
+    private List<java.io.File> loose() {
+        java.io.File dir = ThemeStore.folder();
+        String in = String.valueOf(dir);
+        if (now - looked > 2000 || !in.equals(lookedIn)) {
+            looked = now;
+            lookedIn = in;
+            java.io.File[] all = dir == null ? null : dir.listFiles((d, n) -> n.toLowerCase().matches(".+\\.(png|jpe?g|gif|bmp|heic|webp)"));
+            loose = all == null ? Collections.<java.io.File>emptyList() : java.util.Arrays.asList(all);
+        }
+        return loose;
     }
 
     private void addOwn(Layout.Own o) {
@@ -329,8 +595,7 @@ final class StudioUi {
 
     private void copyOwn() {
         if (picked != null && picked.part == null) {
-            Place p = place(picked).moved(6, 6);
-            addOwn(new Layout.Own(picked.on, kind(picked), p));
+            addOwn(own(picked).at(place(picked).moved(6, 6)));
         }
     }
 
@@ -527,6 +792,10 @@ final class StudioUi {
         tie(side, edge);
     }
 
+    void lock(Pick p) {
+        locked.add(p);
+    }
+
     void mode(int mode) {
         this.mode = mode;
     }
@@ -543,11 +812,15 @@ final class StudioUi {
             Spot s = spots.get(i);
             if (s.box.has(x, y)) {
                 s.press.at(x, y);
-                if (twice && s.box == view && picked != null && kind(picked) == Part.Kind.TEXT) {
-                    if (hold != null) {
+                if (twice && s.box == view && picked != null) {
+                    Sheet.Seen here = seenPick();
+                    if (kind(picked) == Part.Kind.TEXT) {
                         hold = null;
+                        typeText();
+                    } else if (here != null && here.icon != null) {
+                        hold = null;
+                        edit(here.icon);
                     }
-                    typeText();
                 }
                 return s.box != view;
             }
@@ -590,7 +863,7 @@ final class StudioUi {
                 return;
             }
         }
-        if (view.has(x, y)) {
+        if (editor == null && view.has(x, y)) {
             zoomBy = Math.max(-8, Math.min(12, zoomBy + n));
         }
     }
@@ -611,8 +884,15 @@ final class StudioUi {
             write(ch, key, paste);
             return true;
         }
+        if (paste != null) {
+            paste();
+            return true;
+        }
+        if (editor != null) {
+            return editor.key(ch, key, ctrl);
+        }
         if (key == Keyboard.KEY_ESCAPE) {
-            boolean had = menu || picker != null || picked != null;
+            boolean had = menu || picker != null || picked != null || gallery;
             if (menu) {
                 menu = false;
             } else if (picker != null) {
@@ -659,7 +939,7 @@ final class StudioUi {
         typing.undo = undo;
     }
 
-    private void stopTyping(boolean keep) {
+    void stopTyping(boolean keep) {
         Typing t = typing;
         typing = null;
         if (t != null) {
@@ -742,6 +1022,9 @@ final class StudioUi {
         this.my = my;
         this.now = time;
         this.pixel = pixel;
+        for (Runnable r = inbox.poll(); r != null; r = inbox.poll()) {
+            r.run();
+        }
         CelleConfig cfg = MassiveOsFreakyAddons.config;
         spots.clear();
         panels.clear();
@@ -754,23 +1037,35 @@ final class StudioUi {
             boolean wide = w >= WIDE;
             int side = Math.min(RIGHT_W, w * 2 / 5);
             Box v = new Box(wide ? LEFT_W : 0, TOP, w - (wide ? LEFT_W : 0) - side, h - TOP - FOOT);
-            canvas(v, wasOver);
+            if (editor != null) {
+                drawing(v);
+            } else {
+                canvas(v, wasOver);
+            }
             foot(new Box(v.x, h - FOOT, v.w, FOOT));
             back(0, 0, w, TOP);
             c.rect(0, TOP - 1, w, 1, line());
             if (wide) {
                 back(0, TOP, LEFT_W - 1, h - TOP);
                 c.rect(LEFT_W - 1, TOP, 1, h - TOP, line());
+                if (editor != null) {
+                    Box tools = titled("Værktøj", new Box(0, TOP, LEFT_W - 1, h - TOP), true);
+                    begin("tools", tools);
+                    editor.tools(false);
+                    end("tools", tools);
+                }
                 int half = Math.min(TOP + 14 + Surface.values().length * 12 + 4, TOP + (h - TOP) * 11 / 20);
-                surfaces(new Box(0, TOP, LEFT_W - 1, half - TOP), true);
-                c.rect(0, half, LEFT_W - 1, 1, line());
-                layerList(new Box(0, half + 1, LEFT_W - 1, h - half - 1), true);
+                if (editor == null) {
+                    surfaces(new Box(0, TOP, LEFT_W - 1, half - TOP), true);
+                    c.rect(0, half, LEFT_W - 1, 1, line());
+                    layerList(new Box(0, half + 1, LEFT_W - 1, h - half - 1), true);
+                }
             }
             Box right = new Box(w - side, TOP, side, h - TOP);
             back(right.x, right.y, right.w, right.h);
             c.rect(right.x, TOP, 1, right.h, line());
             right = new Box(right.x + 1, right.y, right.w - 1, right.h);
-            if (!wide) {
+            if (!wide && editor == null) {
                 int x = right.x + 7;
                 for (int i = 0; i < TABS.length; i++) {
                     int n = i;
@@ -778,7 +1073,16 @@ final class StudioUi {
                 }
                 right = new Box(right.x, right.y + 16, right.w, right.h - 16);
             }
-            if (!wide && tab == 0) {
+            if (editor != null) {
+                begin("icon", right);
+                if (!wide && !editor.starting) {
+                    editor.tools(true);
+                }
+                if (editor != null) {
+                    editor.settings();
+                }
+                end("icon", right);
+            } else if (!wide && tab == 0) {
                 surfaces(right, false);
             } else if (!wide && tab == 1) {
                 layerList(right, false);
@@ -822,7 +1126,7 @@ final class StudioUi {
     }
 
     /** Something to press. What is scrolled out of sight cannot be. */
-    private void spot(Box b, Press press) {
+    void spot(Box b, Press press) {
         int x0 = Math.max(b.x, clip.x), y0 = Math.max(b.y, clip.y);
         int x1 = Math.min(b.x + b.w, clip.x + clip.w), y1 = Math.min(b.y + b.h, clip.y + clip.h);
         if (x1 > x0 && y1 > y0) {
@@ -1032,9 +1336,21 @@ final class StudioUi {
         stage = scenes.draw(mute, surface, mode, now);
     }
 
+    int behind() {
+        return Style.mix(0xFF000000 | ThemeKey.WINDOW.get(), 0xFFFFFFFF, 0.14f);
+    }
+
+    private void drawing(Box v) {
+        view = new Box(0, 0, 0, 0); // there is nothing to choose or zoom in on
+        seen = Collections.emptyList();
+        c.clip(v.x, v.y, v.w, v.h);
+        editor.canvas(v);
+        c.unclip();
+    }
+
     private void canvas(Box v, Pick wasOver) {
         view = v;
-        c.rect(v.x, v.y, v.w, v.h, Style.mix(0xFF000000 | ThemeKey.WINDOW.get(), 0xFFFFFFFF, 0.14f));
+        c.rect(v.x, v.y, v.w, v.h, behind());
         if (hold == null || !hold.canvas || zoom == null) {
             measure();
             float fits = Math.min(4f, Math.min((v.w - 24f) / Math.max(1, stage.w), (v.h - 24f) / Math.max(1, stage.h)));
@@ -1154,8 +1470,55 @@ final class StudioUi {
             instance += p.equals(pickOf(o)) ? 1 : 0;
         }
         boolean whole = s.box.w >= s.on.w && s.box.h >= s.on.h;
+        Cover cover = p.part == null ? null : work.layout.cover(p.part);
+        if (whole && cover != null && !locked.contains(p)) {
+            hold = new Pan(p.part, cover, s.box, x, y);
+        }
         if (!whole && (was || !large)) { // what the others are on is not dragged along by mistake
             hold = new Move(s, x, y);
+        }
+    }
+
+    /** Holding on to a picture in the background: another piece of it comes into view. */
+    private final class Pan extends Hold {
+        final Part p;
+        final Cover was;
+        final Box box;
+        final int x0, y0;
+        final Theme before = work.copy("");
+
+        Pan(Part p, Cover was, Box box, int x0, int y0) {
+            this.p = p;
+            this.was = was;
+            this.box = box;
+            this.x0 = x0;
+            this.y0 = y0;
+        }
+
+        @Override
+        void move(int mx, int my) {
+            Film f = Pictures.get(was.image);
+            if (f == null || Math.abs(mx - x0) < 3 && Math.abs(my - y0) < 3) {
+                return;
+            }
+            Img i = f.frames[0];
+            float[] seen = was.piece(i.w, i.h, box.w, box.h);
+            // As far as the mouse has gone, in the picture's own pixels, out of all there is to go.
+            float dx = (mx - x0) / zoom.k * seen[2] / box.w, dy = (my - y0) / zoom.k * seen[3] / box.h;
+            float roomX = i.w - seen[2], roomY = i.h - seen[3];
+            work.layout.put(p, was.with(Cover.X, roomX < 1 ? was.get(Cover.X) : Math.round(was.get(Cover.X) - 100 * dx / roomX))
+                    .with(Cover.Y, roomY < 1 ? was.get(Cover.Y) : Math.round(was.get(Cover.Y) - 100 * dy / roomY)));
+            show();
+        }
+
+        @Override
+        void drop() {
+            if (!work.sameLook(before)) {
+                undo.push(before);
+                redo.clear();
+                lastStep = null;
+                save();
+            }
         }
     }
 
@@ -1296,6 +1659,16 @@ final class StudioUi {
         back(b.x, b.y, b.w, b.h);
         c.rect(b.x, b.y, b.w, 1, line());
         int y = b.y + 5, x = b.x + b.w - 8;
+        String told = fetching ? "Henter billedet." : note();
+        if (editor != null) {
+            int[] at = editor.cell(mx, my);
+            c.text(cut(Lang.t(told != null ? told : "Hver streg gemmes med det samme."), b.w - 60), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
+            String where = at[0] + 1 + ", " + (at[1] + 1);
+            if (at[0] >= 0 && at[1] >= 0 && at[0] < editor.icon().size && at[1] < editor.icon().size) {
+                c.text(where, x - c.textWidth(where), y, dim());
+            }
+            return;
+        }
         String much = Math.round(zoom.k * 100) + "%";
         x -= 6;
         word("+", x, y, dim(), () -> zoomBy = Math.min(12, zoomBy + 1));
@@ -1308,8 +1681,8 @@ final class StudioUi {
         x -= c.textWidth(like) + 14;
         word(StudioScenes.MODES[mode], x, y, dim(), () -> mode = (mode + 1) % StudioScenes.MODES.length);
         String say = picked == null ? "Klik på det, du vil rette." : locked.contains(picked) ? "Låst."
-                : seenPick() == null ? "Skjult lige nu." : "Træk for at flytte. Alt: frit.";
-        c.text(cut(Lang.t(say), x - b.x - 18), b.x + 8, y, ThemeKey.TEXT_FAINT.get());
+                : seenPick() == null ? "Skjult lige nu." : seenPick().icon != null ? "Dobbeltklik for at tegne det om." : "Træk for at flytte. Alt: frit.";
+        c.text(cut(Lang.t(told != null ? told : say), x - b.x - 18), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
     }
 
     // ---- the lists on the left
@@ -1367,12 +1740,15 @@ final class StudioUi {
         b = titled("Lag", b, title);
         boolean can = surface != Surface.SCREEN;
         if (can) {
-            Box foot = new Box(b.x, b.y + b.h - 15, b.w, 15);
+            Box foot = new Box(b.x, b.y + b.h - 28, b.w, 28);
             c.rect(foot.x, foot.y, foot.w, 1, line());
             int x = foot.x + 7;
             x += word("+ Tekst", x, foot.y + 5, dim(), () -> add(Part.Kind.TEXT)) + 12;
             word("+ Boks", x, foot.y + 5, dim(), () -> add(Part.Kind.BOX));
-            b = new Box(b.x, b.y, b.w, b.h - 15);
+            x = foot.x + 7;
+            x += word("+ Billede", x, foot.y + 17, dim(), () -> want(this::addPicture)) + 12;
+            word("+ Ikon", x, foot.y + 17, dim(), this::addIcon);
+            b = new Box(b.x, b.y, b.w, b.h - 28);
         }
         begin("layers", b);
         List<Pick> l = layers();
@@ -1487,24 +1863,26 @@ final class StudioUi {
     // ---- what can be changed, on the right
 
     private void properties(Box b) {
-        String id = picker != null ? "colour" : picked != null ? "part" : "surface";
+        String id = picker != null ? "colour" : picked != null ? "part" : gallery ? "gallery" : "surface";
         begin(id, b);
         if (picker != null) {
-            colour();
+            colour(picker, true);
         } else if (picked != null) {
             part();
+        } else if (gallery) {
+            gallery();
         } else {
             surfaceSettings();
         }
         end(id, b);
     }
 
-    private void heading(String s) {
+    void heading(String s) {
         c.text(cut(s, pw), px, py + 2, text());
         py += LINE;
     }
 
-    private void small(String danish) {
+    void small(String danish) {
         py += 4;
         c.text(cut(Lang.t(danish), pw), px, py + 2, ThemeKey.TEXT_FAINT.get());
         py += LINE - 1;
@@ -1526,7 +1904,7 @@ final class StudioUi {
         return right - control;
     }
 
-    private void number(String name, String id, int is, int least, int most, boolean changed, IntConsumer set, Runnable reset) {
+    void number(String name, String id, int is, int least, int most, boolean changed, IntConsumer set, Runnable reset) {
         int x = setting(name, 54, changed, reset);
         step(new Box(x, py + 1, 11, 13), "-", () -> set.accept(Math.max(least, is - 1)));
         step(new Box(x + 43, py + 1, 11, 13), "+", () -> set.accept(Math.min(most, is + 1)));
@@ -1579,7 +1957,7 @@ final class StudioUi {
         }
     }
 
-    private void choice(String name, String is, boolean changed, Runnable next, Runnable reset) {
+    void choice(String name, String is, boolean changed, Runnable next, Runnable reset) {
         int x = setting(name, 64, changed, reset);
         Box b = new Box(x, py + 1, 64, 13);
         c.rect(b.x, b.y, b.w, b.h, over(b) ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
@@ -1589,16 +1967,16 @@ final class StudioUi {
         py += LINE;
     }
 
-    private void toggle(String name, boolean on, boolean changed, Runnable flip, Runnable reset) {
+    void toggle(String name, boolean on, boolean changed, Runnable flip, Runnable reset) {
         int x = setting(name, 18, changed, reset);
         float t = motion.to("toggle" + name, on, 90);
         c.rect(x, py + 3, 18, 9, Style.mix(ThemeKey.SWITCH_OFF.get(), accent(), t));
         c.rect(x + 1 + Math.round(9 * t), py + 4, 7, 7, on ? ThemeKey.SWITCH_DOT_ON.get() : ThemeKey.SWITCH_DOT.get());
-        button(new Box(x - 2, py, 22, LINE), flip);
+        button(new Box(px, py, x + 20 - px, LINE), flip);
         py += LINE;
     }
 
-    private void wide(String danish, Runnable run) {
+    void wide(String danish, Runnable run) {
         Box b = new Box(px, py + 2, pw, 13);
         c.rect(b.x, b.y, b.w, b.h, over(b) ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
         String s = Lang.t(danish);
@@ -1658,8 +2036,10 @@ final class StudioUi {
                 key(k);
             }
             wide("Vis alle", () -> all = true);
+            pictures();
             return;
         }
+        pictures();
         small("Farver her");
         for (ThemeKey k : StudioNames.colours(surface)) {
             key(k);
@@ -1700,6 +2080,7 @@ final class StudioUi {
             for (Part p : Part.values()) {
                 if (p.surface == surface) {
                     work.layout.reset(p);
+                    work.layout.put(p, (Cover) null);
                 }
             }
             for (Size s : sizes) {
@@ -1707,6 +2088,202 @@ final class StudioUi {
             }
             save();
         });
+    }
+
+    /** A photo or an icon, without having to know which part it belongs to. */
+    private void pictures() {
+        Part back = null;
+        for (Part p : Part.values()) {
+            back = p.surface == StudioScenes.stage(surface) && p.canCover() ? p : back;
+        }
+        Part to = back;
+        small("Billeder");
+        if (to != null) {
+            if (work.layout.cover(to) == null) {
+                wide("Billede i baggrunden", () -> want(f -> cover(to, f)));
+            } else {
+                wide("Ret billedet", () -> pick(new Pick(to)));
+            }
+        }
+        wide("Tema ud fra et foto", () -> want(this::themeFrom));
+        loose(f -> {
+            if (to == null) {
+                addPicture(f);
+            } else {
+                cover(to, f);
+            }
+        });
+        small("Ikoner");
+        toggle(Lang.t("Vis ikoner"), iconsOn(), false, () -> iconsOn(!iconsOn()), () -> { });
+        wide("Tegn ikoner", () -> gallery = true);
+    }
+
+    private void loose(Consumer<Film> then) {
+        for (java.io.File f : loose()) {
+            line(f.getName(), false, () -> fetch(() -> Photo.read(f), null, then));
+        }
+        wide("Åbn mappe", () -> {
+            if (!mine()) {
+                save(); // the standard look has none, so now there is a theme
+            }
+            host.folder(ThemeStore.folder());
+        });
+    }
+
+    private void gallery() {
+        heading(Lang.t("Ikoner"));
+        List<String> ids = new ArrayList<String>(Icons.OURS.keySet());
+        for (String own : work.icons.keySet()) {
+            if (!ids.contains(own)) {
+                ids.add(own);
+            }
+        }
+        icons(ids, null, this::edit);
+        gap(4);
+        wide("Tilbage", () -> gallery = false);
+    }
+
+    // ---- shared with the icon editor
+
+    HubCanvas canvas() {
+        return c;
+    }
+
+    int mouseX() {
+        return mx;
+    }
+
+    int mouseY() {
+        return my;
+    }
+
+    void hold(Hold h) {
+        hold = h;
+    }
+
+    void gap(int n) {
+        py += n;
+    }
+
+    /** A line to press, with a mark when it is the one. */
+    void line(String danish, boolean here, Runnable run) {
+        Box b = new Box(px - 7, py, pw + 14, 12);
+        if (here) {
+            c.rect(px - 7, py + 1, 2, 10, accent());
+        }
+        c.text(cut(Lang.t(danish), pw), px, py + 2, here || over(b) ? text() : dim());
+        button(b, run);
+        py += 12;
+    }
+
+    private static final int CELL = 20;
+
+    /** Icons as they are in the theme, in rows. */
+    void icons(List<String> ids, String here, Consumer<String> run) {
+        String said = null;
+        int across = Math.max(1, pw / CELL), top = py;
+        for (int i = 0; i < ids.size(); i++) {
+            Box b = new Box(px + i % across * CELL, top + i / across * CELL, CELL - 2, CELL - 2);
+            boolean over = over(b);
+            c.rect(b.x, b.y, b.w, b.h, over ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
+            if (ids.get(i).equals(here)) {
+                Sheet.frame(c, b.x, b.y, b.w, b.h, accent());
+            }
+            said = over ? IconEditor.title(ids.get(i)) : said;
+            String id = ids.get(i);
+            button(b, () -> run.accept(id));
+        }
+        work.use();
+        for (int i = 0; i < ids.size(); i++) {
+            Icons.draw(c, ids.get(i), new Box(px + i % across * CELL + 3, top + i / across * CELL + 3, 12, 12), Icon.State.NORMAL, 1f);
+        }
+        PLAIN.use();
+        py += (ids.size() + across - 1) / across * CELL;
+        c.text(cut(said == null ? "" : said, pw), px, py + 2, dim());
+        py += 12;
+    }
+
+    void things(List<Thing> all, Consumer<Thing> run) {
+        String said = null;
+        int across = Math.max(1, pw / CELL), top = py;
+        for (int i = 0; i < all.size(); i++) {
+            Thing t = all.get(i);
+            Box b = new Box(px + i % across * CELL, top + i / across * CELL, CELL - 2, CELL - 2);
+            boolean over = over(b);
+            c.rect(b.x, b.y, b.w, b.h, over ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
+            c.image(t.look, 0, 0, t.look.w, t.look.h, b.x + 1, b.y + 1, 16, 16, -1);
+            said = over ? t.name : said;
+            button(b, () -> run.accept(t));
+        }
+        py += (all.size() + across - 1) / across * CELL;
+        c.text(cut(said == null ? "" : said, pw), px, py + 2, dim());
+        py += 12;
+    }
+
+    private String askedFor;
+    private List<Thing> answer = Collections.emptyList();
+
+    List<Thing> things(String search) {
+        if (!search.equals(askedFor)) {
+            askedFor = search;
+            answer = search.trim().length() < 2 ? Collections.<Thing>emptyList() : host.things(search.trim().toLowerCase());
+        }
+        return answer;
+    }
+
+    void search(String id, String is, Consumer<String> live) {
+        field(new Box(px, py + 1, pw, 13), id, is.isEmpty() ? Lang.t("Søg") : is, () -> type(id, is, 24, live, () -> { }, () -> { }));
+        py += LINE + 3;
+    }
+
+    /** At the size it has in the game, on dark and on light, and then twice as large. */
+    void preview(Icon icon, Icon.State state) {
+        work.use();
+        Img i = icon.img(state, now);
+        PLAIN.use();
+        int half = pw / 2;
+        for (int n = 0; n < 2; n++) {
+            Box b = new Box(px + n * half, py, half, 30);
+            c.rect(b.x, b.y, b.w, b.h, n == 0 ? 0xFF000000 | ThemeKey.WINDOW.get() : ThemeKey.TEXT.get());
+            c.image(i, 0, 0, i.w, i.h, b.x + 10, b.y + 9, 12, 12, -1);
+            c.image(i, 0, 0, i.w, i.h, b.x + 34, b.y + 3, 24, 24, -1);
+        }
+        py += 35;
+    }
+
+    void swatches(List<Integer> colours, IntConsumer run) {
+        int x = px;
+        for (int p : colours) {
+            if (x + 13 > px + pw) {
+                x = px;
+                py += 16;
+            }
+            Box b = new Box(x, py + 2, 13, 13);
+            c.rect(b.x, b.y, b.w, b.h, 0xFF000000 | p);
+            if (over(b)) {
+                Sheet.frame(c, b.x, b.y, b.w, b.h, text());
+            }
+            button(b, () -> run.accept(p));
+            x += 16;
+        }
+        py += colours.isEmpty() ? 0 : 19;
+    }
+
+    /** How a picture is seen: what piece of it, how sharp and how bright. */
+    private void seen(Cover is, Consumer<Cover> put) {
+        String[] names = {"Zoom %", "Til siden %", "Op og ned %", "Sløret", "Mørkere %", "Synlig %"};
+        for (int i = 0; i < names.length; i++) {
+            int n = i;
+            number(Lang.t(names[i]), "cover" + i, is.get(i), Cover.LEAST[i], Cover.MOST[i], is.get(i) != Cover.PLAIN[i], v -> {
+                step("cover" + n);
+                put.accept(is.with(n, v));
+                save();
+            }, () -> {
+                step(null);
+                put.accept(is.with(n, Cover.PLAIN[n]));
+                save();
+            });
+        }
     }
 
     /** One value of the chosen part. */
@@ -1739,6 +2316,35 @@ final class StudioUi {
             if (typing != null && typing.id.equals("text")) {
                 names(p.on);
             }
+        }
+        Sheet.Seen here = seenPick();
+        String icon = p.part == null ? own(p).icon : here == null ? null : here.icon;
+        if (icon != null) {
+            wide("Tegn det om", () -> edit(icon));
+        }
+        if (kind == Part.Kind.PICTURE) {
+            seen(own(p).cover, v -> {
+                Layout.Own o = own(p);
+                work.layout.put(o, new Layout.Own(o.on, o.kind, o.place, v, null));
+            });
+            wide("Skift billede", () -> want(f -> replace(p, f)));
+        }
+        if (p.part != null && p.part.canCover()) {
+            Cover cover = work.layout.cover(p.part);
+            small("Billede");
+            if (cover != null) {
+                seen(cover, v -> work.layout.put(p.part, v));
+                wide("Skift billede", () -> want(f -> cover(p.part, f)));
+                wide("Fjern billedet", () -> {
+                    step(null);
+                    work.layout.put(p.part, (Cover) null);
+                    save();
+                });
+            } else {
+                wide("Vælg et billede", () -> want(f -> cover(p.part, f)));
+            }
+            loose(f -> cover(p.part, f));
+            small("Boksen");
         }
         boolean screen = p.on == Surface.SCREEN;
         number("X", "x", at.x, at.side == Place.Side.MIDDLE ? -Place.FAR : 0, Place.FAR, at.x != std.x,
@@ -1856,8 +2462,8 @@ final class StudioUi {
         }
     }
 
-    private void colour() {
-        Picker k = picker;
+    /** @param head with the way back, and what is only for a colour of the theme */
+    void colour(Picker k, boolean head) {
         int is = k.get.getAsInt(), shown = k.none && is == -1 ? k.without : k.alpha ? is : 0xFF000000 | is;
         if (shown != k.last) {
             if (rgb(k.hue, k.sat, k.val) != (shown & 0xFFFFFF)) {
@@ -1865,12 +2471,14 @@ final class StudioUi {
             }
             k.last = shown;
         }
-        int back = word("Tilbage", px, py + 2, dim(), () -> picker = null);
-        String title = cut(k.title, pw - back - 12);
-        c.text(title, px + pw - c.textWidth(title), py + 2, text());
-        py += LINE + 2;
+        if (head) {
+            int back = word("Tilbage", px, py + 2, dim(), () -> picker = null);
+            String title = cut(k.title, pw - back - 12);
+            c.text(title, px + pw - c.textWidth(title), py + 2, text());
+            py += LINE + 2;
+        }
 
-        int cell = 4, across = pw / cell, down = 18;
+        int cell = 4, across = pw / cell, down = head ? 18 : 11;
         Box sq = new Box(px, py, across * cell, down * cell);
         for (int y = 0; y < down; y++) {
             for (int x = 0; x < across; x++) {
@@ -1881,7 +2489,7 @@ final class StudioUi {
         int dx = px + Math.round(k.sat * (sq.w - 1)), dy = py + Math.round((1f - k.val) * (sq.h - 1));
         Sheet.frame(c, dx - 3, dy - 3, 7, 7, 0xFF000000);
         Sheet.frame(c, dx - 2, dy - 2, 5, 5, 0xFFFFFFFF);
-        slide(sq, (x, y) -> {
+        slide(k, sq, (x, y) -> {
             k.sat = part(x - sq.x, sq.w);
             k.val = 1f - part(y - sq.y, sq.h);
         });
@@ -1891,7 +2499,7 @@ final class StudioUi {
             c.rect(px + x, py, 2, 9, 0xFF000000 | rgb(Math.min(0.999f, x / (float) hue.w), 1f, 1f));
         }
         mark(hue, k.hue);
-        slide(hue, (x, y) -> k.hue = Math.min(0.999f, part(x - hue.x, hue.w)));
+        slide(k, hue, (x, y) -> k.hue = Math.min(0.999f, part(x - hue.x, hue.w)));
         py += 14;
         if (k.alpha) {
             Box a = new Box(px, py, sq.w, 9);
@@ -1901,7 +2509,7 @@ final class StudioUi {
             }
             mark(a, (shown >>> 24) / 255f);
             int[] alpha = {shown >>> 24};
-            slideTo(a, (x, y) -> alpha[0] = Math.round(255 * part(x - a.x, a.w)), () -> alpha[0]);
+            slideTo(k, a, (x, y) -> alpha[0] = Math.round(255 * part(x - a.x, a.w)), () -> alpha[0]);
             py += 14;
         }
         String hex = k.alpha ? String.format("%08X", shown) : String.format("%06X", shown & 0xFFFFFF);
@@ -1918,21 +2526,12 @@ final class StudioUi {
         });
         sample(new Box(px + 74, py + 1, sq.w - 74, 13), shown);
         py += LINE + 5;
-        int x = px;
-        for (int preset : recent()) {
-            Box b = new Box(x, py, 13, 13);
-            c.rect(b.x, b.y, b.w, b.h, 0xFF000000 | preset);
-            if (over(b)) {
-                Sheet.frame(c, b.x, b.y, b.w, b.h, text());
-            }
-            button(b, () -> set(k, shown & 0xFF000000 | preset & 0xFFFFFF));
-            x += 16;
-            if (x + 13 > px + pw) {
-                x = px;
-                py += 16;
-            }
+        py -= 2;
+        swatches(recent(), preset -> set(k, shown & 0xFF000000 | preset & 0xFFFFFF));
+        py++;
+        if (!head) {
+            return;
         }
-        py += x == px ? 2 : 18;
         if (k.none) {
             wide("Uden egen farve", () -> set(k, -1));
         }
@@ -1950,6 +2549,10 @@ final class StudioUi {
     }
 
     private void set(Picker k, int v) {
+        if (k.quiet) {
+            k.set.accept(v);
+            return;
+        }
         step(null);
         k.set.accept(v);
         save();
@@ -1972,18 +2575,18 @@ final class StudioUi {
         return l;
     }
 
-    private void slide(Box b, Press move) {
-        Picker k = picker;
-        slideTo(b, (x, y) -> move.at(x, y), () -> k.last >>> 24);
+    private void slide(Picker k, Box b, Press move) {
+        slideTo(k, b, (x, y) -> move.at(x, y), () -> k.last >>> 24);
     }
 
     /** Follows the mouse while it is held, and is one step to undo. */
-    private void slideTo(Box b, Press move, java.util.function.IntSupplier alpha) {
-        Picker k = picker;
+    private void slideTo(Picker k, Box b, Press move, java.util.function.IntSupplier alpha) {
         spot(b, (x, y) -> {
             stopTyping(true);
             menu = false;
-            step(null);
+            if (!k.quiet) {
+                step(null);
+            }
             hold = new Hold() {
                 @Override
                 void move(int mx, int my) {
@@ -1991,12 +2594,16 @@ final class StudioUi {
                     int v = alpha.getAsInt() << 24 | rgb(k.hue, k.sat, k.val);
                     k.last = k.alpha ? v : 0xFF000000 | v;
                     k.set.accept(k.last);
-                    show();
+                    if (!k.quiet) {
+                        show();
+                    }
                 }
 
                 @Override
                 void drop() {
-                    save();
+                    if (!k.quiet) {
+                        save();
+                    }
                 }
             };
             hold.move(x, y);

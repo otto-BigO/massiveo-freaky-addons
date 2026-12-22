@@ -33,6 +33,10 @@ public class ThemeTest {
             letters = new LitePreview.Picture(400, 8);
         }
 
+        public void image(Img i, float fromX, float fromY, float fromW, float fromH, int x, int y, int w, int h, int argb) {
+            all = all * 31 + Arrays.hashCode(new int[] {x, y, w, h, argb, i.w, i.h});
+        }
+
         public void rect(int x, int y, int w, int h, int argb) {
             if (argb >>> 24 != 0 && w > 0 && h > 0) {
                 colours.add(argb);

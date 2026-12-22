@@ -4,8 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import java.io.File;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * A look: what differs from the standard one, and nothing else. A theme that
@@ -26,6 +29,8 @@ final class Theme {
     String author = "";
     /** Where everything sits, and what has been put in. */
     Layout layout = new Layout();
+    /** Icons of its own, by what they are for. Never changed, only made anew, so a copy can have the same. */
+    Map<String, Icon> icons = Collections.emptyMap();
     private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
 
     Theme(String name) {
@@ -40,6 +45,7 @@ final class Theme {
     void use() {
         live = all();
         Layout.live = layout.live();
+        Icons.live = icons;
     }
 
     private int[] all() {
@@ -74,11 +80,11 @@ final class Theme {
     }
 
     boolean isStandard() {
-        return own.isEmpty() && layout.isStandard();
+        return own.isEmpty() && layout.isStandard() && icons.isEmpty();
     }
 
     boolean sameLook(Theme t) {
-        return own.equals(t.own) && layout.same(t.layout);
+        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons));
     }
 
     /** Looks like the other one from now on. The name stays. */
@@ -86,6 +92,18 @@ final class Theme {
         own.clear();
         own.putAll(t.own);
         layout = t.layout.copy();
+        icons = t.icons;
+    }
+
+    /** @param i null for the mod's own again */
+    void icon(String id, Icon i) {
+        Map<String, Icon> now = new TreeMap<String, Icon>(icons);
+        if (i == null) {
+            now.remove(id);
+        } else if (now.size() < Icons.MOST || now.containsKey(id)) {
+            now.put(id, i);
+        }
+        icons = now;
     }
 
     /** Whether it has been given one of its own. */
@@ -98,6 +116,7 @@ final class Theme {
         t.author = author;
         t.own.putAll(own);
         t.layout = layout.copy();
+        t.icons = icons;
         return t;
     }
 
@@ -116,11 +135,19 @@ final class Theme {
         if (!layout.isStandard()) {
             o.add("layout", layout.toJson());
         }
+        if (!icons.isEmpty()) {
+            o.add("icons", Icons.toJson(icons));
+        }
         return o;
     }
 
     /** Null when it is not a theme, or one from a newer mod. A line that makes no sense is left out. */
     static Theme fromJson(JsonObject o) {
+        return fromJson(o, null);
+    }
+
+    /** @param folder where its icons are. Null: it gets none */
+    static Theme fromJson(JsonObject o, File folder) {
         try {
             if (o.get("format").getAsInt() > FORMAT) {
                 return null;
@@ -135,6 +162,9 @@ final class Theme {
                 }
             }
             t.layout = Layout.fromJson(o.get("layout"));
+            if (folder != null) {
+                t.icons = Icons.read(o.get("icons"), folder);
+            }
             return t;
         } catch (RuntimeException e) {
             return null;

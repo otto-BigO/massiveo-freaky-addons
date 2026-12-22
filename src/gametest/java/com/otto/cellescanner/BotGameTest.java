@@ -130,6 +130,7 @@ public class BotGameTest {
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
             scenarios.add(new MovedAbout());
+            scenarios.add(new IconsAndPictures());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -2696,6 +2697,194 @@ public class BotGameTest {
                 need(ThemeStore.current().equals(ThemeStore.STANDARD) && ThemeStore.ids().contains(made), "the way out");
             } else if (t == 80) {
                 return wrong == null ? "PASS  6 pictures in run/screenshots" : "FAIL  " + wrong;
+            }
+            return null;
+        }
+    }
+
+    /** An icon drawn with the mouse and a photo from a file, in the menu, and then away again. */
+    private static final class IconsAndPictures extends Scenario {
+        private String was, made, wrong;
+        private boolean risk;
+        private int plainFps, fps, limit, waited;
+        private volatile Film photo;
+        private volatile String reading = "";
+        private java.io.File file;
+
+        String name() {
+            return "full: icons and pictures";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 54);
+            place(mp, 45.5, 61, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            was = c.theme;
+            risk = c.riskSeen;
+            c.riskSeen = true;
+            limit = mc.gameSettings.limitFramerate;
+            mc.gameSettings.limitFramerate = 260;
+            ThemeStore.use(ThemeStore.STANDARD);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.displayGuiScreen(null);
+            mc.gameSettings.limitFramerate = limit;
+            if (file != null) {
+                file.delete();
+            }
+            if (made != null) {
+                ThemeStore.remove(made);
+            }
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 1400;
+        }
+
+        private void need(boolean ok, String what) {
+            if (!ok && wrong == null) {
+                wrong = what;
+            }
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "ikoner-" + name + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private static void stroke(StudioUi ui, int x0, int y0, int x1, int y1) {
+            int[] a = ui.editor.middle(x0, y0), b = ui.editor.middle(x1, y1);
+            ui.click(a[0], a[1], false);
+            ui.drag(b[0], b[1], false);
+            ui.release(b[0], b[1]);
+        }
+
+        /** A photo as large as one from a phone. */
+        private void take() throws Exception {
+            java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(4032, 3024, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < 3024; y++) {
+                for (int x = 0; x < 4032; x++) {
+                    float t = y / 3024f, sun = Math.max(0f, 1f - (float) Math.hypot(x - 2600, y - 1500) / 900f);
+                    int sky = Style.mix(0xFF27365E, 0xFFE59A62, Math.min(1f, t * 1.9f));
+                    b.setRGB(x, y, t < 0.55f ? Style.mix(sky, 0xFFFFE9B8, sun * sun) : Style.mix(0xFF7A5160, 0xFF141C33, (t - 0.55f) * 2.2f));
+                }
+            }
+            file = java.io.File.createTempFile("foto", ".jpg");
+            javax.imageio.ImageIO.write(b, "jpg", file);
+            long at = System.currentTimeMillis();
+            photo = Photo.read(file);
+            reading = System.currentTimeMillis() - at + " ms to read it";
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (StudioAddon.open == null) { // the main mod by itself: it shows what the addon has made
+                if (t == 5) {
+                    Theme theme = new Theme("Ikoner");
+                    theme.layout.put(Part.WINDOW_CARD, new Cover(Pictures.add(new Film(new Img[] {new Img(2, 1, new int[] {0xFF884422, 0xFF224488}, true)}, 1000))));
+                    Place p = theme.layout.get(Part.LIST_ICON);
+                    p.shown = true;
+                    theme.layout.put(Part.LIST_ICON, p);
+                    ThemeStore.make("Ikoner", theme);
+                    made = ThemeStore.current();
+                    mc.displayGuiScreen(new GuiHub("Auto Mine"));
+                } else if (t == 40) {
+                    shot(mc, "uden-studio");
+                    return HubGl.loaded() > 0 ? "PASS  shown without the addon" : "FAIL  nothing shown";
+                }
+                return null;
+            }
+            StudioUi ui = GuiStudio.ui();
+            if (t >= 120 && photo == null && wrong == null && waited < 600) {
+                waited++; // making the photo takes longer than reading it
+                return null;
+            }
+            t -= waited;
+            if (t == 5) {
+                Thread th = new Thread(() -> {
+                    try {
+                        take();
+                    } catch (Throwable e) {
+                        reading = "" + e;
+                        need(false, "photo: " + e);
+                    }
+                });
+                th.setDaemon(true);
+                th.start();
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == 120) {
+                need(photo != null, "the photo was not read: " + reading);
+                plainFps = Minecraft.getDebugFPS();
+                GuiStudio.open();
+                ui.go(Surface.WINDOW);
+                ui.edit("auto-mine");
+            } else if (t == 125) {
+                ui.editor.start(Icon.of(16, new int[256]));
+            } else if (t == 130) {
+                ui.editor.colour = 0xFFE0B050;
+                ui.editor.tool = IconEditor.Tool.BOX;
+                stroke(ui, 2, 2, 13, 13);
+                ui.editor.colour = 0xFF7FA0D0;
+                ui.editor.tool = IconEditor.Tool.LINE;
+                stroke(ui, 4, 11, 11, 4);
+                ui.editor.tool = IconEditor.Tool.PENCIL;
+                stroke(ui, 4, 4, 6, 6);
+                made = ThemeStore.current();
+                need(!made.equals(ThemeStore.STANDARD) && ThemeStore.now().icons.get("auto-mine").get(Icon.State.NORMAL, 0)[2 * 16 + 2] == 0xFFE0B050, "the icon was not drawn");
+            } else if (t == 140) {
+                shot(mc, "1-tegner");
+                ui.editor.starting = true;
+                ui.editor.search = "diamond";
+                need(ui.things("diamond").size() > 5, "things from the game: " + ui.things("diamond").size());
+            } else if (t == 150) {
+                shot(mc, "2-start-fra");
+                ui.edit(null);
+                if (photo != null) {
+                    ui.cover(Part.WINDOW_CARD, photo);
+                }
+                Theme now = ui.theme();
+                for (Part p : new Part[] {Part.LIST_ICON, Part.PAGE_ICON, Part.BUBBLE_ICON, Part.BOT_ICON}) {
+                    Place at = now.layout.get(p);
+                    at.shown = true;
+                    now.layout.put(p, at);
+                }
+                ui.save();
+            } else if (t == 170) {
+                shot(mc, "3-foto-i-studio");
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == 260) {
+                fps = Minecraft.getDebugFPS();
+                need(HubGl.loaded() > 1000000, "the photo is not there: " + HubGl.loaded());
+                shot(mc, "4-menu");
+                need(fps > plainFps * 0.7, "slower: " + fps + " frames, and " + plainFps + " without");
+                mc.displayGuiScreen(null);
+                Toasts.show("Auto Mine", "Slukket.");
+            } else if (t == 280) {
+                shot(mc, "5-boble");
+                Thread th = new Thread(() -> {
+                    try {
+                        FilePick.pasted(); // whatever it is; only that the game goes on
+                        reading += ", the clipboard can be asked";
+                    } catch (Exception e) {
+                        reading += ", the clipboard says " + e.getClass().getSimpleName();
+                    }
+                });
+                th.setDaemon(true);
+                th.start();
+            } else if (t == 560) {
+                need(HubGl.loaded() == 0, "still in the memory: " + HubGl.loaded());
+                need(reading.contains("clipboard"), "the clipboard does not answer");
+                return wrong == null ? "PASS  " + fps + " frames with the photo, " + plainFps + " without, " + reading : "FAIL  " + wrong;
             }
             return null;
         }

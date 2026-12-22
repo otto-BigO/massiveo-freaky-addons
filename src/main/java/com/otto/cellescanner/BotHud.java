@@ -141,9 +141,10 @@ public class BotHud {
     private static Sheet sheet(HubCanvas c, Row r) {
         return new Sheet(c, Surface.BOT).name("navn", r.name).name("tid", r.time).name("status", r.status)
                 .box(Part.BOT_STRIPE, Style.getAccentColor())
-                .text(Part.BOT_NAME, r.name, ThemeKey.TEXT.get())
+                .icon(Part.BOT_ICON, Icons.of(r.name), Icon.State.ON, 0)
+                .text(Part.BOT_NAME, r.name, ThemeKey.TEXT.get(), 0, Icons.room(Part.BOT_ICON))
                 .text(Part.BOT_TIME, r.time, ThemeKey.TEXT_DIM.get())
-                .text(Part.BOT_STATUS, r.status, ThemeKey.TEXT_DIM.get());
+                .text(Part.BOT_STATUS, r.status, ThemeKey.TEXT_DIM.get(), 0, Icons.room(Part.BOT_ICON));
     }
 
     /** Width and height of the box for these rows. */
