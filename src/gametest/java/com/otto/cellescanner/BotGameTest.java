@@ -131,6 +131,7 @@ public class BotGameTest {
             scenarios.add(new SettingsScreens());
             scenarios.add(new MovedAbout());
             scenarios.add(new IconsAndPictures());
+            scenarios.add(new FromAFriend());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -2697,6 +2698,148 @@ public class BotGameTest {
                 need(ThemeStore.current().equals(ThemeStore.STANDARD) && ThemeStore.ids().contains(made), "the way out");
             } else if (t == 80) {
                 return wrong == null ? "PASS  6 pictures in run/screenshots" : "FAIL  " + wrong;
+            }
+            return null;
+        }
+    }
+
+    /** A theme made into a file, taken away, and opened from the file again as somebody it was sent to would. */
+    private static final class FromAFriend extends Scenario {
+        private String was, made, took;
+        private boolean risk;
+        private int limit, fps, before;
+        private Theme theme;
+        private java.io.File file;
+        private volatile String wrong;
+        private volatile long packed, size;
+
+        String name() {
+            return "full: a theme from a friend";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 54);
+            place(mp, 45.5, 61, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            was = c.theme;
+            risk = c.riskSeen;
+            c.riskSeen = true;
+            limit = mc.gameSettings.limitFramerate;
+            mc.gameSettings.limitFramerate = 260;
+            ThemeStore.use(ThemeStore.STANDARD);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.displayGuiScreen(null);
+            mc.gameSettings.limitFramerate = limit;
+            ThemeOpen.drop();
+            if (file != null) {
+                file.delete();
+            }
+            for (String id : new String[] {made, took}) {
+                if (id != null) {
+                    ThemeStore.remove(id);
+                }
+            }
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 700;
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "ven-" + name + (StudioAddon.open == null ? "-alene" : "") + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private static Theme look() {
+            int[] a = new int[2048 * 1536], i = new int[256];
+            for (int n = 0; n < a.length; n++) {
+                a[n] = Style.mix(0xFF27365E, 0xFFE59A62, n / (float) a.length) ^ (n * 31 >> 7 & 3);
+            }
+            for (int n = 0; n < 256; n++) {
+                i[n] = (n / 16 + n) % 5 < 2 ? 0xFFE0B050 : 0;
+            }
+            Theme t = new Theme("Fra Mads");
+            t.author = "Mads";
+            t.set(ThemeKey.ACCENT, 0xE0B050);
+            t.layout.put(Part.WINDOW_CARD, new Cover(Pictures.add(new Film(new Img[] {new Img(2048, 1536, a, true)}, 1000))).with(Cover.DIM, 40));
+            for (Part p : new Part[] {Part.LIST_ICON, Part.PAGE_ICON}) {
+                Place at = t.layout.get(p);
+                at.shown = true;
+                t.layout.put(p, at);
+            }
+            t.icon("auto-mine", Icon.of(16, i));
+            return t;
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (wrong != null) {
+                return "FAIL  " + wrong;
+            }
+            if (t == 5) {
+                theme = look();
+                ThemeStore.make("Fra Mads", theme);
+                made = ThemeStore.current();
+                file = new java.io.File(ThemeStore.home(), "test-ven.freaky");
+                Pictures.later(() -> {
+                    try {
+                        long at = System.currentTimeMillis();
+                        ThemeFile.write(theme, java.util.EnumSet.allOf(ThemeFile.Piece.class), file);
+                        packed = System.currentTimeMillis() - at;
+                        size = file.length();
+                    } catch (Exception e) {
+                        wrong = "not shared: " + e.getMessage();
+                    }
+                });
+                if (StudioAddon.open != null) {
+                    GuiStudio.open();
+                    GuiStudio.ui().share();
+                } else {
+                    mc.displayGuiScreen(new GuiHub("Auto Mine"));
+                }
+            } else if (t == 200) {
+                shot(mc, "1-del");
+                if (size == 0) {
+                    return "FAIL  no file after ten seconds";
+                }
+                ThemeStore.remove(made);
+                made = null;
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == 280) {
+                before = Minecraft.getDebugFPS();
+                ThemeOpen.loose(file.getName());
+            } else if (t == 400) {
+                if (!ThemeOpen.waiting()) {
+                    return "FAIL  it was not read";
+                }
+                fps = Minecraft.getDebugFPS();
+                shot(mc, "2-se-det");
+                if (ThemeStore.now().sameLook(theme) || Style.getAccentColor() == (0xFF000000 | 0xE0B050)) {
+                    return "FAIL  it is on before anybody has said yes";
+                }
+                if (!GuiHub.ui().press("Tag temaet i brug")) {
+                    return "FAIL  the page did not open";
+                }
+                took = ThemeStore.current();
+            } else if (t == 440) {
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == 480) {
+                shot(mc, "3-i-brug");
+                return !ThemeStore.now().sameLook(theme) ? "FAIL  it does not look the same"
+                        : HubGl.loaded() < 1000000 ? "FAIL  the photo is not there"
+                        : fps < before * 0.6 ? "FAIL  slow while it is looked at: " + fps + " frames, " + before + " before"
+                        : "PASS  " + ThemeFile.size(size) + " made in " + packed + " ms, " + fps + " frames while looking at it, " + before + " before";
             }
             return null;
         }

@@ -313,6 +313,15 @@ public final class CelleActions {
         Minecraft.getMinecraft().displayGuiScreen(hub);
     }
 
+    /** A theme that was sent has been read. It is shown on its page, now or when the bubble is clicked. */
+    static void themeArrived(String name) {
+        if (Minecraft.getMinecraft().currentScreen instanceof GuiHub) {
+            GuiHub.ui().open("Udseende", null);
+        } else {
+            Toasts.act(name, Lang.t("Temaet er klar til at se."), () -> Minecraft.getMinecraft().displayGuiScreen(new GuiHub("Udseende")));
+        }
+    }
+
     /** The way back when a theme has made the menu impossible to use. The theme itself is kept. */
     static void theme(String what) {
         if (Edition.LITE) {

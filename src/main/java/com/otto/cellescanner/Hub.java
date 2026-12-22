@@ -150,6 +150,18 @@ final class Hub {
         }
     }
 
+    /** A theme, as the window would look with it, and some lines about it beside that. */
+    static final class Look extends Row {
+        final Supplier<Theme> theme;
+        final Supplier<List<String>> lines;
+
+        Look(Supplier<Theme> theme, Supplier<List<String>> lines) {
+            super("");
+            this.theme = theme;
+            this.lines = lines;
+        }
+    }
+
     static final class Tab {
         final String name;
         final List<Row> rows = new ArrayList<Row>();

@@ -48,6 +48,21 @@ final class Theme {
         Icons.live = icons;
     }
 
+    /** What is drawn in here is drawn with this one, and what comes after with the one that was on. */
+    void during(Runnable drawing) {
+        int[] colours = live;
+        Layout.Live places = Layout.live;
+        Map<String, Icon> pictures = Icons.live;
+        use();
+        try {
+            drawing.run();
+        } finally {
+            live = colours;
+            Layout.live = places;
+            Icons.live = pictures;
+        }
+    }
+
     private int[] all() {
         int[] out = new int[ThemeKey.values().length];
         for (ThemeKey k : ThemeKey.values()) {
@@ -93,6 +108,40 @@ final class Theme {
         own.putAll(t.own);
         layout = t.layout.copy();
         icons = t.icons;
+    }
+
+    /** Those pieces of the other one, in place of what this has of them. */
+    void take(Theme t, java.util.Set<ThemeFile.Piece> what) {
+        if (what.contains(ThemeFile.Piece.COLOURS)) {
+            own.clear();
+            own.putAll(t.own);
+        }
+        layout.take(t.layout, what);
+        java.util.Set<String> mine = layout.icons();
+        boolean all = what.contains(ThemeFile.Piece.ICONS), places = what.contains(ThemeFile.Piece.PLACES);
+        if (all && places) {
+            icons = t.icons;
+            return;
+        }
+        for (Map.Entry<String, Icon> e : t.icons.entrySet()) {
+            // An icon that has been put somewhere goes with the places.
+            if (mine.contains(e.getKey()) ? places || !icons.containsKey(e.getKey()) : all) {
+                icon(e.getKey(), e.getValue());
+            }
+        }
+    }
+
+    /** Only some of it, to be shared. */
+    Theme only(java.util.Set<ThemeFile.Piece> what) {
+        Theme t = new Theme(name);
+        t.author = author;
+        t.take(this, what);
+        return t;
+    }
+
+    /** How many it has of its own. */
+    int colours() {
+        return own.size();
     }
 
     /** @param i null for the mod's own again */

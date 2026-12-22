@@ -43,6 +43,7 @@ final class ThemeStore {
     static void init(File configDir) {
         dir = new File(configDir, "massiveo_themes");
         Pictures.init(dir);
+        ThemeFile.clear(inbox()); // one nobody answered before the game was closed
         load(true);
         CelleConfig cfg = MassiveOsFreakyAddons.config;
         if (cfg.theme == null) {
@@ -64,7 +65,7 @@ final class ThemeStore {
         }
         for (File f : folders) {
             File file = new File(f, "theme.json");
-            if (!file.isFile()) {
+            if (!file.isFile() || f.getName().startsWith(".")) {
                 continue;
             }
             Theme t = null;
@@ -197,11 +198,64 @@ final class ThemeStore {
         write(id);
     }
 
+    /** The folder with all of them. Null in a test without one. */
+    static File home() {
+        return dir;
+    }
+
+    /** Where a file that has been sent is unpacked. The pictures in it can be shown from here. */
+    static File inbox() {
+        return new File(dir, ".modtaget");
+    }
+
+    /** Where the file goes when the one in use is shared. */
+    static File outbox() {
+        return new File(new File(dir.getAbsoluteFile().getParentFile(), "massiveo_delte"), id + ThemeFile.END);
+    }
+
+    /** Who made it, for those it is sent to. */
+    static void author(String name) {
+        if (!id.equals(STANDARD)) {
+            name = Place.clean(name).trim();
+            now.author = name.substring(0, Math.min(32, name.length()));
+            write(id);
+        }
+    }
+
+    /** One that has been sent, from the inbox to a folder of its own, and on. Those that were there are left alone. */
+    static void take(Theme t) throws IOException {
+        String free = free(t);
+        File from = new File(inbox(), "images"), to = new File(new File(dir, free), "images");
+        for (String name : t.layout.images()) {
+            File f = new File(from, name + ".png");
+            if (f.isFile()) { // else it is one of those that were here
+                Files.createDirectories(to.toPath());
+                Files.copy(f.toPath(), new File(to, f.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        ALL.put(free, t);
+        write(free);
+        use(free);
+        ThemeFile.clear(inbox());
+    }
+
+    /** What a file cannot be called on Windows, whatever comes after the dot. */
+    static boolean taken(String name) {
+        return name.matches("con|prn|aux|nul|com\\d|lpt\\d");
+    }
+
     /** Gives it a folder of its own, never one that is there, and says what that is called. */
     private static String add(Theme t) {
+        String free = free(t);
+        ALL.put(free, t);
+        write(free);
+        return free;
+    }
+
+    private static String free(Theme t) {
         String base = t.name.toLowerCase().replace("\u00e6", "ae").replace("\u00f8", "oe").replace("\u00e5", "aa")
                 .replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        if (base.isEmpty() || base.equals(STANDARD)) {
+        if (base.isEmpty() || base.equals(STANDARD) || taken(base)) {
             base = "tema";
         }
         String free = base;
@@ -209,8 +263,6 @@ final class ThemeStore {
             free = base + "-" + i;
             t.name = t.name.replaceAll(" \\d+$", "") + " " + i;
         }
-        ALL.put(free, t);
-        write(free);
         return free;
     }
 

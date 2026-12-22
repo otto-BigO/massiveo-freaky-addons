@@ -108,7 +108,7 @@ final class Pictures {
         }
     }
 
-    private static File find(String name) {
+    static File find(String name) {
         File[] themes = root.listFiles();
         for (File t : themes == null ? new File[0] : themes) {
             File f = new File(t, "images/" + name + ".png");
@@ -200,6 +200,11 @@ final class Pictures {
                 }
             });
         }
+    }
+
+    /** After the pictures that are on their way to the disk are there. In the background too. */
+    static void later(Runnable r) {
+        WORK.execute(r);
     }
 
     /** Waits for what has been asked for so far. For the tests. */

@@ -677,6 +677,7 @@ public class StudioTest {
         everyPart();
         pictures(c);
         PictureTest.all();
+        ShareTest.all();
         anything();
         System.out.println("all good");
     }

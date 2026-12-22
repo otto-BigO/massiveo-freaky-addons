@@ -583,12 +583,23 @@ final class HubList {
 
     private static void gear(List<Hub.Entry> l) {
         l.add(new Hub.Entry(GEAR, "Udseende", null, null)
-                .also("tema farve hud gui sprog language")
+                .also("tema farve hud gui sprog language del fil freaky")
+                .with(new Hub.Look(ThemeOpen::look, ThemeOpen::about).when(ThemeOpen::waiting))
+                .with(new Hub.Toggle("Behold resten af mit", ThemeOpen::over, ThemeOpen::flipOver).when(ThemeOpen::partial)
+                        .hint("Kun det, der er i filen, bliver skiftet."))
+                .with(new Hub.Toggle("Flyt også mine bokse", ThemeOpen::screen, ThemeOpen::flipScreen).when(ThemeOpen::moves)
+                        .hint("Bobler og guide, hvor temaet har dem."))
+                .with(button("Tag temaet i brug", "Brug", ThemeOpen::take).when(ThemeOpen::waiting)
+                        .hint("Dine egne temaer bliver, som de er."))
+                .with(button("Vil ikke have det", "Luk", ThemeOpen::drop).when(ThemeOpen::waiting))
                 .with(new Hub.Choice("Sprog / Language", () -> Lang.english() ? "English" : "Dansk",
                         d -> save(() -> c().language = Lang.english() ? "da" : "en")))
                 .with(whichTheme())
                 .with(new Hub.Button("Theme Studio", StudioAddon::text, StudioAddon::press, false)
                         .hint("Flyt og farv alting. Et lille addon, der hentes for sig."))
+                .with(new Hub.Button("Tema fra en ven", () -> ThemeOpen.busy() ? "Vent" : "Åbn", ThemeOpen::ask, false)
+                        .hint("En .freaky-fil. Du ser den, før den bliver brugt."))
+                .with(new Hub.Items("", ThemeOpen::loose, s -> "", "Åbn", ThemeOpen::loose).when(() -> !ThemeOpen.loose().isEmpty()))
                 .with(new Hub.Choice("Farve", () -> accent() < 0 ? "Egen" : Style.PRESET_NAMES[accent()],
                         d -> ThemeStore.set(ThemeKey.ACCENT, Style.PRESETS[
                                 accent() < 0 ? 0 : wrap(accent() + d, Style.PRESETS.length)])))

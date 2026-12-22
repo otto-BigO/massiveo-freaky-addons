@@ -60,7 +60,7 @@ final class Icons {
     }
 
     static boolean named(String id) {
-        return id != null && id.matches("[a-z0-9-]{1,40}");
+        return id != null && id.matches("[a-z0-9-]{1,40}") && !ThemeStore.taken(id);
     }
 
     static String slug(String name) {

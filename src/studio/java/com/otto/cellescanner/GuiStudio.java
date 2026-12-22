@@ -50,7 +50,7 @@ public class GuiStudio extends GuiScreen {
 
         @Override
         public void folder(File f) {
-            FilePick.show(f);
+            FileAsk.show(f);
         }
     }, GuiStudio::armour);
 

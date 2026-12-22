@@ -207,6 +207,71 @@ final class Layout {
         return all;
     }
 
+    /** The icons somebody has put somewhere. */
+    Set<String> icons() {
+        Set<String> all = new TreeSet<String>();
+        for (Own o : own) {
+            if (o.icon != null) {
+                all.add(o.icon);
+            }
+        }
+        return all;
+    }
+
+    /** Those pieces of the other one, in place of what this has of them. */
+    void take(Layout l, Set<ThemeFile.Piece> what) {
+        for (Part p : Part.values()) {
+            // Whether the icons for the features are shown belongs to the icons.
+            if (what.contains(p.standard().shown ? ThemeFile.Piece.PLACES : ThemeFile.Piece.ICONS)) {
+                put(p, l.get(p));
+            }
+            if (what.contains(ThemeFile.Piece.PICTURES)) {
+                put(p, l.cover(p));
+            }
+        }
+        if (what.contains(ThemeFile.Piece.PLACES)) {
+            sizes.clear();
+            sizes.putAll(l.sizes);
+        }
+        own.removeIf(o -> what.contains(piece(o)));
+        for (Own o : l.own) {
+            if (what.contains(piece(o))) {
+                add(o.at(o.place.copy()));
+            }
+        }
+    }
+
+    private static ThemeFile.Piece piece(Own o) {
+        return o.kind == Part.Kind.PICTURE ? ThemeFile.Piece.PICTURES : ThemeFile.Piece.PLACES;
+    }
+
+    /** Its places on the screen, and not those this has. */
+    void screen(Layout l) {
+        for (Part p : Part.values()) {
+            if (p.surface == Surface.SCREEN) {
+                put(p, l.get(p));
+            }
+        }
+    }
+
+    boolean onScreen() {
+        for (Part p : places.keySet()) {
+            if (p.surface == Surface.SCREEN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** How many places and measurements are not the standard ones, and what has been put in besides pictures. */
+    int moved() {
+        int n = places.size() + sizes.size();
+        for (Own o : own) {
+            n += o.cover == null ? 1 : 0;
+        }
+        return n;
+    }
+
     void reset(Size s) {
         sizes.remove(s);
     }

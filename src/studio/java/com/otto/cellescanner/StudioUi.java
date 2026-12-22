@@ -41,6 +41,7 @@ final class StudioUi {
         /** What has been copied, if it is a picture. The same goes for this one. */
         Film copied() throws Exception;
 
+        /** Shows a folder, or a file where it is. */
         void folder(java.io.File f);
     }
 
@@ -179,6 +180,11 @@ final class StudioUi {
     IconEditor editor;
     /** All the icons, to choose one to draw. */
     private boolean gallery;
+    /** The page the theme is shared from, what is left out, and the file when there is one. */
+    private boolean sharing;
+    private final Set<ThemeFile.Piece> without = java.util.EnumSet.noneOf(ThemeFile.Piece.class);
+    private java.io.File shared;
+    private volatile boolean packing;
     /** What has been fetched outside the game, to be taken in on its own thread. */
     private final Queue<Runnable> inbox = new ConcurrentLinkedQueue<Runnable>();
     /** Said at the bottom for a while. */
@@ -216,6 +222,8 @@ final class StudioUi {
         menu = false;
         editor = null;
         gallery = false;
+        sharing = false;
+        shared = null;
         locked.removeIf(p -> p.part == null);
         keepPick();
     }
@@ -322,6 +330,7 @@ final class StudioUi {
 
     void pick(Pick p) {
         gallery = false;
+        sharing = false;
         if (p == null ? picked == null : p.equals(picked)) {
             return;
         }
@@ -892,7 +901,7 @@ final class StudioUi {
             return editor.key(ch, key, ctrl);
         }
         if (key == Keyboard.KEY_ESCAPE) {
-            boolean had = menu || picker != null || picked != null || gallery;
+            boolean had = menu || picker != null || picked != null || gallery || sharing;
             if (menu) {
                 menu = false;
             } else if (picker != null) {
@@ -1181,14 +1190,14 @@ final class StudioUi {
             });
         }
         int x = w - 8;
-        String[] words = {"Luk", "Prøv", "Gentag", "Fortryd"};
-        Runnable[] runs = {host::close, () -> host.tryOut(StudioScenes.stage(surface)), redo.isEmpty() ? null : this::redo,
+        String[] words = {"Luk", "Prøv", "Del", "Gentag", "Fortryd"};
+        Runnable[] runs = {host::close, () -> host.tryOut(StudioScenes.stage(surface)), mine() ? this::share : null, redo.isEmpty() ? null : this::redo,
                 undo.isEmpty() ? null : this::undo};
         for (int i = 0; i < words.length; i++) {
             x -= c.textWidth(Lang.t(words[i]));
             word(words[i], x, y, dim(), runs[i]);
             topWords.put(Lang.t(words[i]), new int[] {x, y});
-            x -= i == 1 ? 20 : 12;
+            x -= i == 2 ? 20 : 12;
         }
         if (menu) {
             menu();
@@ -1659,7 +1668,7 @@ final class StudioUi {
         back(b.x, b.y, b.w, b.h);
         c.rect(b.x, b.y, b.w, 1, line());
         int y = b.y + 5, x = b.x + b.w - 8;
-        String told = fetching ? "Henter billedet." : note();
+        String told = fetching ? "Henter billedet." : packing ? "Gemmer filen." : note();
         if (editor != null) {
             int[] at = editor.cell(mx, my);
             c.text(cut(Lang.t(told != null ? told : "Hver streg gemmes med det samme."), b.w - 60), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
@@ -1863,12 +1872,14 @@ final class StudioUi {
     // ---- what can be changed, on the right
 
     private void properties(Box b) {
-        String id = picker != null ? "colour" : picked != null ? "part" : gallery ? "gallery" : "surface";
+        String id = picker != null ? "colour" : picked != null ? "part" : sharing ? "share" : gallery ? "gallery" : "surface";
         begin(id, b);
         if (picker != null) {
             colour(picker, true);
         } else if (picked != null) {
             part();
+        } else if (sharing) {
+            sharing();
         } else if (gallery) {
             gallery();
         } else {
@@ -2128,6 +2139,118 @@ final class StudioUi {
             }
             host.folder(ThemeStore.folder());
         });
+    }
+
+    // ---- sharing it
+
+    void share() {
+        edit(null);
+        pick(null);
+        picker = null;
+        sharing = true;
+        tab = 2;
+    }
+
+    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder"};
+
+    private boolean has(ThemeFile.Piece p) {
+        switch (p) {
+            case COLOURS: return work.colours() > 0;
+            case PLACES: return work.layout.moved() > 0;
+            case ICONS: return !work.icons.isEmpty();
+            default: return !work.layout.images().isEmpty();
+        }
+    }
+
+    private void sharing() {
+        heading(Lang.t("Del temaet"));
+        c.text(cut(Lang.t("Lavet af"), 48), px, py + 4, dim());
+        String by = ThemeStore.now().author;
+        field(new Box(px + 52, py + 1, pw - 52, 13), "author", by.isEmpty() ? Lang.t("Valgfrit") : by, () -> {
+            String[] name = {by};
+            type("author", by, 32, s -> name[0] = s, () -> {
+                ThemeStore.author(name[0]);
+                work.author = ThemeStore.now().author;
+                shared = null;
+            }, () -> { });
+        });
+        py += LINE;
+        small("Tag med");
+        boolean some = false;
+        for (ThemeFile.Piece p : ThemeFile.Piece.values()) {
+            if (has(p)) {
+                boolean on = !without.contains(p);
+                some |= on;
+                toggle(Lang.t(PIECES[p.ordinal()]), on, false, () -> {
+                    if (!without.remove(p)) {
+                        without.add(p);
+                    }
+                    shared = null;
+                }, () -> { });
+            }
+        }
+        gap(4);
+        if (some) {
+            wide("Gem som fil", this::pack);
+        } else {
+            small("Der er ikke noget at dele.");
+        }
+        java.io.File f = shared;
+        if (f != null) {
+            gap(4);
+            c.text(cut(f.getName(), pw), px, py + 2, text());
+            py += 11;
+            small(ThemeFile.size(f.length()));
+            if (f.length() > 10L << 20) {
+                small("For stor til gratis Discord.");
+            }
+            wide("Vis filen", () -> host.folder(f));
+        }
+        wide("Tilbage", () -> sharing = false);
+    }
+
+    /** In the background, and after the pictures that are being saved are there. */
+    private void pack() {
+        if (packing) {
+            return;
+        }
+        packing = true;
+        shared = null;
+        save();
+        Theme t = work.copy(ThemeStore.nameOf(ThemeStore.current()));
+        t.author = ThemeStore.now().author;
+        Set<ThemeFile.Piece> what = java.util.EnumSet.allOf(ThemeFile.Piece.class);
+        for (ThemeFile.Piece p : without) {
+            if (has(p)) {
+                what.remove(p);
+            }
+        }
+        String theme = ThemeStore.current();
+        java.io.File to = ThemeStore.outbox();
+        Pictures.later(() -> {
+            try {
+                ThemeFile.write(t, what, to);
+                inbox.add(() -> {
+                    if (theme.equals(ThemeStore.current())) {
+                        shared = to;
+                        host.folder(to);
+                    }
+                });
+            } catch (Throwable e) { // also when there is no memory for it
+                System.err.println("[Theme Studio] Theme not shared: " + e);
+                inbox.add(() -> say(e instanceof ThemeFile.Bad ? e.getMessage() : "Filen kunne ikke gemmes."));
+            } finally {
+                packing = false;
+            }
+        });
+    }
+
+    boolean packing() {
+        return packing || !inbox.isEmpty();
+    }
+
+    java.io.File shared() {
+        return shared;
     }
 
     private void gallery() {

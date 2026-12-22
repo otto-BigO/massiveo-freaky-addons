@@ -51,6 +51,8 @@ final class HubUi {
     private Box hintAt;
     private int mouseX, mouseY;
     private int clipTop, clipBottom;
+    /** Where the page or the list that is being drawn is cut off. */
+    private Box clipped = new Box(0, 0, 0, 0);
     private String hint;
     private long now;
 
@@ -652,6 +654,9 @@ final class HubUi {
         if (r instanceof Hub.Colours) {
             return colours(c, (Hub.Colours) r, x, y, w);
         }
+        if (r instanceof Hub.Look) {
+            return look(c, (Hub.Look) r, x, y, w);
+        }
         if (r instanceof Hub.Items) {
             return items(c, (Hub.Items) r, x, y, w);
         }
@@ -769,6 +774,39 @@ final class HubUi {
         return ry - y + 3;
     }
 
+    private static final int LOOK_H = 88;
+    /** The window in the picture of a theme. */
+    private HubUi small;
+
+    private int look(HubCanvas c, Hub.Look r, int x, int y, int w) {
+        Theme t = r.theme.get();
+        if (t == null) {
+            return 0;
+        }
+        int ww = t.layout.get(Size.WINDOW_W), wh = t.layout.get(Size.WINDOW_H), top = y + 4;
+        float k = Math.min(LOOK_H / (float) wh, w * 0.62f / ww);
+        int pw = Math.round(ww * k), ph = Math.round(wh * k);
+        Box page = clipped;
+        int y0 = Math.max(top, page.y), y1 = Math.min(top + ph, page.y + page.h);
+        if (y1 > y0) {
+            if (small == null) {
+                small = new HubUi(() -> { });
+            }
+            t.during(() -> {
+                ZoomCanvas z = new ZoomCanvas(c, new Box(x, y0, pw, y1 - y0), Math.round(x / k), Math.round(top / k), k);
+                z.run(() -> small.sample(z, HubList.all().get(0), new Box(0, 0, ww, wh), now));
+            });
+            c.fade(shown);
+            clip(c, page.x, page.y, page.w, page.h);
+        }
+        int ty = top + 1;
+        for (String s : r.lines.get()) {
+            c.text(trim(c, s, w - pw - 12), x + pw + 12, ty, ty == top + 1 ? ThemeKey.TEXT.get() : ThemeKey.TEXT_DIM.get());
+            ty += 12;
+        }
+        return Math.max(ph, ty - top) + 10;
+    }
+
     private int colours(HubCanvas c, Hub.Colours r, int x, int y, int w) {
         int[] rgb = r.colours.get();
         int cols = 3, cw = w / cols;
@@ -866,6 +904,7 @@ final class HubUi {
     private void clip(HubCanvas c, int x, int y, int w, int h) {
         clipTop = y;
         clipBottom = y + h;
+        clipped = new Box(x, y, w, h);
         c.clip(x, y, w, h);
     }
 
