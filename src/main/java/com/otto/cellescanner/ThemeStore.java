@@ -226,7 +226,7 @@ final class ThemeStore {
     static void take(Theme t) throws IOException {
         String free = free(t);
         File from = new File(inbox(), "images"), to = new File(new File(dir, free), "images");
-        for (String name : t.layout.images()) {
+        for (String name : t.images()) {
             File f = new File(from, name + ".png");
             if (f.isFile()) { // else it is one of those that were here
                 Files.createDirectories(to.toPath());
@@ -314,7 +314,7 @@ final class ThemeStore {
             Theme t = ALL.get(id);
             icons(folder, t.icons, SAVED.get(id));
             SAVED.put(id, t.icons);
-            Pictures.keep(t.layout.images(), folder);
+            Pictures.keep(t.images(), folder);
             File tmp = new File(folder, "theme.json.tmp");
             OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8");
             try {

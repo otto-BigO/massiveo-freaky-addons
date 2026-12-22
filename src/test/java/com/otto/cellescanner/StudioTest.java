@@ -412,7 +412,7 @@ public class StudioTest {
         Random rng = new Random(7);
         int n = 0;
         for (Surface s : Surface.values()) {
-            if (s == Surface.SCREEN) {
+            if (s == Surface.SCREEN || s == Surface.SKY) {
                 continue;
             }
             fresh();
@@ -665,20 +665,34 @@ public class StudioTest {
         MassiveOsFreakyAddons.config = c;
         c.riskSeen = true;
         Lang.also("/assets/freakythemestudio/en.txt");
-        addon();
-        download();
-        names();
-        bubble();
-        snapping();
-        own();
-        layers();
-        themes();
-        standsAlone();
-        everyPart();
-        pictures(c);
-        PictureTest.all();
-        ShareTest.all();
-        anything();
+        String only = args.length > 1 ? args[1] : ""; // one part of it, so they can run side by side
+        if (only.isEmpty() || only.equals("window")) {
+            addon();
+            download();
+            names();
+            bubble();
+            snapping();
+            own();
+            layers();
+            themes();
+            standsAlone();
+            everyPart();
+        }
+        if (only.isEmpty() || only.equals("languages")) {
+            pictures(c);
+        }
+        if (only.isEmpty() || only.equals("pictures")) {
+            PictureTest.all();
+        }
+        if (only.isEmpty() || only.equals("sky")) {
+            SkyTest.all();
+        }
+        if (only.isEmpty() || only.equals("share")) {
+            ShareTest.all();
+        }
+        if (only.isEmpty() || only.equals("anything")) {
+            anything();
+        }
         System.out.println("all good");
     }
 }

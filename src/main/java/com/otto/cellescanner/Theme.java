@@ -31,6 +31,7 @@ final class Theme {
     Layout layout = new Layout();
     /** Icons of its own, by what they are for. Never changed, only made anew, so a copy can have the same. */
     Map<String, Icon> icons = Collections.emptyMap();
+    Sky sky = Sky.PLAIN;
     private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
 
     Theme(String name) {
@@ -46,6 +47,7 @@ final class Theme {
         live = all();
         Layout.live = layout.live();
         Icons.live = icons;
+        Sky.live = sky;
     }
 
     /** What is drawn in here is drawn with this one, and what comes after with the one that was on. */
@@ -53,6 +55,7 @@ final class Theme {
         int[] colours = live;
         Layout.Live places = Layout.live;
         Map<String, Icon> pictures = Icons.live;
+        Sky over = Sky.live;
         use();
         try {
             drawing.run();
@@ -60,6 +63,7 @@ final class Theme {
             live = colours;
             Layout.live = places;
             Icons.live = pictures;
+            Sky.live = over;
         }
     }
 
@@ -95,11 +99,11 @@ final class Theme {
     }
 
     boolean isStandard() {
-        return own.isEmpty() && layout.isStandard() && icons.isEmpty();
+        return own.isEmpty() && layout.isStandard() && icons.isEmpty() && sky.isPlain();
     }
 
     boolean sameLook(Theme t) {
-        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons));
+        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons)) && sky.equals(t.sky);
     }
 
     /** Looks like the other one from now on. The name stays. */
@@ -108,6 +112,7 @@ final class Theme {
         own.putAll(t.own);
         layout = t.layout.copy();
         icons = t.icons;
+        sky = t.sky;
     }
 
     /** Those pieces of the other one, in place of what this has of them. */
@@ -115,6 +120,9 @@ final class Theme {
         if (what.contains(ThemeFile.Piece.COLOURS)) {
             own.clear();
             own.putAll(t.own);
+        }
+        if (what.contains(ThemeFile.Piece.SKY)) {
+            sky = t.sky;
         }
         layout.take(t.layout, what);
         java.util.Set<String> mine = layout.icons();
@@ -137,6 +145,13 @@ final class Theme {
         t.author = author;
         t.take(this, what);
         return t;
+    }
+
+    /** Every picture it needs. */
+    java.util.Set<String> images() {
+        java.util.Set<String> all = layout.images();
+        all.addAll(sky.images());
+        return all;
     }
 
     /** How many it has of its own. */
@@ -166,6 +181,7 @@ final class Theme {
         t.own.putAll(own);
         t.layout = layout.copy();
         t.icons = icons;
+        t.sky = sky;
         return t;
     }
 
@@ -186,6 +202,9 @@ final class Theme {
         }
         if (!icons.isEmpty()) {
             o.add("icons", Icons.toJson(icons));
+        }
+        if (!sky.isPlain()) {
+            o.add("sky", sky.toJson());
         }
         return o;
     }
@@ -211,6 +230,7 @@ final class Theme {
                 }
             }
             t.layout = Layout.fromJson(o.get("layout"));
+            t.sky = Sky.fromJson(o.get("sky"));
             if (folder != null) {
                 t.icons = Icons.read(o.get("icons"), folder);
             }

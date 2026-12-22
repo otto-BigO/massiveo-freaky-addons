@@ -132,6 +132,7 @@ public class BotGameTest {
             scenarios.add(new MovedAbout());
             scenarios.add(new IconsAndPictures());
             scenarios.add(new FromAFriend());
+            scenarios.add(new OwnSky());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -2840,6 +2841,325 @@ public class BotGameTest {
                         : HubGl.loaded() < 1000000 ? "FAIL  the photo is not there"
                         : fps < before * 0.6 ? "FAIL  slow while it is looked at: " + fps + " frames, " + before + " before"
                         : "PASS  " + ThemeFile.size(size) + " made in " + packed + " ms, " + fps + " frames while looking at it, " + before + " before";
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Every kind of sky in the world: what is in the middle of the screen is held
+     * against what the Studio shows in that direction. Then the time, the rain,
+     * the frames, and the game's own sky again.
+     */
+    public static final class OwnSky extends Scenario {
+        private static final int[][] WAYS = {{0, 25}, {60, 50}, {130, 20}, {200, 35}, {290, 15}, {340, 70}};
+        private String was, wrong;
+        private int limit, distance, at, measured, worst;
+        private boolean hidden;
+        private float[] turned;
+        private final List<Sky> skies = new ArrayList<Sky>();
+        private final List<String> names = new ArrayList<String>();
+        private final Theme look = new Theme("Himmel-test");
+        private Sky unseen;
+        private long begun, longest, last, frames;
+        private final List<List<Long>> took = new ArrayList<List<Long>>();
+        private int timing = -1;
+        private float rainSeen = -1f;
+        private long timeSeen = -1;
+        private int part, start;
+        private long slowest;
+        private int[] bare;
+        private int covered;
+
+        String name() {
+            return "full: own sky";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 44, 90, -688, 46, 90, -686, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        /** Smooth, and not the same to the left as to the right. */
+        private static String photo(int w, int h, int with) {
+            int[] a = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    double u = 2 * Math.PI * x / w;
+                    a[y * w + x] = SkyLook.rgb((int) (128 + 100 * Math.sin(u)), (int) (128 + 100 * Math.cos(u)), (with + 200 * y / h) % 256);
+                }
+            }
+            return Pictures.add(new Film(new Img[] {new Img(w, h, a, true)}, 1000));
+        }
+
+        private void add(String name, Sky s) {
+            names.add(name);
+            skies.add(s.with(Sky.N.SUN, 0).with(Sky.N.MOON, 0).with(Sky.N.STARS, 0).with(Sky.N.CLOUDS, 0));
+        }
+
+        void begin(Minecraft mc) {
+            was = ThemeStore.current();
+            limit = mc.gameSettings.limitFramerate;
+            distance = mc.gameSettings.renderDistanceChunks;
+            hidden = mc.gameSettings.hideGUI;
+            mc.gameSettings.limitFramerate = 260;
+            org.lwjgl.opengl.Display.setVSyncEnabled(false);
+            mc.gameSettings.renderDistanceChunks = 8;
+            mc.gameSettings.hideGUI = true;
+            turned = new float[] {mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch};
+            String day = photo(4096, 2048, 20), night = photo(1024, 512, 50);
+            add("farver", Sky.PLAIN.with(Sky.Kind.COLOURS).with(Sky.Colour.TOP, 0x3B2A6B).with(Sky.Colour.EDGE, 0xF2A27C));
+            add("foto", Sky.PLAIN.with(Sky.Kind.PHOTO).with(Sky.Slot.DAY, day).with(Sky.N.TIMES, 2));
+            add("360", Sky.PLAIN.with(Sky.Kind.AROUND).with(Sky.Slot.DAY, day).with(Sky.N.TURN, 40));
+            add("360-nat", Sky.PLAIN.with(Sky.Kind.AROUND).with(Sky.Slot.DAY, day).with(Sky.Slot.NIGHT, night).with(Sky.N.TIME, 4));
+            Sky box = Sky.PLAIN.with(Sky.Kind.SIDES);
+            int n = 0;
+            for (Sky.Slot s : Sky.Slot.values()) {
+                box = s.side() ? box.with(s, photo(512, 512, 9 * n++)) : box;
+            }
+            add("6-sider", box);
+            unseen = Sky.PLAIN.with(Sky.Kind.AROUND).with(Sky.Slot.DAY, photo(4096, 2048, 60));
+            for (int i = 0; i < 6; i++) {
+                took.add(new ArrayList<Long>());
+            }
+            ThemeStore.use(ThemeStore.STANDARD);
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.gameSettings.limitFramerate = limit;
+            org.lwjgl.opengl.Display.setVSyncEnabled(mc.gameSettings.enableVsync);
+            mc.gameSettings.renderDistanceChunks = distance;
+            mc.gameSettings.hideGUI = hidden;
+            weather(mc, false);
+            if (turned != null) {
+                mc.thePlayer.rotationYaw = turned[0];
+                mc.thePlayer.rotationPitch = turned[1];
+            }
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 1900;
+        }
+
+        @SubscribeEvent
+        public void drawn(net.minecraftforge.client.event.RenderWorldLastEvent e) {
+            rainSeen = Minecraft.getMinecraft().theWorld.getRainStrength(1f);
+            timeSeen = Minecraft.getMinecraft().theWorld.getWorldTime() % 24000;
+        }
+
+        @SubscribeEvent
+        public void frame(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) {
+                begun = System.nanoTime();
+            } else {
+                // The screen says how many frames there can be at most, so it is the work in one that is
+                // measured, until the graphics card is done with it.
+                org.lwjgl.opengl.GL11.glFinish();
+                long now = System.nanoTime();
+                if (timing >= 0) {
+                    took.get(timing).add(now - begun);
+                }
+                longest = last == 0 ? 0 : Math.max(longest, now - last);
+                last = now;
+                frames++;
+            }
+        }
+
+        /** In ms. One slow frame here and there says nothing about the sky. */
+        private static double median(List<Long> l) {
+            java.util.Collections.sort(l);
+            return l.get(l.size() / 2) / 1e6;
+        }
+
+        private static void weather(Minecraft mc, final boolean rain) {
+            final WorldServer ws = mc.getIntegratedServer().worldServerForDimension(0);
+            mc.getIntegratedServer().addScheduledTask(new Runnable() {
+                public void run() {
+                    ws.getWorldInfo().setCleanWeatherTime(rain ? 0 : 100000);
+                    ws.getWorldInfo().setRainTime(100000);
+                    ws.getWorldInfo().setRaining(rain);
+                }
+            });
+        }
+
+        private void put(Sky s) {
+            look.sky = s;
+            look.use();
+        }
+
+        private static void face(Minecraft mc, int from, int up) {
+            mc.thePlayer.rotationYaw = mc.thePlayer.prevRotationYaw = from + 180;
+            mc.thePlayer.rotationPitch = mc.thePlayer.prevRotationPitch = -up;
+        }
+
+        private static int middle(Minecraft mc) {
+            java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(4);
+            mc.getFramebuffer().bindFramebuffer(false);
+            org.lwjgl.opengl.GL11.glReadPixels(mc.displayWidth / 2, mc.displayHeight / 2, 1, 1, org.lwjgl.opengl.GL11.GL_RGBA,
+                    org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+            mc.getFramebuffer().unbindFramebuffer();
+            return SkyLook.rgb(b.get(0) & 255, b.get(1) & 255, b.get(2) & 255);
+        }
+
+        /** 400 places on the screen. */
+        private static int[] grid(Minecraft mc) {
+            int[] all = new int[400];
+            java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(4);
+            mc.getFramebuffer().bindFramebuffer(false);
+            for (int i = 0; i < 400; i++) {
+                b.clear();
+                org.lwjgl.opengl.GL11.glReadPixels(mc.displayWidth * (i % 20) / 20 + 5, mc.displayHeight * (i / 20) / 20 + 5, 1, 1,
+                        org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+                all[i] = SkyLook.rgb(b.get(0) & 255, b.get(1) & 255, b.get(2) & 255);
+            }
+            mc.getFramebuffer().unbindFramebuffer();
+            return all;
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "himmel-" + name + (StudioAddon.open == null ? "-alene" : "") + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private void next(int t) {
+            part++;
+            start = t;
+        }
+
+        String tick(Minecraft mc, int t) {
+            int n = t - start;
+            if (part == 0) { // every kind, in every direction
+                if (n % 4 == 1) {
+                    if (at == skies.size() * WAYS.length) {
+                        next(t);
+                        return null;
+                    }
+                    put(skies.get(at / WAYS.length));
+                    face(mc, WAYS[at % WAYS.length][0], WAYS[at % WAYS.length][1]);
+                    frames = 0;
+                } else if (n % 4 == 0 && n > 0) {
+                    if (frames < 3) { // it was busy, and nobody has seen that way yet
+                        start += 4;
+                        return null;
+                    }
+                    int[] way = WAYS[at % WAYS.length];
+                    double y = Math.toRadians(way[0]), p = Math.toRadians(way[1]);
+                    if (SkyGl.look == null || mc.theWorld.provider.getSkyRenderer() == null) {
+                        return "FAIL  our sky is not there";
+                    }
+                    int want = SkyGl.look.at(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)), is = middle(mc), off = 0;
+                    for (int s = 0; s < 24; s += 8) {
+                        off = Math.max(off, Math.abs((want >> s & 255) - (is >> s & 255)));
+                    }
+                    worst = Math.max(worst, off);
+                    measured++;
+                    if (off > 14 && wrong == null) {
+                        wrong = names.get(at / WAYS.length) + " at " + way[0] + "/" + way[1] + " is " + Integer.toHexString(is) + ", the Studio says "
+                                + Integer.toHexString(want);
+                    }
+                    if (at % WAYS.length == 0) {
+                        shot(mc, names.get(at / WAYS.length));
+                    }
+                    at++;
+                }
+            } else if (part == 1) { // rain and time: only while it is drawn
+                if (n == 1) {
+                    weather(mc, true);
+                    put(Sky.PLAIN);
+                    face(mc, 270, 20);
+                } else if (n == 130) {
+                    if (rainSeen < 0.9f) {
+                        return "FAIL  it does not rain in the test: " + rainSeen;
+                    }
+                    shot(mc, "regn");
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.TIME, 3).with(Sky.N.CLOUDS, 60).with(Sky.Colour.CLOUDS, 0xFFB090).with(Sky.N.SUN, 200));
+                } else if (n == 140) {
+                    long now = mc.theWorld.getWorldTime() % 24000;
+                    if (rainSeen != 0f || timeSeen != 12700) {
+                        return "FAIL  drawn with rain " + rainSeen + " at " + timeSeen;
+                    }
+                    if (mc.theWorld.getRainStrength(1f) < 0.9f || Math.abs(now - 6000) > 200) {
+                        return "FAIL  the bots see it: rain " + mc.theWorld.getRainStrength(1f) + " at " + now;
+                    }
+                    shot(mc, "aften");
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.TIME, 4).with(Sky.N.STARS, 200).with(Sky.N.MOON, 200));
+                    face(mc, 270, 60);
+                } else if (n == 146) {
+                    shot(mc, "nat");
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.TIME, 2).with(Sky.N.CLOUDS, 0));
+                } else if (n == 150) {
+                    bare = grid(mc);
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.TIME, 2).with(Sky.Slot.CLOUDS, photo(256, 256, 0)).with(Sky.N.HEIGHT, 110)); // one without holes in it
+                } else if (n == 154) {
+                    shot(mc, "egne-skyer");
+                    int[] with = grid(mc);
+                    for (int i = 0; i < with.length; i++) {
+                        int most = 0;
+                        for (int s = 0; s < 24; s += 8) {
+                            most = Math.max(most, Math.abs((with[i] >> s & 255) - (bare[i] >> s & 255)));
+                        }
+                        covered += most > 12 ? 1 : 0;
+                    }
+                    if (covered < 300) {
+                        return "FAIL  no clouds of our own: " + covered + " of " + with.length;
+                    }
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.TIME, 2).with(Sky.Colour.CLOUDS, 0xFF80A0).with(Sky.N.HEIGHT, 110));
+                } else if (n == 158) {
+                    shot(mc, "skyer");
+                    put(Sky.PLAIN.with(Sky.N.DRY, 1).with(Sky.N.FOG, 30).with(Sky.Colour.FOG, 0xC08060));
+                    face(mc, 270, -40);
+                } else if (n == 160) {
+                    shot(mc, "taage");
+                    weather(mc, false);
+                    ThemeStore.use(ThemeStore.STANDARD);
+                    longest = 0;
+                    put(unseen); // so it has to go to the graphics card first
+                } else if (n == 164) {
+                    slowest = longest;
+                    ThemeStore.use(ThemeStore.STANDARD);
+                } else if (n == 168 && (mc.theWorld.provider.getSkyRenderer() != null || mc.theWorld.provider.getCloudRenderer() != null)) {
+                    return "FAIL  the game does not have its own sky back";
+                } else if (n == 270) {
+                    next(t);
+                }
+            } else { // on and off by turns
+                int turn = (n - 1) / 5, in = (n - 1) % 5, on = turn % 6; // the game's own, and every kind
+                if (turn == 192) { // often, so a computer that gets slower on the way is as slow for all of them
+                    double off = median(took.get(0)), loss = 0, more = 0;
+                    StringBuilder each = new StringBuilder();
+                    for (int i = 1; i < 6; i++) {
+                        double with = median(took.get(i));
+                        loss = Math.max(loss, 100 * (1 - off / with));
+                        more = Math.max(more, with - off);
+                        each.append(String.format(java.util.Locale.ROOT, ", %s %.2f", names.get(i - 1), with));
+                    }
+                    int error = org.lwjgl.opengl.GL11.glGetError();
+                    // There is next to nothing else to draw here, so in % it looks like more than it is:
+                    // 0.15 ms is under 2% where there are 120 frames a second.
+                    String all = String.format(java.util.Locale.ROOT, "%d directions, at most %d of 255 from the Studio, ms for a frame: without %.2f%s, at most %.1f%% lost, longest frame when put on %d ms",
+                            measured, worst, off, each, loss, slowest / 1000000);
+                    return wrong != null ? "FAIL  " + wrong + "; " + all : error != 0 ? "FAIL  GL error " + error : more > 0.15 ? "FAIL  " + all : "PASS  " + all;
+                }
+                if (in == 0) {
+                    face(mc, 270, 20);
+                    if (on > 0) { // with the sun and the clouds the game has too
+                        put(skies.get(on - 1).with(Sky.N.SUN, 100).with(Sky.N.MOON, 100).with(Sky.N.STARS, 100).with(Sky.N.CLOUDS, 100));
+                    } else {
+                        ThemeStore.use(ThemeStore.STANDARD);
+                    }
+                } else if (in == 1) {
+                    timing = on;
+                } else if (in == 4) {
+                    timing = -1;
+                }
             }
             return null;
         }

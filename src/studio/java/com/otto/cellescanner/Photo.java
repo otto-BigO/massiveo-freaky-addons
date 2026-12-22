@@ -31,6 +31,9 @@ final class Photo {
     /** The most pixels in all the frames of a moving one. */
     private static final int MOVING = 4000000, MOVING_SIDE = 640;
 
+    /** For what is inside a box. The sky is the one that is larger. */
+    private static final int USUAL = 2048;
+
     private Photo() {
     }
 
@@ -39,24 +42,29 @@ final class Photo {
     }
 
     static Film read(File f) throws IOException {
+        return read(f, USUAL);
+    }
+
+    /** @param side no use for more pixels than this along a side */
+    static Film read(File f, int side) throws IOException {
         if (!f.isFile() || f.length() > LARGEST_FILE) {
             throw new IOException("Filen er for stor.");
         }
         try {
-            return open(f, turn(f));
+            return open(f, turn(f), side);
         } catch (IOException | RuntimeException e) {
             if (!mac() || "Filen er for stor.".equals(e.getMessage())) {
                 throw e instanceof IOException ? (IOException) e : new IOException(e);
             }
             File jpg = File.createTempFile("massiveo", ".jpg");
             try { // what a phone makes, which Java cannot read but the Mac can
-                Process p = new ProcessBuilder("sips", "-Z", "" + Pictures.SIDE, "-s", "format", "jpeg", f.getPath(), "--out", jpg.getPath())
+                Process p = new ProcessBuilder("sips", "-Z", "" + side, "-s", "format", "jpeg", f.getPath(), "--out", jpg.getPath())
                         .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
                 if (!p.waitFor(30, TimeUnit.SECONDS)) {
                     p.destroy();
                     throw new IOException("Kan ikke læse billedet.");
                 }
-                return open(jpg, turn(jpg));
+                return open(jpg, turn(jpg), side);
             } catch (InterruptedException stopped) {
                 throw new IOException(stopped);
             } finally {
@@ -75,10 +83,10 @@ final class Photo {
         Graphics2D g = b.createGraphics();
         g.drawImage(image, 0, 0, null);
         g.dispose();
-        return new Film(new Img[] {fit(img(b), Pictures.SIDE)}, 1000);
+        return new Film(new Img[] {fit(img(b), USUAL)}, 1000);
     }
 
-    static Film open(File f, int turn) throws IOException {
+    static Film open(File f, int turn, int side) throws IOException {
         ImageInputStream in = ImageIO.createImageInputStream(f);
         if (in == null) {
             throw new IOException("Kan ikke læse billedet.");
@@ -100,11 +108,11 @@ final class Photo {
                     return moving(r);
                 }
                 ImageReadParam how = r.getDefaultReadParam();
-                int skip = (int) Math.ceil(Math.sqrt((double) w * h / AT_ONCE));
+                int skip = (int) Math.ceil(Math.sqrt((double) w * h / Math.max(AT_ONCE, side > USUAL ? 2 * AT_ONCE : 0)));
                 if (skip > 1) {
                     how.setSourceSubsampling(skip, skip, 0, 0);
                 }
-                return new Film(new Img[] {turned(fit(img(r.read(0, how)), Pictures.SIDE), turn)}, 1000);
+                return new Film(new Img[] {turned(fit(img(r.read(0, how)), side), turn)}, 1000);
             } finally {
                 r.dispose();
             }
@@ -119,7 +127,8 @@ final class Photo {
     }
 
     private static Img fit(Img i, int side) {
-        double k = Math.min(1.0, Math.min(side / (double) Math.max(i.w, i.h), Math.sqrt(Pictures.PIXELS / ((double) i.w * i.h))));
+        int most = side > USUAL ? Pictures.PIXELS : 6000000;
+        double k = Math.min(1.0, Math.min(side / (double) Math.max(i.w, i.h), Math.sqrt(most / ((double) i.w * i.h))));
         return i.sized(Math.max(1, (int) (i.w * k)), Math.max(1, (int) (i.h * k)));
     }
 

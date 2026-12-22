@@ -82,6 +82,8 @@ final class ShareTest {
         t.layout.put(Part.WINDOW_CARD, new Cover(Pictures.add(new Film(new Img[] {colours(320, 200, 4)}, 1000))).with(Cover.BLUR, 3).with(Cover.DIM, 40));
         Icon i = Icon.of(16, colours(16, 16, 5).argb).more(0).with(Icon.State.HOVER, 1, colours(16, 16, 6).argb).accent(0x112233).speed(90);
         t.icon("auto-mine", i);
+        t.sky = Sky.PLAIN.with(Sky.Kind.PHOTO).with(Sky.Slot.DAY, Pictures.add(new Film(new Img[] {colours(300, 150, 8)}, 1000))).with(Sky.N.STARS, 0)
+                .with(Sky.Colour.FOG, 1234);
         t.icon("egen-1", Icon.of(32, colours(32, 32, 7).argb));
         return t;
     }
@@ -123,14 +125,14 @@ final class ShareTest {
         ThemeOpen.got(ThemeFile.read(file, ThemeStore.inbox()));
         need(ThemeStore.current().equals(own) && ThemeStore.now().get(ThemeKey.ACCENT) == GREEN, "nothing is changed by looking");
         need(ThemeOpen.look().sameLook(was) && !ThemeOpen.partial() && ThemeOpen.moves(), "it is shown as it is");
-        check(ThemeOpen.about().subList(0, 6).equals(Arrays.asList("Nat", "af Otto", "3 farver", "6 ting flyttet", "2 ikoner", "2 billeder")), "it says what is in it: " + ThemeOpen.about());
+        check(ThemeOpen.about().subList(0, 7).equals(Arrays.asList("Nat", "af Otto", "3 farver", "6 ting flyttet", "2 ikoner", "3 billeder", "egen himmel")), "it says what is in it: " + ThemeOpen.about());
         ThemeOpen.take();
         check(ThemeStore.ids().size() == 3 && ThemeStore.current().equals("nat-2") && ThemeStore.nameOf("nat-2").equals("Nat 2"), "one with the same name is not written over");
         check(!ThemeStore.inbox().exists() && !ThemeOpen.waiting(), "nothing is left lying about");
         Pictures.settle();
         ThemeStore.init(friend); // the game is started again
         need(ThemeStore.now().sameLook(was) && ThemeStore.now().author.equals("Otto"), "the same after a restart");
-        for (String s : was.layout.images()) {
+        for (String s : was.images()) {
             Film a = Pictures.read(new File(mine, "massiveo_themes/nat/images/" + s + ".png"), s), b = Pictures.read(new File(ThemeStore.folder(), "images/" + s + ".png"), s);
             need(a.frames.length == b.frames.length && a.ms == b.ms, "as many frames");
             for (int i = 0; i < a.frames.length; i++) {
@@ -173,6 +175,7 @@ final class ShareTest {
             need(t.icons.containsKey("fast-mine") && t.icons.containsKey("auto-mine") == icons && t.icons.containsKey("egen-1") == (icons || places), p + ": icons " + t.icons.keySet());
             need(t.layout.get(Part.LIST_ICON).shown == icons, p + ": the icons are shown");
             need(t.layout.images().size() == (p == ThemeFile.Piece.PICTURES ? 2 : 0), p + ": pictures");
+            need(p == ThemeFile.Piece.SKY ? t.sky.equals(all.sky) && t.images().size() == 1 : t.sky.isPlain(), p + ": sky");
             ThemeOpen.flipOver();
             need(ThemeOpen.look().get(ThemeKey.TEXT) != PALE && !ThemeOpen.look().icons.containsKey("fast-mine"), p + ": by itself");
             ThemeOpen.flipOver();

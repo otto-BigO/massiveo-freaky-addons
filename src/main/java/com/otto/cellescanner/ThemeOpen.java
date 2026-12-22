@@ -148,7 +148,10 @@ final class ThemeOpen {
         many(l, t.colours(), "farve", "farver");
         many(l, t.layout.moved(), "ting flyttet", "ting flyttet");
         many(l, t.icons.size(), "ikon", "ikoner");
-        many(l, t.layout.images().size(), "billede", "billeder");
+        many(l, t.images().size(), "billede", "billeder");
+        if (!t.sky.isPlain()) {
+            l.add(Lang.t("egen himmel"));
+        }
         l.add(ThemeFile.size(f.size));
         return l;
     }

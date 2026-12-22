@@ -958,3 +958,4 @@ ikoner => icons
 billede => picture
 billeder => pictures
 Vent => Wait
+egen himmel => own sky

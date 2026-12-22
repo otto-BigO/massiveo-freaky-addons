@@ -1,5 +1,6 @@
 # What everything that can be changed is called in the Studio: id = Danish = English
 surface:screen = Skærmen = The screen
+surface:sky = Himmel = Sky
 surface:window = Menuen = The menu
 surface:head = Menu: toppen = Menu: top
 surface:listrow = Menu: liste = Menu: list

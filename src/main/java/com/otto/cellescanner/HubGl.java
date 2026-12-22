@@ -102,7 +102,15 @@ final class HubGl implements HubCanvas {
         return n;
     }
 
-    private static void bind(Img i) {
+    /** One that will not be drawn again. @param i null and those that are not up there are fine */
+    static void forget(Img i) {
+        Texture t = i == null ? null : UP.remove(i);
+        if (t != null) {
+            TextureUtil.deleteTexture(t.id);
+        }
+    }
+
+    static void bind(Img i) {
         Texture t = UP.get(i);
         if (t == null) {
             t = new Texture();

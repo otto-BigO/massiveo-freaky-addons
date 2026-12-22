@@ -211,6 +211,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(new AntiAfk());
         MinecraftForge.EVENT_BUS.register(new Esp());
         MinecraftForge.EVENT_BUS.register(new EspCape());
+        MinecraftForge.EVENT_BUS.register(new SkyGl());
         MinecraftForge.EVENT_BUS.register(new OtherEsp());
         MinecraftForge.EVENT_BUS.register(new PlayerEsp());
         MinecraftForge.EVENT_BUS.register(BlockEsp.INSTANCE);

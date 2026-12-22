@@ -379,7 +379,7 @@ final class Layout {
                 boolean whole = kind == Part.Kind.TEXT || kind == Part.Kind.BOX || kind == Part.Kind.PICTURE && cover != null
                         || kind == Part.Kind.ICON && Icons.named(icon);
                 for (Surface s : Surface.values()) {
-                    if (s.id.equals(on) && whole) {
+                    if (s.id.equals(on) && whole && s != Surface.SKY) {
                         l.add(new Own(s, kind, Place.read(j, PLAIN), kind == Part.Kind.PICTURE ? cover : null,
                                 kind == Part.Kind.ICON ? icon : null));
                     }

@@ -3,6 +3,8 @@ package com.otto.cellescanner;
 /** Something parts are put on. The names are what a text on it can be written with, as {name}; {kl} works on all. */
 enum Surface {
     SCREEN("screen", 0, 0),
+    /** Nothing can be put on it. It is made of a {@link Sky}. */
+    SKY("sky", 0, 0),
     WINDOW("window", 0, 0),
     HEAD("head", 0, 0),
     LIST_ROW("listrow", 0, 0, "navn"),

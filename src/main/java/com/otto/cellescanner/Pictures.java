@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 final class Pictures {
 
     /** The most there may be in one, counted before it is unpacked. */
-    static final int SIDE = 2048, FRAMES = 120, PIXELS = 6000000;
+    static final int SIDE = 4096, FRAMES = 120, PIXELS = 4096 * 2048;
     private static final Pattern NAME = Pattern.compile("[0-9a-f]{16}(?:-(\\d{1,3})-(\\d{2,4}))?");
     /** A file that was not there is looked for again after this long. */
     private static final long AGAIN = 5000;

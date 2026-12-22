@@ -176,6 +176,7 @@ final class StudioUi {
     private final Set<String> openGroups = new HashSet<String>();
     private int tab;
 
+    final SkyPage sky = new SkyPage(this);
     /** The icon that is being drawn, in place of the canvas. */
     IconEditor editor;
     /** All the icons, to choose one to draw. */
@@ -385,9 +386,14 @@ final class StudioUi {
 
     /** Somebody chooses a picture, and this is what is done with it. */
     void want(Consumer<Film> then) {
+        want(2048, then);
+    }
+
+    /** @param side no use for more pixels than this along a side */
+    void want(int side, Consumer<Film> then) {
         fetch(() -> {
             java.io.File f = host.file();
-            return f == null ? null : Photo.read(f);
+            return f == null ? null : Photo.read(f, side);
         }, null, then);
     }
 
@@ -440,6 +446,8 @@ final class StudioUi {
         fetch(host::copied, "Du har ikke kopieret et billede.", f -> {
             if (editor != null) {
                 editor.start(IconEditor.from(f.frames[0], 32));
+            } else if (surface == Surface.SKY) {
+                sky.pasted(f);
             } else if (p != null && p.part != null && p.part.canCover()) {
                 cover(p.part, f);
             } else if (p != null && p.equals(picked) && kind(p) == Part.Kind.PICTURE) {
@@ -466,7 +474,7 @@ final class StudioUi {
     }
 
     private void addPicture(Film f) {
-        if (surface == Surface.SCREEN) {
+        if (!onIt()) {
             return;
         }
         Box on = canvasBox();
@@ -475,6 +483,11 @@ final class StudioUi {
         int wide = Math.max(8, Math.round(i.w * k)), high = Math.max(8, Math.round(i.h * k));
         addOwn(new Layout.Own(surface, Part.Kind.PICTURE, new Place(Place.Side.LEFT, Math.max(0, (on.w - wide) / 2), Place.Edge.TOP,
                 Math.max(0, (on.h - high) / 2), wide, high), new Cover(Pictures.add(f)), null));
+    }
+
+    /** Whether something can be put on it. */
+    private boolean onIt() {
+        return surface != Surface.SCREEN && surface != Surface.SKY;
     }
 
     /** One more icon of somebody's own, to be drawn right away. */
@@ -872,7 +885,7 @@ final class StudioUi {
                 return;
             }
         }
-        if (editor == null && view.has(x, y)) {
+        if (editor == null && surface != Surface.SKY && view.has(x, y)) {
             zoomBy = Math.max(-8, Math.min(12, zoomBy + n));
         }
     }
@@ -1048,6 +1061,8 @@ final class StudioUi {
             Box v = new Box(wide ? LEFT_W : 0, TOP, w - (wide ? LEFT_W : 0) - side, h - TOP - FOOT);
             if (editor != null) {
                 drawing(v);
+            } else if (surface == Surface.SKY) {
+                outside(v);
             } else {
                 canvas(v, wasOver);
             }
@@ -1355,6 +1370,17 @@ final class StudioUi {
         c.clip(v.x, v.y, v.w, v.h);
         editor.canvas(v);
         c.unclip();
+    }
+
+    private void outside(Box v) {
+        view = v;
+        seen = Collections.emptyList();
+        sky.draw(c, v, hold != null);
+        spots.add(new Spot(view, (x, y) -> {
+            stopTyping(true);
+            menu = false;
+            hold = sky.around(x, y, view.h);
+        }));
     }
 
     private void canvas(Box v, Pick wasOver) {
@@ -1678,6 +1704,12 @@ final class StudioUi {
             }
             return;
         }
+        if (surface == Surface.SKY) {
+            x -= c.textWidth(Lang.t(sky.time()));
+            word(sky.time(), x, y, dim(), work.sky.get(Sky.N.TIME) > 0 ? null : sky::nextTime);
+            c.text(cut(Lang.t(told != null ? told : "Træk for at se dig omkring."), x - b.x - 18), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
+            return;
+        }
         String much = Math.round(zoom.k * 100) + "%";
         x -= 6;
         word("+", x, y, dim(), () -> zoomBy = Math.min(12, zoomBy + 1));
@@ -1747,7 +1779,7 @@ final class StudioUi {
 
     private void layerList(Box b, boolean title) {
         b = titled("Lag", b, title);
-        boolean can = surface != Surface.SCREEN;
+        boolean can = onIt();
         if (can) {
             Box foot = new Box(b.x, b.y + b.h - 28, b.w, 28);
             c.rect(foot.x, foot.y, foot.w, 1, line());
@@ -1919,7 +1951,7 @@ final class StudioUi {
         int x = setting(name, 54, changed, reset);
         step(new Box(x, py + 1, 11, 13), "-", () -> set.accept(Math.max(least, is - 1)));
         step(new Box(x + 43, py + 1, 11, 13), "+", () -> set.accept(Math.min(most, is + 1)));
-        field(new Box(x + 12, py + 1, 30, 13), id, is == 0 && (id.equals("w") || id.equals("h")) && !name.equals(Lang.t("Luft til højre")) && !name.equals(Lang.t("Luft i bunden"))
+        field(new Box(x + 12, py + 1, 30, 13), id, is == 0 && (id.equals("sky-times") || (id.equals("w") || id.equals("h")) && !name.equals(Lang.t("Luft til højre")) && !name.equals(Lang.t("Luft i bunden")))
                 ? "Auto" : "" + is, () -> {
             String[] now = {"" + is};
             type(id, now[0], 4, s -> now[0] = s, () -> {
@@ -1996,7 +2028,23 @@ final class StudioUi {
         py += LINE + 1;
     }
 
-    private void swatch(String name, int argb, boolean changed, Runnable open, Runnable reset) {
+    /** A picture that can be there: how it looks, or a plus. */
+    void slot(String name, Img is, boolean there, Runnable choose, Runnable remove) {
+        int x = setting(name, 24, there, remove);
+        Box b = new Box(x, py + 1, 24, 13), all = new Box(px, py, x + 24 - px, LINE);
+        c.rect(b.x, b.y, b.w, b.h, over(all) ? ThemeKey.BUTTON_HOVER.get() : ThemeKey.BUTTON.get());
+        if (is != null) {
+            float k = Math.min(b.w / (float) is.w, b.h / (float) is.h);
+            int w = Math.max(1, Math.round(is.w * k)), h = Math.max(1, Math.round(is.h * k));
+            c.image(is, 0, 0, is.w, is.h, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h, -1);
+        } else if (!there) {
+            c.text("+", b.x + 10, b.y + 3, text());
+        }
+        button(all, choose);
+        py += LINE;
+    }
+
+    void swatch(String name, int argb, boolean changed, Runnable open, Runnable reset) {
         int x = setting(name, 24, changed, reset);
         Box b = new Box(x, py + 2, 24, 11);
         Sheet.frame(c, b.x, b.y, b.w, b.h, over(b) ? text() : line());
@@ -2039,6 +2087,10 @@ final class StudioUi {
     }
 
     private void surfaceSettings() {
+        if (surface == Surface.SKY) {
+            sky.settings();
+            return;
+        }
         heading(StudioNames.of(surface));
         List<Size> sizes = StudioNames.sizes(surface);
         if (!all) {
@@ -2130,8 +2182,12 @@ final class StudioUi {
     }
 
     private void loose(Consumer<Film> then) {
+        loose(2048, then);
+    }
+
+    void loose(int side, Consumer<Film> then) {
         for (java.io.File f : loose()) {
-            line(f.getName(), false, () -> fetch(() -> Photo.read(f), null, then));
+            line(f.getName(), false, () -> fetch(() -> Photo.read(f, side), null, then));
         }
         wide("Åbn mappe", () -> {
             if (!mine()) {
@@ -2151,13 +2207,14 @@ final class StudioUi {
         tab = 2;
     }
 
-    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder"};
+    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel"};
 
     private boolean has(ThemeFile.Piece p) {
         switch (p) {
             case COLOURS: return work.colours() > 0;
             case PLACES: return work.layout.moved() > 0;
             case ICONS: return !work.icons.isEmpty();
+            case SKY: return !work.sky.isPlain();
             default: return !work.layout.images().isEmpty();
         }
     }
@@ -2551,7 +2608,7 @@ final class StudioUi {
 
     // ---- choosing a colour
 
-    private void choose(String title, java.util.function.IntSupplier get, IntConsumer set, Runnable reset, boolean alpha, boolean none, int without) {
+    void choose(String title, java.util.function.IntSupplier get, IntConsumer set, Runnable reset, boolean alpha, boolean none, int without) {
         picker = new Picker();
         picker.title = title;
         picker.get = get;

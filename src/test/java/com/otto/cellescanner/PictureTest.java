@@ -229,7 +229,7 @@ final class PictureTest {
             Files.write(bad.toPath(), rng.nextInt(4) == 0 ? Arrays.copyOf(c, rng.nextInt(c.length)) : c);
             read += refused(bad, false) ? 0 : 1;
             try {
-                Photo.open(bad, Photo.turn(bad));
+                Photo.open(bad, Photo.turn(bad), 2048);
                 photos++;
             } catch (IOException | RuntimeException no) {
                 // which is what read makes a message of

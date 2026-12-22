@@ -777,6 +777,7 @@ final class HubUi {
     private static final int LOOK_H = 88;
     /** The window in the picture of a theme. */
     private HubUi small;
+    private final SkyView sky = new SkyView();
 
     private int look(HubCanvas c, Hub.Look r, int x, int y, int w) {
         Theme t = r.theme.get();
@@ -784,8 +785,18 @@ final class HubUi {
             return 0;
         }
         int ww = t.layout.get(Size.WINDOW_W), wh = t.layout.get(Size.WINDOW_H), top = y + 4;
+        boolean outside = !t.sky.isPlain();
+        int pw, ph = LOOK_H;
         float k = Math.min(LOOK_H / (float) wh, w * 0.62f / ww);
-        int pw = Math.round(ww * k), ph = Math.round(wh * k);
+        if (outside) { // the sky fills it, and the window is in front
+            pw = Math.min(156, Math.round(w * 0.62f));
+            k = Math.min(ph * 0.62f / wh, pw * 0.8f / ww);
+        } else {
+            pw = Math.round(ww * k);
+            ph = Math.round(wh * k);
+        }
+        float scale = k;
+        int wx = outside ? x + (pw - Math.round(ww * k)) / 2 : x, wy = outside ? top + ph - Math.round(wh * k) : top;
         Box page = clipped;
         int y0 = Math.max(top, page.y), y1 = Math.min(top + ph, page.y + page.h);
         if (y1 > y0) {
@@ -793,7 +804,12 @@ final class HubUi {
                 small = new HubUi(() -> { });
             }
             t.during(() -> {
-                ZoomCanvas z = new ZoomCanvas(c, new Box(x, y0, pw, y1 - y0), Math.round(x / k), Math.round(top / k), k);
+                if (outside) {
+                    Img i = sky.get(t.sky, pw * 2, LOOK_H * 2, 0f, 24f, 3000);
+                    clip(c, x, y0, pw, y1 - y0);
+                    c.image(i, 0, 0, i.w, i.h, x, top, pw, LOOK_H, -1);
+                }
+                ZoomCanvas z = new ZoomCanvas(c, new Box(x, y0, pw, y1 - y0), Math.round(wx / scale), Math.round(wy / scale), scale);
                 z.run(() -> small.sample(z, HubList.all().get(0), new Box(0, 0, ww, wh), now));
             });
             c.fade(shown);

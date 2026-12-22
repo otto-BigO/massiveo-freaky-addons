@@ -39,7 +39,7 @@ final class ThemeFile {
     }
 
     /** What a theme is made of, so somebody can share only some of it. */
-    enum Piece { COLOURS, PLACES, ICONS, PICTURES }
+    enum Piece { COLOURS, PLACES, ICONS, PICTURES, SKY }
 
     static final String END = ".freaky";
     static final String LARGE = "Filen er for stor.", BROKEN = "Filen er i stykker.", OTHER = "Det er ikke et tema.",
@@ -180,7 +180,7 @@ final class ThemeFile {
             if (icons != null && icons.isJsonObject() && icons.getAsJsonObject().entrySet().size() != t.icons.size()) {
                 throw new Bad(BROKEN);
             }
-            Set<String> images = t.layout.images();
+            Set<String> images = t.images();
             for (String s : images) {
                 if (!seen.contains("images/" + s + ".png")) {
                     throw new Bad(BROKEN);
@@ -325,7 +325,7 @@ final class ThemeFile {
                     e.getValue().write(one);
                     put(z, "icons/" + e.getKey() + ".png", pixels(Files.readAllBytes(one.toPath())));
                 }
-                for (String name : t.layout.images()) {
+                for (String name : t.images()) {
                     File f = Pictures.find(name);
                     if (f == null) {
                         throw new Bad(GONE);

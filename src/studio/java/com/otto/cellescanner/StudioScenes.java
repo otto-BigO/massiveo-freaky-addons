@@ -115,6 +115,8 @@ final class StudioScenes {
             case DEBUG:
                 return put(CelleHud.debug(c, "FPS: 144 (6.9 ms)", Lang.t("Hukommelse: 1024 / 4096 MB"), Lang.t("Ting i verden: 42")),
                         Size.DEBUG_W.get(), 0);
+            case SKY: // is no box, and is drawn by SkyPage
+                return new Box(0, 0, 1, 1);
             default:
                 return screen(c, much, small ? new Box(0, 0, 384, 202) : new Box(0, 0, 427, 240));
         }
