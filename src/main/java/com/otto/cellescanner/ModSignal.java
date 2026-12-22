@@ -276,7 +276,7 @@ final class ModSignal {
             // Over the name, and over the hearts when they are there, so nothing covers anything.
             boolean hearts = c.heartsEnabled && p.getDistanceToEntity(view) <= c.heartsRange;
             tag(mc, p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - cx,
-                    PlayerEsp.nameTop(p, pt) - cy + (hearts ? 0.42 : 0.12),
+                    PlayerEsp.nameTop(p, pt) - cy + over(hearts),
                     p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz);
         }
     }
@@ -324,5 +324,10 @@ final class ModSignal {
             GlStateManager.color(1f, 1f, 1f, 1f);
             GlStateManager.popMatrix();
         }
+    }
+
+    /** How far over the name the mark stands: over the hearts, however large the theme has them. */
+    static double over(boolean hearts) {
+        return hearts ? 0.12 + 0.3 * Marks.size(Mark.HEARTS) : 0.12;
     }
 }

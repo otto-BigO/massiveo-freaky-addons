@@ -5,6 +5,8 @@ enum Surface {
     SCREEN("screen", 0, 0),
     /** Nothing can be put on it. It is made of a {@link Sky}. */
     SKY("sky", 0, 0),
+    /** The same. It is made of {@link Marks}. */
+    WORLD("world", 0, 0),
     WINDOW("window", 0, 0),
     HEAD("head", 0, 0),
     LIST_ROW("listrow", 0, 0, "navn"),
@@ -19,6 +21,11 @@ enum Surface {
     ITEMS("items", 4, 4),
     PVP("pvp", 3, 4, "titel", "timer"),
     DEBUG("debug", 6, 5, "titel", "fps", "hukommelse", "ting");
+
+    /** Whether parts can be put on it at all. */
+    boolean holds() {
+        return this != SKY && this != WORLD;
+    }
 
     final String id;
     /** The room to the right of and under what is on it, when it is as large as that. */

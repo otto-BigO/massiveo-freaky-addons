@@ -1,6 +1,7 @@
 # What everything that can be changed is called in the Studio: id = Danish = English
 surface:screen = Skærmen = The screen
 surface:sky = Himmel = Sky
+surface:world = Verden = World
 surface:window = Menuen = The menu
 surface:head = Menu: toppen = Menu: top
 surface:listrow = Menu: liste = Menu: list
@@ -112,6 +113,45 @@ size:items.line = Linjehøjde = Line height
 size:pvp.line = Linjehøjde = Line height
 size:debug.w = Mindst bred = Min. width
 
+# What is drawn in the world
+mark:route = Rute: Gå til celle = Route: walk to cell
+mark:route-follow = Rute: Auto Følg = Route: Auto Follow
+mark:route-mine = Rute: Auto Mine = Route: Auto Mine
+mark:mine = Minen = The mine
+mark:mine-layer = Laget, der graves = Layer being dug
+mark:mine-goal = Næste blok = Next block
+mark:mine-dig = Graver nu = Digging now
+mark:mine-iron = Jern = Iron
+mark:mine-shop = Butik-skilt = Shop sign
+mark:mine-bin = Skralde-skilt = Bin sign
+mark:mine-drop = Plads til jern = Place for iron
+mark:mine-given-up = Opgivet blok = Given up block
+mark:friend = Ven = Friend
+mark:staff = Vagt = Staff
+mark:other = Andre spillere = Other players
+mark:player-line = Streg til spiller = Line to player
+mark:player-arrow = Pil i kanten = Edge arrow
+mark:name = Navneskilt = Name tag
+mark:hearts = Hjerter = Hearts
+mark:mobs = Mobs = Mobs
+mark:animals = Dyr = Animals
+mark:items = Ting på jorden = Dropped items
+mark:blocks = Blok ESP = Block ESP
+mark:block-line = Streg til blok = Line to block
+mark:block-label = Mærkat på blok = Block label
+mark:celle-free = Celle til salg = Cell for sale
+mark:celle-sold = Celle solgt = Cell sold
+mark:celle-soon = Celle snart fri = Cell free soon
+mark:celle-found = Celle fundet = Cell found
+mark:celle-picked = Celle valgt = Cell picked
+mark:celle-own = Din egen celle = Your own cell
+mark:celle-label = Mærkat på celle = Cell label
+mark:logger = Logget ud = Logged out
+mark:logger-label = Mærkat, logget ud = Logged out label
+mark:aim-ring = Aim-ring = Aim ring
+mark:aim-mark = Aim-mærke = Aim mark
+mark:kill = Kill-effekt = Kill effect
+
 # The colours, in groups. "surface" is where they are also shown.
 group:menu = Menuen = The menu
 key:accent = Accent = Accent
@@ -179,6 +219,9 @@ key:esp.staff = Vagt = Staff
 key:esp.other = Andre = Others
 key:esp.glow = Glow = Glow
 key:esp.hit = Ramt = Hit
+key:esp.fill = Fyld = Fill
+key:esp.line = Streg til spiller = Line to player
+key:esp.arrow = Pil i kanten = Edge arrow
 key:esp.edge = Kant = Edge
 key:esp.distance = Afstand = Distance
 key:esp.health-high = Liv, højt = Health, high
@@ -215,18 +258,24 @@ key:block.distance = Afstand = Distance
 group:celler = Celler = Cells
 key:celle.for-sale = Til salg = For sale
 key:celle.sold = Solgt = Sold
+key:celle.soon = Snart fri = Free soon
 key:celle.found = Fundet = Found
 key:celle.picked = Valgt = Picked
 key:celle.own = Din egen = Your own
 key:celle.label = Bag mærkat = Behind label
 group:lines = Ruter og Auto Mine = Routes and Auto Mine
 key:route.line = Rute på jorden = Route on ground
+key:route.follow = Auto Følgs rute = Auto Follow route
+key:mine.layer = Laget = The layer
 key:mine.area = Minen = The mine
 key:mine.goal = Mål = Goal
 key:mine.dig = Graver nu = Digging now
 key:mine.iron = Jern = Iron
 key:mine.path = Auto Mines rute = Auto Mine route
 key:mine.given-up = Opgivet blok = Given up block
+key:mine.shop = Butik-skilt = Shop sign
+key:mine.bin = Skralde-skilt = Bin sign
+key:mine.drop = Plads til jern = Place for iron
 group:kill = Kill-effekter = Kill effects
 key:kill.light = Lys = Light
 key:kill.lightning = Lyn = Lightning

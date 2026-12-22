@@ -152,6 +152,9 @@ final class ThemeOpen {
         if (!t.sky.isPlain()) {
             l.add(Lang.t("egen himmel"));
         }
+        if (!t.marks.isPlain()) {
+            l.add(Lang.t("egne streger"));
+        }
         l.add(ThemeFile.size(f.size));
         return l;
     }

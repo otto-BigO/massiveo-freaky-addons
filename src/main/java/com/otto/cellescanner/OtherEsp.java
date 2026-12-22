@@ -31,22 +31,23 @@ public class OtherEsp {
 
     private static final class Found {
         Entity e;
+        Mark mark;
         int color;
         double dist;
         AxisAlignedBB box;
     }
 
-    /** The colour it is drawn in, or -1 for something that is not shown. */
-    private static int colorOf(CelleConfig cfg, Entity e) {
+    /** What it is drawn as, or null for something that is not shown. */
+    private static Mark markOf(CelleConfig cfg, Entity e) {
         if (e instanceof EntityItem) {
-            return cfg.espItems ? ThemeKey.ESP_ITEM.get() : -1;
+            return cfg.espItems ? Mark.ITEMS : null;
         }
         if (e instanceof IMob) {
-            return cfg.espMobs ? ThemeKey.ESP_MOB.get() : -1;
+            return cfg.espMobs ? Mark.MOBS : null;
         }
         boolean animal = e instanceof EntityAnimal || e instanceof EntityWaterMob || e instanceof EntityAmbientCreature
                 || e instanceof EntityVillager || e instanceof EntityGolem;
-        return animal && cfg.espAnimals ? ThemeKey.ESP_ANIMAL.get() : -1;
+        return animal && cfg.espAnimals ? Mark.ANIMALS : null;
     }
 
     @SubscribeEvent
@@ -65,8 +66,8 @@ public class OtherEsp {
 
         List<Found> found = new ArrayList<Found>();
         for (Entity e : mc.theWorld.loadedEntityList) {
-            int color = colorOf(cfg, e);
-            if (color < 0 || e.isDead || e instanceof EntityLivingBase && ((EntityLivingBase) e).deathTime > 0) {
+            Mark mark = markOf(cfg, e);
+            if (mark == null || e.isDead || e instanceof EntityLivingBase && ((EntityLivingBase) e).deathTime > 0) {
                 continue;
             }
             double x = e.lastTickPosX + (e.posX - e.lastTickPosX) * pt - cx;
@@ -78,7 +79,8 @@ public class OtherEsp {
             }
             Found f = new Found();
             f.e = e;
-            f.color = color;
+            f.mark = mark;
+            f.color = Marks.live.named(Marks.Of.KIND, kindOf(e), mark.key.get());
             f.dist = d;
             double half = e.width / 2.0 + 0.05;
             f.box = new AxisAlignedBB(x - half, y - 0.05, z - half, x + half, y + e.height + 0.05, z + half);
@@ -97,12 +99,25 @@ public class OtherEsp {
             found = found.subList(0, MOST);
         }
 
+        StrokesGl gl = null;
+        for (Found f : found) {
+            if (Marks.live.own(f.mark)) {
+                gl = gl == null ? new StrokesGl() : gl;
+                gl.pen.box(f.mark, f.box.minX, f.box.minY, f.box.minZ, f.box.maxX, f.box.maxY, f.box.maxZ, f.color, 220 / 255.0, 2,
+                        cfg.espFill ? Marks.live.fill(f.mark, 45 / 255f) : 0);
+            }
+        }
+        if (gl != null) {
+            gl.flush();
+        }
         Esp.begin();
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         if (cfg.espFill) {
             wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
             for (Found f : found) {
-                BlockEsp.fillBox(wr, f.box, f.color, 45);
+                if (!Marks.live.own(f.mark)) {
+                    BlockEsp.fillBox(wr, f.box, f.color, 45);
+                }
             }
             Tessellator.getInstance().draw();
         }
@@ -110,7 +125,9 @@ public class OtherEsp {
         GL11.glLineWidth(2f);
         wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
         for (Found f : found) {
-            BlockEsp.outlineBox(wr, f.box, f.color, 220);
+            if (!Marks.live.own(f.mark)) {
+                BlockEsp.outlineBox(wr, f.box, f.color, 220);
+            }
         }
         Tessellator.getInstance().draw();
         GL11.glLineWidth(1f);
@@ -122,6 +139,19 @@ public class OtherEsp {
             }
         }
         Esp.end();
+    }
+
+    /** What a theme calls it: "creeper", or "minecraft:diamond" for something on the ground. */
+    static String kindOf(Entity e) {
+        if (Marks.live.names.isEmpty()) {
+            return null;
+        }
+        if (e instanceof EntityItem) {
+            ItemStack s = ((EntityItem) e).getEntityItem();
+            Object name = s == null ? null : net.minecraft.item.Item.itemRegistry.getNameForObject(s.getItem());
+            return name == null ? null : name.toString();
+        }
+        return net.minecraft.entity.EntityList.getEntityString(e);
     }
 
     private static String nameOf(Entity e) {

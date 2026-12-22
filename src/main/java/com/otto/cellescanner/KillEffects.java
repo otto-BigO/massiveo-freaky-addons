@@ -84,7 +84,7 @@ public final class KillEffects {
     }
 
     private static int n(int base) {
-        return Math.max(1, Math.round(base * cfg().killFxAmount / 100f));
+        return Math.max(1, Math.round(base * cfg().killFxAmount / 100f * Marks.live.part(Mark.KILL, Marks.N.AMOUNT)));
     }
 
     // ------------------------------------------------------------ noticing a kill

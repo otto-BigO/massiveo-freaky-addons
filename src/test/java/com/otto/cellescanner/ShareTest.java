@@ -82,6 +82,8 @@ final class ShareTest {
         t.layout.put(Part.WINDOW_CARD, new Cover(Pictures.add(new Film(new Img[] {colours(320, 200, 4)}, 1000))).with(Cover.BLUR, 3).with(Cover.DIM, 40));
         Icon i = Icon.of(16, colours(16, 16, 5).argb).more(0).with(Icon.State.HOVER, 1, colours(16, 16, 6).argb).accent(0x112233).speed(90);
         t.icon("auto-mine", i);
+        t.set(ThemeKey.ROUTE, 0x334455);
+        t.marks = Marks.PLAIN.with(Mark.ROUTE_WALK, Marks.N.TYPE, Marks.DOTS).with(Marks.id(Marks.Of.KIND, "creeper"), 0x00FF00).with(Marks.id(Marks.Of.PLAYER, "Mads"), 0xFF0000);
         t.sky = Sky.PLAIN.with(Sky.Kind.PHOTO).with(Sky.Slot.DAY, Pictures.add(new Film(new Img[] {colours(300, 150, 8)}, 1000))).with(Sky.N.STARS, 0)
                 .with(Sky.Colour.FOG, 1234);
         t.icon("egen-1", Icon.of(32, colours(32, 32, 7).argb));
@@ -117,6 +119,10 @@ final class ShareTest {
         }
         check(!all.contains("GPS") && !all.contains(System.getProperty("user.name")) && !all.contains(root.getName()), "nothing about where a photo was taken, or who has the computer");
 
+        check(!all.contains("mads") && was.marks.names.size() == 2, "nor who one plays with");
+        was = was.copy("Nat");
+        was.marks = was.marks.shared();
+
         ThemeStore.init(friend);
         need(ThemeStore.ids().size() == 1, "another computer");
         ThemeStore.make("Nat", new Theme("Nat"));
@@ -125,7 +131,7 @@ final class ShareTest {
         ThemeOpen.got(ThemeFile.read(file, ThemeStore.inbox()));
         need(ThemeStore.current().equals(own) && ThemeStore.now().get(ThemeKey.ACCENT) == GREEN, "nothing is changed by looking");
         need(ThemeOpen.look().sameLook(was) && !ThemeOpen.partial() && ThemeOpen.moves(), "it is shown as it is");
-        check(ThemeOpen.about().subList(0, 7).equals(Arrays.asList("Nat", "af Otto", "3 farver", "6 ting flyttet", "2 ikoner", "3 billeder", "egen himmel")), "it says what is in it: " + ThemeOpen.about());
+        check(ThemeOpen.about().subList(0, 8).equals(Arrays.asList("Nat", "af Otto", "5 farver", "6 ting flyttet", "2 ikoner", "3 billeder", "egen himmel", "egne streger")), "it says what is in it: " + ThemeOpen.about());
         ThemeOpen.take();
         check(ThemeStore.ids().size() == 3 && ThemeStore.current().equals("nat-2") && ThemeStore.nameOf("nat-2").equals("Nat 2"), "one with the same name is not written over");
         check(!ThemeStore.inbox().exists() && !ThemeOpen.waiting(), "nothing is left lying about");
@@ -176,6 +182,7 @@ final class ShareTest {
             need(t.layout.get(Part.LIST_ICON).shown == icons, p + ": the icons are shown");
             need(t.layout.images().size() == (p == ThemeFile.Piece.PICTURES ? 2 : 0), p + ": pictures");
             need(p == ThemeFile.Piece.SKY ? t.sky.equals(all.sky) && t.images().size() == 1 : t.sky.isPlain(), p + ": sky");
+            need(p == ThemeFile.Piece.WORLD ? t.marks.equals(all.marks.shared()) && t.get(ThemeKey.ROUTE) == 0xFF334455 : t.marks.isPlain() && !t.has(ThemeKey.ROUTE), p + ": the world");
             ThemeOpen.flipOver();
             need(ThemeOpen.look().get(ThemeKey.TEXT) != PALE && !ThemeOpen.look().icons.containsKey("fast-mine"), p + ": by itself");
             ThemeOpen.flipOver();

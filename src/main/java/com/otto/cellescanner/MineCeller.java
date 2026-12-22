@@ -99,7 +99,8 @@ public class MineCeller {
         GlStateManager.translate(x, y, z);
         GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
         GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
-        GlStateManager.scale(-LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
+        float size = LABEL_SCALE * Marks.size(Mark.CELLE_OWN);
+        GlStateManager.scale(-size, -size, size);
         GlStateManager.disableDepth();
         GlStateManager.depthMask(false);
         int halfWidth = fr.getStringWidth(text) / 2;

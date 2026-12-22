@@ -2186,48 +2186,20 @@ public final class Pathfinder {
 
     // ---- rendering + debug --------------------------------------------------
 
-    /** Draw the route as a line just above the floor, through each waypoint. */
-    public static void renderPath(List<BlockPos> path, Entity viewer, float pt, float r, float g, float b) {
-        if (path == null || path.size() < 2 || viewer == null) {
-            return;
-        }
-        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt;
-        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * pt;
-        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * pt;
-
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(-px, -py, -pz);
-        GlStateManager.disableLighting();
-        GlStateManager.disableTexture2D();
-        GlStateManager.disableDepth();
-        GlStateManager.depthMask(false);
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-
-        GL11.glLineWidth(4.0f);
-        GlStateManager.color(r, g, b, 0.9f);
-        GL11.glBegin(GL11.GL_LINE_STRIP);
-        for (BlockPos p : path) {
-            GL11.glVertex3d(p.getX() + 0.5, p.getY() + 0.08, p.getZ() + 0.5);
-        }
-        GL11.glEnd();
-
-        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-        GlStateManager.depthMask(true);
-        GlStateManager.enableDepth();
-        GlStateManager.disableBlend();
-        GlStateManager.enableTexture2D();
-        GlStateManager.enableLighting();
-        GlStateManager.popMatrix();
-    }
-
     /**
      * The route ahead as a line on the ground, in the colour of the theme: from the
      * feet to the end, only what is left of it, fading out further along. Seen
      * faintly through walls, clearly where it is in view.
      */
-    public static void renderRoute(List<BlockPos> path, int from, Entity viewer, Entity walker, float pt) {
+    static void renderRoute(Mark mark, List<BlockPos> path, int from, Entity viewer, Entity walker, float pt) {
         if (path == null || viewer == null || walker == null || from >= path.size()) {
+            return;
+        }
+        if (Marks.live.own(mark)) {
+            StrokesGl gl = new StrokesGl();
+            route(gl.pen, mark, path, from, viewer, walker, pt, mark.key.get(), 0.85f, 3f, true);
+            gl.flush();
+            GlStateManager.enableLighting();
             return;
         }
         double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt;
@@ -2236,7 +2208,7 @@ public final class Pathfinder {
         double wx = walker.lastTickPosX + (walker.posX - walker.lastTickPosX) * pt;
         double wy = walker.lastTickPosY + (walker.posY - walker.lastTickPosY) * pt;
         double wz = walker.lastTickPosZ + (walker.posZ - walker.lastTickPosZ) * pt;
-        int rgb = ThemeKey.ROUTE.get();
+        int rgb = mark.key.get();
         float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
 
         GlStateManager.pushMatrix();
@@ -2281,6 +2253,38 @@ public final class Pathfinder {
         GlStateManager.enableTexture2D();
         GlStateManager.enableLighting();
         GlStateManager.popMatrix();
+    }
+
+    /** The same in the style of the theme, with what has been walked already if that has a colour. */
+    static void route(Strokes pen, Mark mark, List<BlockPos> path, int from, Entity viewer, Entity walker, float pt, int rgb, float alpha,
+                      float width, boolean fading) {
+        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt;
+        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * pt;
+        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * pt;
+        from = Math.max(0, Math.min(from, path.size()));
+        int first = Marks.live.get(mark, Marks.C.WALKED) == -1 ? from : 0, behind = from - first;
+        double[] to = new double[(path.size() - first + 1) * 3];
+        boolean[] jumps = new boolean[to.length / 3];
+        for (int i = 0; i < jumps.length; i++) {
+            double x, y, z;
+            if (i == behind) {
+                x = walker.lastTickPosX + (walker.posX - walker.lastTickPosX) * pt;
+                y = walker.lastTickPosY + (walker.posY - walker.lastTickPosY) * pt;
+                z = walker.lastTickPosZ + (walker.posZ - walker.lastTickPosZ) * pt;
+            } else {
+                BlockPos p = path.get(first + (i < behind ? i : i - 1));
+                x = p.getX() + 0.5;
+                y = groundY(p);
+                z = p.getZ() + 0.5;
+            }
+            to[i * 3] = x - px;
+            to[i * 3 + 1] = y - py;
+            to[i * 3 + 2] = z - pz;
+            // Up further than a step, or straight up or down: a jump or a ladder.
+            jumps[i] = i > 0 && i != behind && (to[i * 3 + 1] - to[i * 3 - 2] > 0.6
+                    || Math.abs(to[i * 3] - to[i * 3 - 3]) + Math.abs(to[i * 3 + 2] - to[i * 3 - 1]) < 0.1);
+        }
+        pen.route(mark, to, behind, jumps, rgb, alpha, width, fading);
     }
 
     /** The top of what is stood on in this cell, so the line lies on slabs and stairs. */

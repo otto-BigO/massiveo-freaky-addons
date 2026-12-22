@@ -527,10 +527,13 @@ public class AutoMine {
         boolean mineHere = customHere || !cfg.mineAreaSet;
         if (pickMode == PICK_AREA || (on && mineHere && show == 0)) {
             int[] b = boxBounds();
-            MineOverlay.edges(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.28f, 1.5f);
-            MineOverlay.corners(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.95f, 2.5f);
-            if (on && currentLayerY >= b[2] && currentLayerY <= b[3]) {
-                MineOverlay.frame(t, b[0], b[4], b[1], b[5], currentLayerY + 1.0, t.area, 0.7f, 2.0f);
+            if (!MineOverlay.own(Mark.MINE_AREA, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.95f, 2.5f, 0f)) {
+                MineOverlay.edges(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.28f, 1.5f);
+                MineOverlay.corners(t, b[0], b[2], b[4], b[1], b[3], b[5], t.area, 0.95f, 2.5f);
+            }
+            if (on && currentLayerY >= b[2] && currentLayerY <= b[3]
+                    && !MineOverlay.own(Mark.MINE_LAYER, b[0], currentLayerY, b[4], b[1], currentLayerY, b[5], t.layer, 0.7f, 2.0f, 0f)) {
+                MineOverlay.frame(t, b[0], b[4], b[1], b[5], currentLayerY + 1.0, t.layer, 0.7f, 2.0f);
             }
         }
 
@@ -538,13 +541,21 @@ public class AutoMine {
             // Where it goes when it cannot mine: the shop sign, the bin, the place for iron.
             for (int i = 0; i < 3; i++) {
                 BlockPos place = i == 0 ? shopSign() : (i == 1 ? depositSign() : ironDrop());
-                if (place.distanceSq(px, py, pz) < 64 * 64) {
-                    MineOverlay.corners(t, place, i == 0 ? t.path : (i == 1 ? t.warn : t.iron), 0.9f, 2.5f);
+                int rgb = i == 0 ? t.shop : (i == 1 ? t.bin : t.drop);
+                if (place.distanceSq(px, py, pz) < 64 * 64 && !MineOverlay.own(
+                        i == 0 ? Mark.MINE_SHOP : i == 1 ? Mark.MINE_BIN : Mark.MINE_DROP, place, rgb, 0.9f, 2.5f, 0f)) {
+                    MineOverlay.corners(t, place, rgb, 0.9f, 2.5f);
                 }
             }
-            MineOverlay.route(t, path, pathIndex - 1, t.path, 0.9f, 3.0f);
+            Strokes pen = path == null || path.size() < 2 ? null : MineOverlay.pen(Mark.ROUTE_MINE);
+            if (pen != null) {
+                Pathfinder.route(pen, Mark.ROUTE_MINE, path, pathIndex, viewer, mc.thePlayer, pt, t.path, 0.9f, 3.0f, false);
+            } else {
+                MineOverlay.route(t, path, pathIndex - 1, t.path, 0.9f, 3.0f);
+            }
             for (BlockPos given : unbreakableBlacklist) {
-                if (Math.abs(given.getY() - currentLayerY) <= 1) {
+                if (Math.abs(given.getY() - currentLayerY) <= 1
+                        && !MineOverlay.own(Mark.MINE_GIVEN_UP, given, t.warn, 0.6f, 1.5f, 0f)) {
                     MineOverlay.edges(t, given.getX(), given.getY(), given.getZ(), given.getX(), given.getY(),
                             given.getZ(), t.warn, 0.6f, 1.5f);
                 }
@@ -555,7 +566,9 @@ public class AutoMine {
             // Iron: the ore in the layer, faintly, and every piece on the ground
             // the bot counts as its own, with a line to the one it is fetching.
             for (BlockPos ore : ironOre) {
-                MineOverlay.topCorners(t, ore, t.iron, 0.8f, 1.5f);
+                if (!MineOverlay.own(Mark.MINE_IRON, ore, t.iron, 0.8f, 1.5f, 0f)) {
+                    MineOverlay.topCorners(t, ore, t.iron, 0.8f, 1.5f);
+                }
             }
             for (Integer id : ourIron) {
                 net.minecraft.entity.Entity e = mc.theWorld.getEntityByID(id.intValue());
@@ -579,11 +592,14 @@ public class AutoMine {
             BlockPos hit = mining;
             if (goal != null && !goal.equals(hit)) {
                 boolean travelling = phase == Phase.DESTINATION;
-                MineOverlay.fill(goal, t.goal, travelling ? 0.16f : 0.08f);
-                MineOverlay.edges(t, goal.getX(), goal.getY(), goal.getZ(), goal.getX(), goal.getY(), goal.getZ(),
-                        t.goal, travelling ? 0.95f : 0.6f, travelling ? 3.0f : 2.0f);
+                if (!MineOverlay.own(Mark.MINE_GOAL, goal, t.goal, travelling ? 0.95f : 0.6f, travelling ? 3.0f : 2.0f,
+                        travelling ? 0.16f : 0.08f)) {
+                    MineOverlay.fill(goal, t.goal, travelling ? 0.16f : 0.08f);
+                    MineOverlay.edges(t, goal.getX(), goal.getY(), goal.getZ(), goal.getX(), goal.getY(), goal.getZ(),
+                            t.goal, travelling ? 0.95f : 0.6f, travelling ? 3.0f : 2.0f);
+                }
             }
-            if (hit != null) {
+            if (hit != null && !MineOverlay.own(Mark.MINE_DIG, hit, t.dig, 0.95f, 3.0f, 0.10f + 0.14f * pulse)) {
                 MineOverlay.fill(hit, t.dig, 0.10f + 0.14f * pulse);
                 MineOverlay.edges(t, hit.getX(), hit.getY(), hit.getZ(), hit.getX(), hit.getY(), hit.getZ(),
                         t.dig, 0.95f, 3.0f);

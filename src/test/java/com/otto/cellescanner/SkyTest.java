@@ -169,7 +169,7 @@ final class SkyTest {
         check(true, "day, night and fog fit the picture");
     }
 
-    private static void fetched() throws Exception {
+    static void fetched() throws Exception {
         for (int i = 0; i < 500 && StudioTest.ui.fetching(); i++) {
             Thread.sleep(20);
             frame(0, 0);

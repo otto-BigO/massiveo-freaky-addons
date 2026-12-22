@@ -117,14 +117,22 @@ public class CelleEsp {
             visible.add(c);
         }
 
+        StrokesGl own = null;
         // pass 1: box outlines (no texture needed)
         GlStateManager.disableTexture2D();
         GL11.glLineWidth(2.5f);
         for (int i = 0; i < visible.size(); i++) {
             Celle c = visible.get(i);
-            drawBoxOutline(c.position, colorFor(c), 0.9f);
+            Mark m = markFor(c);
+            if (Marks.live.own(m)) {
+                own = own(own, m, c.position, PAD, 0.9f, 2.5f, px, py, pz);
+            } else {
+                drawBoxOutline(c.position, colorFor(c), 0.9f);
+            }
         }
-        if (finderPos != null) {
+        if (finderPos != null && Marks.live.own(Mark.CELLE_FOUND)) {
+            own = own(own, Mark.CELLE_FOUND, finderPos, PAD, 1f, 4f, px, py, pz);
+        } else if (finderPos != null) {
             // Thicker line + fully opaque so it stands out from the normal
             // upcoming-list boxes, and deliberately ignores maxDist/limitDistance.
             GL11.glLineWidth(4.0f);
@@ -136,11 +144,24 @@ public class CelleEsp {
         if (!picked.isEmpty()) {
             GL11.glLineWidth(4.0f);
             for (int i = 0; i < picked.size(); i++) {
-                drawPickedBox(picked.get(i));
+                if (Marks.live.own(Mark.CELLE_PICKED)) {
+                    own = own(own, Mark.CELLE_PICKED, picked.get(i), PAD + 0.03, 1f, 4f, px, py, pz);
+                } else {
+                    drawPickedBox(picked.get(i));
+                }
             }
             GL11.glLineWidth(2.5f);
         }
         GlStateManager.enableTexture2D();
+        if (own != null) {
+            GlStateManager.popMatrix();
+            own.flush();
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(-px, -py, -pz);
+            GlStateManager.disableDepth();
+            GlStateManager.depthMask(false);
+            GlStateManager.enableBlend();
+        }
 
         // pass 2: floating celle-id labels (need texture for the font)
         if (MassiveOsFreakyAddons.config.espLabels) {
@@ -192,8 +213,22 @@ public class CelleEsp {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
+    /** From here on a sold one is about to be for sale. */
+    private static final long SOON = 600;
+
+    private static Mark markFor(Celle c) {
+        return c.status == CelleStatus.TIL_SALG ? Mark.CELLE_FREE : c.liveRemainingSeconds() < SOON ? Mark.CELLE_SOON : Mark.CELLE_SOLD;
+    }
+
+    private static StrokesGl own(StrokesGl gl, Mark m, BlockPos p, double pad, float alpha, float width, double px, double py, double pz) {
+        gl = gl == null ? new StrokesGl() : gl;
+        double x = p.getX() - px, y = p.getY() - py, z = p.getZ() - pz;
+        gl.pen.box(m, x - pad, y - pad, z - pad, x + 1 + pad, y + 1 + pad, z + 1 + pad, m.key.get(), alpha, width, Marks.live.fill(m, 0f));
+        return gl;
+    }
+
     private static int colorFor(Celle c) {
-        return (c.status == CelleStatus.TIL_SALG ? ThemeKey.CELLE_FREE : ThemeKey.CELLE_SOLD).get();
+        return markFor(c).key.get();
     }
 
     /**
@@ -311,7 +346,8 @@ public class CelleEsp {
         GlStateManager.translate(x, y, z);
         GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
         GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
-        GlStateManager.scale(-LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
+        float size = LABEL_SCALE * Marks.size(Mark.CELLE_LABEL);
+        GlStateManager.scale(-size, -size, size);
 
         // Re-assert depth-disabled right at the draw call rather than only
         // once at the top of onRenderWorldLast - cheap insurance in case
@@ -328,7 +364,7 @@ public class CelleEsp {
         // genuinely hard to pick out, especially with several celler
         // overlapping in the same area.
         GlStateManager.disableTexture2D();
-        Style.gl(ThemeKey.CELLE_LABEL.get());
+        Style.gl(Marks.plate(Mark.CELLE_LABEL, ThemeKey.CELLE_LABEL.get()));
         GL11.glBegin(GL11.GL_QUADS);
         GL11.glVertex2d(-halfWidth - 3, -2);
         GL11.glVertex2d(-halfWidth - 3, 10);

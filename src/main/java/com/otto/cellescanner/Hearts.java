@@ -172,7 +172,7 @@ final class Hearts {
         }
         int n = layout(p.getHealth(), Math.max(1f, p.getMaxHealth()), p.getAbsorptionAmount(), 0f).length;
         int rows = n > ROW * MAX_ROWS ? 1 : (n + ROW - 1) / ROW;
-        return 0.08 + ((rows - 1) * 6 + 9) * PIXEL;
+        return 0.08 + ((rows - 1) * 6 + 9) * PIXEL * Marks.size(Mark.HEARTS);
     }
 
     private static void draw(Minecraft mc, EntityPlayer p, double x, double y, double z, float lost, boolean number) {
@@ -193,9 +193,9 @@ final class Hearts {
         GL11.glNormal3f(0f, 1f, 0f);
         GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0f, 1f, 0f);
         GlStateManager.rotate(mc.getRenderManager().playerViewX, 1f, 0f, 0f);
-        GlStateManager.scale(-PIXEL, -PIXEL, PIXEL);
+        float size = PIXEL * Marks.size(Mark.HEARTS);
+        GlStateManager.scale(-size, -size, size);
         GlStateManager.color(1f, 1f, 1f, 1f);
-        mc.getTextureManager().bindTexture(ICONS);
 
         // Which row of the icons: poison and wither tint the hearts as on your own bar.
         int kind = p.isPotionActive(Potion.poison) ? 36 : p.isPotionActive(Potion.wither) ? 72 : 0;
@@ -205,8 +205,14 @@ final class Hearts {
 
         Tessellator t = Tessellator.getInstance();
         WorldRenderer wr = t.getWorldRenderer();
-        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
         int shown = compact ? 1 : hearts.length;
+        Img own = Marks.live.picture(Mark.HEARTS, Marks.Slot.PICTURE);
+        if (own != null) {
+            pictures(own, hearts, compact, shown, left, top);
+            shown = 0;
+        }
+        mc.getTextureManager().bindTexture(ICONS);
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
         for (int i = 0; i < shown; i++) {
             int hx = left + (i % ROW) * 8;
             int hy = top + (i / ROW) * 6;  // rows overlap a little, as the game's do
@@ -229,6 +235,31 @@ final class Hearts {
             GlStateManager.color(1f, 1f, 1f, 1f);
         }
         GlStateManager.popMatrix();
+    }
+
+    /**
+     * Pictures of one's own as hearts. Only a whole one is needed: half of it is
+     * a half, and a dark one is one that is gone.
+     */
+    private static void pictures(Img full, int[] hearts, boolean compact, int shown, int left, int top) {
+        Img half = Marks.live.picture(Mark.HEARTS, Marks.Slot.HALF), empty = Marks.live.picture(Mark.HEARTS, Marks.Slot.EMPTY);
+        int white = 0xFFFFFFFF, gone = 0x99000000 | Style.mix(0, white, 0.2f) & 0xFFFFFF, lost = 0x80FFFFFF;
+        int gold = 0xFF000000 | ThemeKey.BLOCK_GOLD.get();
+        for (int i = 0; i < shown; i++) {
+            int x = left + (i % ROW) * 8, y = top + (i / ROW) * 6, h = compact ? FULL : hearts[i];
+            boolean whole = h == FULL || h == LOST_FULL || h == GOLD;
+            int tint = h == GOLD || h == GOLD_HALF ? gold : h == LOST_FULL || h == LOST_HALF ? lost : white;
+            if (h != FULL && h != GOLD) {
+                StrokesGl.flat(empty == null ? full : empty, x, y, 9, 9, empty == null ? gone : white);
+            }
+            if (whole) {
+                StrokesGl.flat(full, x, y, 9, 9, tint);
+            } else if (h != EMPTY && half != null) {
+                StrokesGl.flat(half, x, y, 9, 9, tint);
+            } else if (h != EMPTY) {
+                StrokesGl.flat(full, x, y, 9, 9, 0.5f, tint);
+            }
+        }
     }
 
     /** 17.5 as "8.8" hearts would read oddly: health in hearts, a half where there is one. */

@@ -177,6 +177,7 @@ final class StudioUi {
     private int tab;
 
     final SkyPage sky = new SkyPage(this);
+    final WorldPage world = new WorldPage(this);
     /** The icon that is being drawn, in place of the canvas. */
     IconEditor editor;
     /** All the icons, to choose one to draw. */
@@ -195,7 +196,8 @@ final class StudioUi {
 
     private int mode, zoomBy, panX, panY;
     private ZoomCanvas zoom;
-    private Box view = new Box(0, 0, 1, 1), stage = new Box(0, 0, 1, 1);
+    Box view = new Box(0, 0, 1, 1);
+    private Box stage = new Box(0, 0, 1, 1);
     private List<Sheet.Seen> seen = Collections.emptyList();
     private Layout.Own[][] seenOwn = new Layout.Own[Surface.values().length][0];
     /** The lines something being moved has caught on to, on the canvas. */
@@ -345,6 +347,11 @@ final class StudioUi {
         }
     }
 
+    /** What is chosen is to be changed: that is what is shown, where there is only room for one thing. */
+    void settingsTab() {
+        tab = 2;
+    }
+
     void go(Surface s) {
         if (StudioScenes.stage(s) != StudioScenes.stage(surface)) {
             zoomBy = panX = panY = 0;
@@ -448,6 +455,10 @@ final class StudioUi {
                 editor.start(IconEditor.from(f.frames[0], 32));
             } else if (surface == Surface.SKY) {
                 sky.pasted(f);
+            } else if (surface == Surface.WORLD) {
+                if (!world.pasted(f)) {
+                    say("Vælg først noget, der kan have et billede.");
+                }
             } else if (p != null && p.part != null && p.part.canCover()) {
                 cover(p.part, f);
             } else if (p != null && p.equals(picked) && kind(p) == Part.Kind.PICTURE) {
@@ -487,7 +498,7 @@ final class StudioUi {
 
     /** Whether something can be put on it. */
     private boolean onIt() {
-        return surface != Surface.SCREEN && surface != Surface.SKY;
+        return surface != Surface.SCREEN && surface.holds();
     }
 
     /** One more icon of somebody's own, to be drawn right away. */
@@ -885,7 +896,9 @@ final class StudioUi {
                 return;
             }
         }
-        if (editor == null && surface != Surface.SKY && view.has(x, y)) {
+        if (editor == null && surface == Surface.WORLD && view.has(x, y)) {
+            world.zoom(n);
+        } else if (editor == null && surface.holds() && view.has(x, y)) {
             zoomBy = Math.max(-8, Math.min(12, zoomBy + n));
         }
     }
@@ -1063,6 +1076,8 @@ final class StudioUi {
                 drawing(v);
             } else if (surface == Surface.SKY) {
                 outside(v);
+            } else if (surface == Surface.WORLD) {
+                world(v);
             } else {
                 canvas(v, wasOver);
             }
@@ -1381,6 +1396,44 @@ final class StudioUi {
             menu = false;
             hold = sky.around(x, y, view.h);
         }));
+    }
+
+    private void world(Box v) {
+        view = v;
+        seen = Collections.emptyList();
+        c.clip(v.x, v.y, v.w, v.h);
+        world.draw(c, v, hold != null, hold == null && v.has(mx, my) ? world.at(v, mx, my) : null);
+        c.unclip();
+        spots.add(new Spot(view, (x, y) -> {
+            stopTyping(true);
+            menu = false;
+            if (picker != null) {
+                picker = null;
+            }
+            hold = world.around(view, x, y);
+        }));
+    }
+
+    /** Everything there is out there, in place of the parts a box has. */
+    private void worldList(Box b, boolean title) {
+        b = titled("I verden", b, title);
+        begin("world", b);
+        for (Mark m : Mark.values()) {
+            Box at = new Box(b.x, py - 2, b.w, 12);
+            boolean here = m == world.chosen;
+            if (here) {
+                c.rect(b.x, py - 1, 2, 10, accent());
+            }
+            c.text(cut(StudioNames.of(m), pw), px, py, here || over(at) ? text() : work.marks.own(m) ? accent() : dim());
+            button(at, () -> {
+                picker = null;
+                sharing = gallery = false;
+                world.choose(m);
+                tab = 2;
+            });
+            py += 12;
+        }
+        end("world", b);
     }
 
     private void canvas(Box v, Pick wasOver) {
@@ -1710,6 +1763,10 @@ final class StudioUi {
             c.text(cut(Lang.t(told != null ? told : "Træk for at se dig omkring."), x - b.x - 18), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
             return;
         }
+        if (surface == Surface.WORLD) {
+            c.text(cut(Lang.t(told != null ? told : "Klik på det, du vil rette. Træk for at dreje."), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
+            return;
+        }
         String much = Math.round(zoom.k * 100) + "%";
         x -= 6;
         word("+", x, y, dim(), () -> zoomBy = Math.min(12, zoomBy + 1));
@@ -1778,6 +1835,10 @@ final class StudioUi {
     }
 
     private void layerList(Box b, boolean title) {
+        if (surface == Surface.WORLD) {
+            worldList(b, title);
+            return;
+        }
         b = titled("Lag", b, title);
         boolean can = onIt();
         if (can) {
@@ -1975,6 +2036,15 @@ final class StudioUi {
     }
 
     /** A box to write in. */
+    /** Room to write something in, that is used when it is done. */
+    void ask(String id, String empty, int max, Consumer<String> done) {
+        field(new Box(px, py + 1, pw, 13), id, empty, () -> {
+            String[] said = {""};
+            type(id, "", max, s -> said[0] = s, () -> done.accept(said[0]), () -> { });
+        });
+        py += LINE;
+    }
+
     private void field(Box b, String id, String is, Runnable start) {
         boolean here = typing != null && typing.id.equals(id);
         c.rect(b.x, b.y, b.w, b.h, ThemeKey.FIELD.get());
@@ -2065,7 +2135,7 @@ final class StudioUi {
         c.rect(b.x, b.y, b.w, b.h, argb);
     }
 
-    private void key(ThemeKey k) {
+    void key(ThemeKey k) {
         int is = work.get(k);
         String name = StudioNames.of(k);
         Runnable reset = () -> {
@@ -2089,6 +2159,10 @@ final class StudioUi {
     private void surfaceSettings() {
         if (surface == Surface.SKY) {
             sky.settings();
+            return;
+        }
+        if (surface == Surface.WORLD) {
+            world.settings();
             return;
         }
         heading(StudioNames.of(surface));
@@ -2207,11 +2281,12 @@ final class StudioUi {
         tab = 2;
     }
 
-    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel"};
+    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel", "Verden"};
 
     private boolean has(ThemeFile.Piece p) {
         switch (p) {
-            case COLOURS: return work.colours() > 0;
+            case COLOURS: return work.colours(false) > 0;
+            case WORLD: return work.colours(true) > 0 || !work.marks.isPlain();
             case PLACES: return work.layout.moved() > 0;
             case ICONS: return !work.icons.isEmpty();
             case SKY: return !work.sky.isPlain();

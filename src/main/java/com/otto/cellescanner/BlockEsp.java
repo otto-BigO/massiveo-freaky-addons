@@ -75,11 +75,23 @@ public final class BlockEsp {
 
     private static final class Info {
         final String name;
-        final int color;
+        private final String entry;
+        private final Block block;
+        private int color, at = -1;
 
-        Info(String name, int color) {
+        Info(String name, String entry, Block block) {
             this.name = name;
-            this.color = color;
+            this.entry = entry;
+            this.block = block;
+        }
+
+        /** Its colour in the theme in use. Looked up again only when something about those has changed. */
+        int color() {
+            if (at != stamp) {
+                at = stamp;
+                color = Marks.live.named(Marks.Of.BLOCK, entry, colorOf(block));
+            }
+            return color;
         }
     }
 
@@ -111,6 +123,23 @@ public final class BlockEsp {
             this.name = name;
             this.color = color;
             this.dist = dist;
+        }
+    }
+
+    private static int stamp;
+    private static long looks;
+    private static Marks looked;
+
+    /** Whether the theme has other colours for blocks than it had the last time. */
+    private static void stamp() {
+        long now = 7;
+        for (int i = ThemeKey.BLOCK_CHEST.ordinal(); i <= ThemeKey.BLOCK_PLAIN.ordinal(); i++) {
+            now = now * 31 + ThemeKey.values()[i].get();
+        }
+        if (now != looks || looked != Marks.live) {
+            looks = now;
+            looked = Marks.live;
+            stamp++;
         }
     }
 
@@ -202,7 +231,7 @@ public final class BlockEsp {
                 continue;
             }
             for (Block b : blocksOf(s.getItem())) {
-                Info info = new Info(s.getDisplayName(), colorOf(b));
+                Info info = new Info(s.getDisplayName(), entry, b);
                 if (!s.getItem().getHasSubtypes() || s.getMetadata() > 15) {
                     any.put(b, info);
                     continue;
@@ -342,6 +371,7 @@ public final class BlockEsp {
         double cz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
         double radius = cfg.blockEspRadius;
 
+        stamp();
         Frustum frustum = new Frustum();
         frustum.setPosition(0, 0, 0);
         List<Drawn> all = new ArrayList<Drawn>();
@@ -365,7 +395,7 @@ public final class BlockEsp {
                 if (b == null) {
                     continue;
                 }
-                Drawn d = new Drawn(b.expand(0.002, 0.002, 0.002).offset(-cx, -cy, -cz), h.info.name, h.info.color,
+                Drawn d = new Drawn(b.expand(0.002, 0.002, 0.002).offset(-cx, -cy, -cz), h.info.name, h.info.color(),
                         Math.sqrt(d2));
                 if (b.maxX - b.minX > 0.99 && b.maxY - b.minY > 0.99 && b.maxZ - b.minZ > 0.99) {
                     d.pos = h.pos;
@@ -389,7 +419,7 @@ public final class BlockEsp {
                 }
                 ItemStack s = ((EntityItem) e).getEntityItem();
                 Drawn d = new Drawn(new AxisAlignedBB(x - 0.18, y + 0.02, z - 0.18, x + 0.18, y + 0.38, z + 0.18),
-                        s.getDisplayName() + (s.stackSize > 1 ? " x" + s.stackSize : ""), ThemeKey.BLOCK_ITEM.get(), dist);
+                        s.getDisplayName() + (s.stackSize > 1 ? " x" + s.stackSize : ""), Marks.live.named(Marks.Of.KIND, OtherEsp.kindOf(e), ThemeKey.BLOCK_ITEM.get()), dist);
                 d.inView = frustum.isBoundingBoxInFrustum(d.box);
                 all.add(d);
             }
@@ -398,11 +428,32 @@ public final class BlockEsp {
             return;
         }
 
+        boolean own = Marks.live.own(Mark.BLOCKS), ownLine = Marks.live.own(Mark.BLOCK_LINE);
+        Vec3 look = view.getLook(pt);
+        double sx = look.xCoord * 0.5, sy = view.getEyeHeight() + look.yCoord * 0.5, sz = look.zCoord * 0.5;
+        if (own || ownLine && cfg.blockEspTracers) {
+            StrokesGl gl = new StrokesGl();
+            for (int i = 0; own && i < all.size(); i++) {
+                if (all.get(i).inView) {
+                    styled(gl.pen, all.get(i), fade(all.get(i).dist, radius));
+                }
+            }
+            if (ownLine && cfg.blockEspTracers) {
+                List<Drawn> nearest = nearest(all);
+                for (int i = 0; i < nearest.size() && i < MAX_TRACERS; i++) {
+                    AxisAlignedBB b = nearest.get(i).box;
+                    gl.pen.line(Mark.BLOCK_LINE, sx, sy, sz, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2,
+                            nearest.get(i).color, 0.16, 0.82, 1.5);
+                }
+            }
+            gl.flush();
+        }
+
         Esp.begin();
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         for (Drawn d : all) {
-            if (d.inView) {
+            if (d.inView && !own) {
                 fill(wr, d.box, d.color, (int) (60 * fade(d.dist, radius)), d.open);
             }
         }
@@ -412,15 +463,13 @@ public final class BlockEsp {
         GL11.glLineWidth(2f);
         wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
         for (Drawn d : all) {
-            if (d.inView) {
+            if (d.inView && !own) {
                 outline(wr, d, (int) (230 * fade(d.dist, radius)));
             }
         }
         Tessellator.getInstance().draw();
 
-        if (cfg.blockEspTracers) {
-            Vec3 look = view.getLook(pt);
-            double sx = look.xCoord * 0.5, sy = view.getEyeHeight() + look.yCoord * 0.5, sz = look.zCoord * 0.5;
+        if (cfg.blockEspTracers && !ownLine) {
             List<Drawn> nearest = nearest(all);
             GL11.glLineWidth(1.5f);
             wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
@@ -526,6 +575,28 @@ public final class BlockEsp {
         }
     }
 
+    /** The same in the style of the theme. Corners are put on each block by itself, since a whole shape has none to put them on. */
+    private void styled(Strokes pen, Drawn d, float fade) {
+        AxisAlignedBB b = d.box;
+        double fill = Marks.live.fill(Mark.BLOCKS, 60 / 255f) * fade, alpha = 230 / 255.0 * fade;
+        pen.faces(Mark.BLOCKS, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, d.color, fill, d.open);
+        if (d.pos == null || Marks.live.get(Mark.BLOCKS, Marks.N.SHAPE) != Marks.FULL) {
+            pen.box(Mark.BLOCKS, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, d.color, alpha, 2, 0);
+            return;
+        }
+        for (int i = 0; i < 6; i++) {
+            for (int j = i / 2 * 2 + 2; j < 6; j++) {
+                boolean oi = (d.open & 1 << i) != 0, oj = (d.open & 1 << j) != 0;
+                int x = SIDES[i][0] + SIDES[j][0], y = SIDES[i][1] + SIDES[j][1], z = SIDES[i][2] + SIDES[j][2];
+                if (oi != oj || !oi && same(d, x, y, z)) {
+                    continue;
+                }
+                pen.edge(Mark.BLOCKS, x > 0 ? b.maxX : b.minX, y > 0 ? b.maxY : b.minY, z > 0 ? b.maxZ : b.minZ,
+                        x < 0 ? b.minX : b.maxX, y < 0 ? b.minY : b.maxY, z < 0 ? b.minZ : b.maxZ, d.color, alpha, 2);
+            }
+        }
+    }
+
     /** One edge of a box: -1 and 1 say which side of each axis it is on, 0 is the axis it runs along. */
     private static void edge(WorldRenderer wr, AxisAlignedBB b, int x, int y, int z, int c, int a) {
         Esp.v(wr, x > 0 ? b.maxX : b.minX, y > 0 ? b.maxY : b.minY, z > 0 ? b.maxZ : b.minZ, c, a);
@@ -564,7 +635,8 @@ public final class BlockEsp {
     static void label(RenderManager rm, FontRenderer fr, AxisAlignedBB box, double far, String name, int color) {
         String dist = "  " + Math.round(far) + "m";
         int w = fr.getStringWidth(name + dist);
-        float scale = (float) (0.016 * Math.max(1.0, far / 6.0));
+        float scale = (float) (0.016 * Math.max(1.0, far / 6.0)) * Marks.size(Mark.BLOCK_LABEL);
+        int back = Marks.plate(Mark.BLOCK_LABEL, 170 << 24) >>> 24;
         GlStateManager.pushMatrix();
         GlStateManager.translate((box.minX + box.maxX) / 2, box.maxY + 0.45, (box.minZ + box.maxZ) / 2);
         GlStateManager.rotate(-rm.playerViewY, 0f, 1f, 0f);
@@ -573,10 +645,10 @@ public final class BlockEsp {
         GlStateManager.disableTexture2D();
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        Esp.v(wr, -w / 2f - 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), 170);
-        Esp.v(wr, -w / 2f - 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), 170);
-        Esp.v(wr, w / 2f + 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), 170);
-        Esp.v(wr, w / 2f + 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), 170);
+        Esp.v(wr, -w / 2f - 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), back);
+        Esp.v(wr, -w / 2f - 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), back);
+        Esp.v(wr, w / 2f + 3, 10, 0, ThemeKey.BLOCK_LABEL.get(), back);
+        Esp.v(wr, w / 2f + 3, -2, 0, ThemeKey.BLOCK_LABEL.get(), back);
         Tessellator.getInstance().draw();
         GlStateManager.enableTexture2D();
         fr.drawString(name, -w / 2f, 0, 0xFF000000 | color, false);

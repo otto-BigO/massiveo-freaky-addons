@@ -36,8 +36,14 @@ final class MineOverlay {
         final int path;
         /** A block it has given up on. */
         final int warn;
+        /** The layer being dug, and the places it goes to: the same as others of these unless a theme says so. */
+        final int layer, shop, bin, drop;
 
         Colours(String name, int area, int goal, int dig, int iron, int path, int warn) {
+            this(name, area, goal, dig, iron, path, warn, area, path, warn, iron);
+        }
+
+        Colours(String name, int area, int goal, int dig, int iron, int path, int warn, int layer, int shop, int bin, int drop) {
             this.name = name;
             this.area = area;
             this.goal = goal;
@@ -45,6 +51,10 @@ final class MineOverlay {
             this.iron = iron;
             this.path = path;
             this.warn = warn;
+            this.layer = layer;
+            this.shop = shop;
+            this.bin = bin;
+            this.drop = drop;
         }
 
         /** Makes these the ones the theme has. */
@@ -55,10 +65,15 @@ final class MineOverlay {
             t.set(ThemeKey.MINE_IRON, iron);
             t.set(ThemeKey.MINE_PATH, path);
             t.set(ThemeKey.MINE_GIVEN_UP, warn);
+            t.reset(ThemeKey.MINE_LAYER);
+            t.reset(ThemeKey.MINE_SHOP);
+            t.reset(ThemeKey.MINE_BIN);
+            t.reset(ThemeKey.MINE_DROP);
         }
 
         boolean same(Colours o) {
-            return area == o.area && goal == o.goal && dig == o.dig && iron == o.iron && path == o.path && warn == o.warn;
+            return area == o.area && goal == o.goal && dig == o.dig && iron == o.iron && path == o.path && warn == o.warn
+                    && layer == o.layer && shop == o.shop && bin == o.bin && drop == o.drop;
         }
     }
 
@@ -80,7 +95,8 @@ final class MineOverlay {
     static Colours now(CelleConfig cfg) {
         return Edition.LITE ? theme(cfg.autoMineOutlineTheme) : new Colours("Egne", ThemeKey.MINE_AREA.get(),
                 ThemeKey.MINE_GOAL.get(), ThemeKey.MINE_DIG.get(), ThemeKey.MINE_IRON.get(), ThemeKey.MINE_PATH.get(),
-                ThemeKey.MINE_GIVEN_UP.get());
+                ThemeKey.MINE_GIVEN_UP.get(), ThemeKey.MINE_LAYER.get(), ThemeKey.MINE_SHOP.get(), ThemeKey.MINE_BIN.get(),
+                ThemeKey.MINE_DROP.get());
     }
 
     /** Which of the sets the theme has, or -1 for colours of its own. */
@@ -99,8 +115,41 @@ final class MineOverlay {
         return THEMES[i < 0 || i >= THEMES.length ? 0 : i];
     }
 
+    private static StrokesGl gl;
+    private static double vx, vy, vz;
+
+    /** What draws a thing the theme has a style of its own for, seen from the viewer, or null for the mod's own way. */
+    static Strokes pen(Mark m) {
+        if (!Marks.live.own(m)) {
+            return null;
+        }
+        if (gl == null) {
+            gl = new StrokesGl();
+        }
+        return gl.pen;
+    }
+
+    /** A box of blocks in the style of the theme. False when it has none, and the usual one is wanted. */
+    static boolean own(Mark m, int x0, int y0, int z0, int x1, int y1, int z1, int rgb, float alpha, float width, float fill) {
+        Strokes pen = pen(m);
+        if (pen != null) {
+            double pad = 0.004;
+            pen.box(m, x0 - vx - pad, y0 - vy - pad, z0 - vz - pad, x1 + 1 - vx + pad, y1 + 1 - vy + pad, z1 + 1 - vz + pad, rgb, alpha, width,
+                    Marks.live.fill(m, fill));
+        }
+        return pen != null;
+    }
+
+    static boolean own(Mark m, BlockPos p, int rgb, float alpha, float width, float fill) {
+        return own(m, p.getX(), p.getY(), p.getZ(), p.getX(), p.getY(), p.getZ(), rgb, alpha, width, fill);
+    }
+
     /** Everything after this is drawn in world coordinates, through walls, until end(). */
     static void begin(double viewX, double viewY, double viewZ) {
+        gl = null;
+        vx = viewX;
+        vy = viewY;
+        vz = viewZ;
         GlStateManager.pushMatrix();
         GlStateManager.translate(-viewX, -viewY, -viewZ);
         GlStateManager.disableLighting();
@@ -120,8 +169,12 @@ final class MineOverlay {
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
         GlStateManager.disableBlend();
-        GlStateManager.enableLighting();
         GlStateManager.popMatrix();
+        if (gl != null) {
+            gl.flush();
+            gl = null;
+        }
+        GlStateManager.enableLighting();
     }
 
     private static void colour(int rgb, float alpha) {
@@ -129,14 +182,14 @@ final class MineOverlay {
     }
 
     /** One plain coloured stroke, the same kind of line as the Celle Scanner boxes. */
-    private interface Strokes {
+    private interface Lines {
         void draw();
     }
 
-    private static void stroke(Colours t, int rgb, float alpha, float width, Strokes strokes) {
+    private static void stroke(Colours t, int rgb, float alpha, float width, Lines lines) {
         GL11.glLineWidth(width);
         colour(rgb, alpha);
-        strokes.draw();
+        lines.draw();
     }
 
     /** The twelve edges of a box of blocks, corner block to corner block. */
@@ -146,7 +199,7 @@ final class MineOverlay {
 
     static void edges(Colours t, final double x0, final double y0, final double z0, final double x1, final double y1,
             final double z1, int rgb, float alpha, float width) {
-        stroke(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x0, y0, z0);
@@ -185,7 +238,7 @@ final class MineOverlay {
         final double x0 = bx0, y0 = by0, z0 = bz0, x1 = bx1 + 1.0, y1 = by1 + 1.0, z1 = bz1 + 1.0;
         final double lx = Math.min(1.5, (x1 - x0) * 0.3), ly = Math.min(1.5, (y1 - y0) * 0.3),
                 lz = Math.min(1.5, (z1 - z0) * 0.3);
-        stroke(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 for (int i = 0; i < 8; i++) {
@@ -210,7 +263,7 @@ final class MineOverlay {
     static void topCorners(Colours t, BlockPos p, int rgb, float alpha, float width) {
         final double x0 = p.getX(), z0 = p.getZ(), x1 = x0 + 1.0, z1 = z0 + 1.0, y = p.getY() + 1.005;
         final double l = 0.28;
-        stroke(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 for (int i = 0; i < 4; i++) {
@@ -243,7 +296,7 @@ final class MineOverlay {
     /** A flat frame round a rectangle of blocks at one height: the layer being mined. */
     static void frame(Colours t, int bx0, int bz0, int bx1, int bz1, final double y, int rgb, float alpha, float width) {
         final double x0 = bx0, z0 = bz0, x1 = bx1 + 1.0, z1 = bz1 + 1.0;
-        stroke(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x0, y, z0);
@@ -258,7 +311,19 @@ final class MineOverlay {
     /** A small diamond round a point: an item on the ground. */
     static void diamond(Colours t, final double x, final double y, final double z, final double r, int rgb, float alpha,
             float width) {
-        stroke(t, rgb, alpha, width, new Strokes() {
+        Strokes pen = pen(Mark.MINE_IRON);
+        if (pen != null) {
+            double cx = x - vx, cy = y - vy, cz = z - vz;
+            for (int i = 0; i < 4; i++) {
+                double ax = i == 0 ? cx - r : i == 2 ? cx + r : cx, az = i == 1 ? cz - r : i == 3 ? cz + r : cz;
+                double bx = i == 3 ? cx - r : i == 1 ? cx + r : cx, bz = i == 0 ? cz - r : i == 2 ? cz + r : cz;
+                pen.line(Mark.MINE_IRON, ax, cy, az, bx, cy, bz, rgb, alpha, alpha, width);
+                pen.line(Mark.MINE_IRON, ax, cy, az, cx, cy + r * 1.4, cz, rgb, alpha, alpha, width);
+                pen.line(Mark.MINE_IRON, ax, cy, az, cx, cy - r * 1.4, cz, rgb, alpha, alpha, width);
+            }
+            return;
+        }
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_LOOP);
                 GL11.glVertex3d(x - r, y, z);
@@ -281,7 +346,12 @@ final class MineOverlay {
 
     static void line(Colours t, final double x0, final double y0, final double z0, final double x1, final double y1,
             final double z1, int rgb, float alpha, float width) {
-        stroke(t, rgb, alpha, width, new Strokes() {
+        Strokes pen = pen(Mark.MINE_IRON);
+        if (pen != null) {
+            pen.line(Mark.MINE_IRON, x0 - vx, y0 - vy, z0 - vz, x1 - vx, y1 - vy, z1 - vz, rgb, alpha, alpha, width);
+            return;
+        }
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINES);
                 GL11.glVertex3d(x0, y0, z0);
@@ -296,7 +366,7 @@ final class MineOverlay {
         if (path == null || path.size() - from < 2) {
             return;
         }
-        stroke(t, rgb, alpha, width, new Strokes() {
+        stroke(t, rgb, alpha, width, new Lines() {
             public void draw() {
                 GL11.glBegin(GL11.GL_LINE_STRIP);
                 for (int i = Math.max(0, from); i < path.size(); i++) {

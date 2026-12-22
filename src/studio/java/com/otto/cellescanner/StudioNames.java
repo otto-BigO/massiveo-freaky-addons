@@ -75,6 +75,7 @@ final class StudioNames {
         ThemeKey a = ThemeKey.ACCENT, w = ThemeKey.WINDOW, o = ThemeKey.OPACITY, l = ThemeKey.LINE, t = ThemeKey.TEXT, d = ThemeKey.TEXT_DIM;
         used(Surface.SCREEN, a, w, t, d);
         used(Surface.SKY);
+        used(Surface.WORLD);
         used(Surface.WINDOW, a, w, o, l, ThemeKey.SHADE, t, d);
         used(Surface.HEAD, t, d, ThemeKey.ICON, ThemeKey.ICON_HOVER, ThemeKey.FIELD, ThemeKey.FIELD_EDGE);
         used(Surface.LIST_ROW, t, ThemeKey.TEXT_LIST, ThemeKey.BUTTON, a, ThemeKey.SWITCH_OFF, ThemeKey.SWITCH_DOT, ThemeKey.SWITCH_DOT_ON);
@@ -121,6 +122,10 @@ final class StudioNames {
 
     static String of(Surface s) {
         return named("surface:" + s.id);
+    }
+
+    static String of(Mark m) {
+        return named("mark:" + m.id);
     }
 
     static String of(Part p) {

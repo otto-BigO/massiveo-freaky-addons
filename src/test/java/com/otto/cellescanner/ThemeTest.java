@@ -321,7 +321,8 @@ public class ThemeTest {
             int n = 0;
             for (String line : s.split("\n")) {
                 n++;
-                if (black.matcher(line).find() && !line.contains("Style.mix(col, 0xFF000000, 0.3f)")) { // that one makes a darker shade
+                if (black.matcher(line).find() && !line.contains("Style.mix(col, 0xFF000000, 0.3f)")
+                        && !line.contains("Style.mix(0xFF000000 | rgb, 0xFF000000, 0.7f)")) { // those make a darker shade
                     fixed.add(f.getName() + ":" + n + " " + line.trim());
                 }
                 Matcher m = colour.matcher(line);

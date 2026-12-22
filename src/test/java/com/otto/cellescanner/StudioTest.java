@@ -412,7 +412,7 @@ public class StudioTest {
         Random rng = new Random(7);
         int n = 0;
         for (Surface s : Surface.values()) {
-            if (s == Surface.SCREEN || s == Surface.SKY) {
+            if (s == Surface.SCREEN || !s.holds()) {
                 continue;
             }
             fresh();
@@ -555,6 +555,7 @@ public class StudioTest {
 
     /** Somebody who clicks on everything. */
     private static void anything() throws Exception {
+        ThemeStore.init(java.nio.file.Files.createTempDirectory("anything").toFile());
         fresh();
         Random rng = new Random(11);
         int[] keys = {Keyboard.KEY_LEFT, Keyboard.KEY_RIGHT, Keyboard.KEY_UP, Keyboard.KEY_DOWN, Keyboard.KEY_DELETE, Keyboard.KEY_BACK,
@@ -686,6 +687,9 @@ public class StudioTest {
         }
         if (only.isEmpty() || only.equals("sky")) {
             SkyTest.all();
+        }
+        if (only.isEmpty() || only.equals("world")) {
+            WorldTest.all();
         }
         if (only.isEmpty() || only.equals("share")) {
             ShareTest.all();

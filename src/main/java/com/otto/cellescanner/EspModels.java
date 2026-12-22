@@ -78,7 +78,7 @@ final class EspModels {
         RenderManager rm = mc.getRenderManager();
         List<Esp.Seen> far = new ArrayList<Esp.Seen>();
         for (Esp.Seen s : seen) {
-            if (s.onScreen && modelOf(rm, s.p) != null) {
+            if (s.onScreen && s.shown > 0f && modelOf(rm, s.p) != null) {
                 far.add(s);
             }
         }
@@ -358,7 +358,7 @@ final class EspModels {
         boolean colour = outline && fill;
         for (Esp.Seen s : far) {
             if (colour) {
-                paint(s.color, 0.35f);
+                paint(s.fill(), (s.clearFill < 0 ? 0.35f : s.clearFill) * s.shown);
             } else {
                 GlStateManager.colorMask(false, false, false, false);
             }
@@ -367,15 +367,15 @@ final class EspModels {
         }
         if (outline) {
             for (Esp.Seen s : far) {
-                paint(s.color, 1f);
-                ring(mc, rm, s, pt, s.maxY - s.minY > 250 ? 6f : 4f, 0.01, true);
+                paint(s.color, Math.min(1f, s.clear) * s.shown);
+                ring(mc, rm, s, pt, Math.max(1f, (s.maxY - s.minY > 250 ? 6f : 4f) * s.wide), 0.01, true);
             }
             return;
         }
         for (int k = 0; k < RINGS; k++) {
             for (Esp.Seen s : far) {
-                float wide = Math.max(6f, Math.min(36f, (s.maxY - s.minY) * 0.1f));
-                paint(glowRgb < 0 ? s.color : glowRgb, k == RINGS - 1 ? 0.9f : 0.05f + 0.035f * k);
+                float wide = Math.max(3f, Math.max(6f, Math.min(36f, (s.maxY - s.minY) * 0.1f)) * s.wide);
+                paint(s.or(glowRgb), Math.min(1f, (k == RINGS - 1 ? 0.9f : 0.05f + 0.035f * k) * s.clear) * s.shown);
                 ring(mc, rm, s, pt, 2f + (wide - 2f) * (RINGS - 1 - k) / (RINGS - 1), RING_DEPTH - 0.01 * k, false);
             }
         }
@@ -587,8 +587,10 @@ final class EspModels {
      * A line round one player, through walls, for who Aim Assist is on. Last
      * thing drawn, because the outline uses the depth buffer as the ESP does.
      */
-    static void outline(Minecraft mc, EntityPlayer p, double x, double y, double z, int rgb, float pt) {
+    static void outline(Minecraft mc, EntityPlayer p, double x, double y, double z, int rgb, float wide, float clear, float pt) {
         Esp.Seen s = new Esp.Seen();
+        s.wide = wide;
+        s.clear = clear;
         s.p = p;
         s.x = x;
         s.y = y;

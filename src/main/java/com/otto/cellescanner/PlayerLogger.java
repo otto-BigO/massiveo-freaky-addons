@@ -850,6 +850,7 @@ public class PlayerLogger {
         FontRenderer fr = mc.fontRendererObj;
         RenderManager rm = mc.getRenderManager();
         long now = System.currentTimeMillis();
+        StrokesGl own = Marks.live.own(Mark.LOGGER) ? new StrokesGl() : null;
 
         for (LogoutMarker marker : activeMarkers) {
             /* A missing bounding box used to mean nothing was drawn at all, which
@@ -864,7 +865,11 @@ public class PlayerLogger {
 
             // The player as they stood, like the figure ESP: skin, armour and what
             // they held, seen through walls. A box only when they were never seen.
-            if (marker.body == null || !EspModels.drawStill(mc, marker.body, marker.x, marker.y, marker.z, pt)) {
+            boolean figure = marker.body != null && EspModels.drawStill(mc, marker.body, marker.x, marker.y, marker.z, pt);
+            if (own != null) {
+                own.pen.box(Mark.LOGGER, box.minX - px, box.minY - py, box.minZ - pz, box.maxX - px, box.maxY - py, box.maxZ - pz,
+                        ThemeKey.LOGOUT.get(), 0.95F, 2.5F, Marks.live.fill(Mark.LOGGER, figure ? 0f : 0.16F));
+            } else if (!figure) {
                 // Solid enough to read as a box rather than a wireframe:
                 // faint faces for the volume, a bright edge for the shape.
                 drawFilledBox(box, ThemeKey.LOGOUT.get(), 0.16F);
@@ -884,8 +889,11 @@ public class PlayerLogger {
         GlStateManager.depthMask(true);
         GlStateManager.disableBlend();
         GlStateManager.enableTexture2D();
-        GlStateManager.enableLighting();
         GlStateManager.popMatrix();
+        if (own != null) {
+            own.flush();
+        }
+        GlStateManager.enableLighting();
     }
 
     /** The six faces, faint, so the marker reads as a solid volume. */
@@ -949,10 +957,11 @@ public class PlayerLogger {
         GlStateManager.translate(x, y, z);
         GlStateManager.rotate(-rm.playerViewY, 0.0F, 1.0F, 0.0F);
         GlStateManager.rotate(rm.playerViewX, 1.0F, 0.0F, 0.0F);
-        GlStateManager.scale(-LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
+        double size = LABEL_SCALE * Marks.size(Mark.LOGGER_LABEL);
+        GlStateManager.scale(-size, -size, size);
 
         int halfWidth = fr.getStringWidth(text) / 2;
-        Gui.drawRect(-halfWidth - 2, -2, halfWidth + 2, 10, ThemeKey.LOGOUT_LABEL.get());
+        Gui.drawRect(-halfWidth - 2, -2, halfWidth + 2, 10, Marks.plate(Mark.LOGGER_LABEL, ThemeKey.LOGOUT_LABEL.get()));
         
         fr.drawString(text, -halfWidth, 0, textColor, true);
         GlStateManager.popMatrix();

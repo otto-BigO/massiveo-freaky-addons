@@ -393,7 +393,7 @@ public final class AimAssist {
             double feet = me.lastTickPosY + (me.posY - me.lastTickPosY) * pt;
             double ground = me.onGround ? feet : groundUnder(mc, me, feet);
             if (!Double.isNaN(ground)) {
-                ring(me.lastTickPosX + (me.posX - me.lastTickPosX) * pt - cx,
+                circle(me.lastTickPosX + (me.posX - me.lastTickPosX) * pt - cx,
                         ground - cy + 0.02,
                         me.lastTickPosZ + (me.posZ - me.lastTickPosZ) * pt - cz,
                         horizontalReach(me, c.aimAssistRange), t != null);
@@ -405,7 +405,10 @@ public final class AimAssist {
             double y = t.lastTickPosY + (t.posY - t.lastTickPosY) * pt - cy;
             double z = t.lastTickPosZ + (t.posZ - t.lastTickPosZ) * pt - cz;
             try {
-                if (c.aimAssistMark == 1) {
+                Img own = Marks.live.picture(Mark.AIM_MARK, Marks.Slot.PICTURE);
+                if (own != null) {
+                    over(mc, own, x, y + t.height + 0.75, z);
+                } else if (c.aimAssistMark == 1) {
                     EspModels.drawStill(mc, (EntityPlayer) t, x, y, z, pt);
                     // drawStill leaves textures and depth off, the way the Spiller
                     // Logger wants them. Left so here, the hand and the hotbar
@@ -422,7 +425,8 @@ public final class AimAssist {
                         float k = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 4);
                         rgb = Style.mix(rgb, ThemeKey.AIM_BLINK.get(), k * 0.8f) & 0xFFFFFF;
                     }
-                    EspModels.outline(mc, (EntityPlayer) t, x, y, z, rgb, pt);
+                    EspModels.outline(mc, (EntityPlayer) t, x, y, z, rgb, Marks.size(Mark.AIM_MARK),
+                            Marks.live.part(Mark.AIM_MARK, Marks.N.OPACITY), pt);
                 }
             } catch (Throwable ex) {
                 markBroken = true; // a model this client will not draw: leave it off
@@ -453,6 +457,31 @@ public final class AimAssist {
     private static double horizontalReach(EntityPlayerSP me, double reach) {
         double drop = me.getEyeHeight() - 0.9;
         return Math.sqrt(Math.max(0.5, reach * reach - drop * drop));
+    }
+
+    /** A picture of one's own over whoever it is. */
+    private static void over(Minecraft mc, Img own, double x, double y, double z) {
+        float size = Marks.size(Mark.AIM_MARK), h = 0.5f * size, w = h * own.w / own.h;
+        Esp.begin();
+        net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.translate(x, y, z);
+        net.minecraft.client.renderer.GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0f, 1f, 0f);
+        net.minecraft.client.renderer.GlStateManager.rotate(mc.getRenderManager().playerViewX, 1f, 0f, 0f);
+        net.minecraft.client.renderer.GlStateManager.scale(-1f, -1f, 1f);
+        StrokesGl.flat(own, -w / 2, -h, w, h, Marks.plate(Mark.AIM_MARK, -1));
+        net.minecraft.client.renderer.GlStateManager.popMatrix();
+        Esp.end();
+    }
+
+    private static void circle(double x, double y, double z, double r, boolean locked) {
+        if (!Marks.live.own(Mark.AIM_RING)) {
+            ring(x, y, z, r, locked);
+            return;
+        }
+        StrokesGl gl = new StrokesGl();
+        gl.pen.ring(Mark.AIM_RING, x, y, z, r, (locked ? ThemeKey.AIM_LOCKED : ThemeKey.AIM_RING).get(), 2);
+        gl.flush();
     }
 
     private static void ring(double x, double y, double z, double r, boolean locked) {

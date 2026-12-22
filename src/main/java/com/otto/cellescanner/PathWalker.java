@@ -457,7 +457,7 @@ public class PathWalker {
         }
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null && MassiveOsFreakyAddons.config.pathLine) {
-            Pathfinder.renderRoute(path, index, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, event.partialTicks);
+            Pathfinder.renderRoute(Mark.ROUTE_WALK, path, index, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, event.partialTicks);
         }
     }
 }

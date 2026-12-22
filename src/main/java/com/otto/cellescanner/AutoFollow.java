@@ -287,7 +287,7 @@ public class AutoFollow {
         if (!active || path == null || mc.thePlayer == null || !MassiveOsFreakyAddons.config.pathLine) {
             return;
         }
-        Pathfinder.renderRoute(path, pathIndex, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, event.partialTicks);
+        Pathfinder.renderRoute(Mark.ROUTE_FOLLOW, path, pathIndex, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, event.partialTicks);
     }
 
     private static float yawTo(Minecraft mc, double x, double z) {

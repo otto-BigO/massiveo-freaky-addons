@@ -71,6 +71,23 @@ public class Esp {
         float tagX, tagY;                   // just over the name and the hearts, in real pixels
         boolean onScreen;                   // any of the box is in the picture
         float minX, minY, maxX, maxY;       // the box in real pixels, y downwards
+        // What the theme makes of it. All as the mod has it when nobody has touched it.
+        Mark mark;
+        int plain;                          // the colour before the theme lets it change by itself
+        int fill = -1;                      // or -1 for the colour above
+        boolean called;                     // has a colour by name, which goes for all that is drawn of them
+        float wide = 1f;                    // how thick the line is, as a part of the usual
+        float clear = 1f, clearFill = -1f;  // how clear the line and the fill are, the fill -1 for the usual
+        float shown = 1f;                   // less behind a wall, or nothing at all
+
+        int fill() {
+            return fill < 0 || called ? color : fill;
+        }
+
+        /** What it is to be, when there is one colour for all of that kind, or -1. */
+        int or(int all) {
+            return all < 0 || called ? color : all;
+        }
     }
 
     private final List<Seen> seen = new ArrayList<Seen>();
@@ -109,13 +126,19 @@ public class Esp {
 
     /** The colour to draw a player in, or -1 for someone who is not being drawn. */
     static int colorOf(CelleConfig cfg, EntityPlayer p) {
+        Mark m = markOf(cfg, p);
+        return m == null ? -1 : Marks.live.named(Marks.Of.PLAYER, p.getName(), m.key.get());
+    }
+
+    /** What somebody is to you, or null for someone who is not being drawn. */
+    static Mark markOf(CelleConfig cfg, EntityPlayer p) {
         if (isFriend(cfg, p) || cfg.isBandeMember(p.getName())) {
-            return ThemeKey.ESP_FRIEND.get();
+            return Mark.FRIEND;
         }
         if (isVagt(p)) {
-            return ThemeKey.ESP_STAFF.get();
+            return Mark.STAFF;
         }
-        return cfg.espAllPlayers ? ThemeKey.ESP_OTHER.get() : -1;
+        return cfg.espAllPlayers ? Mark.OTHER : null;
     }
 
     private static boolean isFriend(CelleConfig cfg, EntityPlayer p) {
@@ -154,19 +177,20 @@ public class Esp {
             if (p == mc.thePlayer || p == view || p.isDead || p.deathTime > 0) {
                 continue;
             }
-            int color = colorOf(cfg, p);
-            if (color < 0) {
+            Mark mark = markOf(cfg, p);
+            if (mark == null) {
                 continue;
             }
+            int color = Marks.live.named(Marks.Of.PLAYER, p.getName(), mark.key.get());
             Seen s = obtain();
             s.p = p;
             // FastPlace's hit flash: red for the half second after a blow.
-            s.color = cfg.espHurtFlash && p.hurtTime > 0
-                    ? Style.mix(color, ThemeKey.ESP_HIT.get(), Math.min(1f, p.hurtTime / 8f)) & 0xFFFFFF : color;
+            s.plain = s.color = hit(cfg, p, color);
             s.x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - cx;
             s.y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - cy;
             s.z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - cz;
             s.dist = Math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+            theme(cfg, mc, s, mark, color, pt);
             s.cape = figures(cfg) && EspCape.shown(p);
             s.onScreen = bounds(s, mc.displayWidth, mc.displayHeight);
             if (cfg.espArmor && s.onScreen && s.dist <= ARMOR_RANGE) {
@@ -199,6 +223,32 @@ public class Esp {
         boolean box = !outline && !glow && !figure && !cube;
         if (box) {
             drawFlat(mc, box, mode.equalsIgnoreCase("Corners"), cfg.espFill, false);
+        }
+    }
+
+    private static int hit(CelleConfig cfg, EntityPlayer p, int color) {
+        return cfg.espHurtFlash && p.hurtTime > 0
+                ? Style.mix(color, ThemeKey.ESP_HIT.get(), Math.min(1f, p.hurtTime / 8f)) & 0xFFFFFF : color;
+    }
+
+    /** Puts on what the theme says about somebody like this. */
+    private static void theme(CelleConfig cfg, Minecraft mc, Seen s, Mark mark, int color, float pt) {
+        Marks t = Marks.live;
+        s.mark = mark;
+        s.fill = ThemeKey.ESP_FILL.get();
+        s.called = t.called(Marks.Of.PLAYER, s.p.getName());
+        s.wide = s.clear = s.shown = 1f;
+        s.clearFill = -1f;
+        if (!t.own(mark)) {
+            return;
+        }
+        s.color = hit(cfg, s.p, Strokes.whole(t, mark, color, s.dist, Pictures.now()));
+        s.wide = t.part(mark, Marks.N.WIDTH);
+        s.clear = t.part(mark, Marks.N.OPACITY);
+        s.clearFill = t.fill(mark, -1f);
+        int walls = t.get(mark, Marks.N.WALLS);
+        if (walls != Marks.THROUGH && EspModels.sight(mc, s.p, pt) == EspCrowd.HIDDEN) {
+            s.shown = walls == Marks.FAINT ? 0.3f : 0f;
         }
     }
 
@@ -255,7 +305,7 @@ public class Esp {
     private void overName(Seen s, Entity view, double cy, float pt, int w, int h) {
         double up = Math.max(0.04, Hearts.reach(s.p, view));
         if (ModSignal.marked(s.p, view)) {
-            up = Math.max(up, (up > 0.04 ? 0.42 : 0.12) + 0.02);
+            up = Math.max(up, ModSignal.over(up > 0.04) + 0.02);
         }
         double y = PlayerEsp.nameTop(s.p, pt) - cy;
         double[] at = clip[0];
@@ -303,17 +353,18 @@ public class Esp {
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         for (Seen s : seen) {
-            if (!s.onScreen) {
+            if (!s.onScreen || s.shown == 0f) {
                 continue;
             }
             float x1 = Math.round(s.minX), y1 = Math.round(s.minY), x2 = Math.round(s.maxX), y2 = Math.round(s.maxY);
             if (box && fill) {
-                rect(wr, x1, y1, x2, y2, s.color, 55);
+                rect(wr, x1, y1, x2, y2, s.fill(), alpha(s.clearFill < 0 ? 55 : 255 * s.clearFill, s.shown));
             }
             if (box) {
                 // Black under, colour over: a thin line of one colour drowns in a wall of it.
-                frame(wr, x1, y1, x2, y2, corners, 1, ThemeKey.ESP_EDGE.get(), 170);
-                frame(wr, x1, y1, x2, y2, corners, 0, s.color, 255);
+                int type = Marks.live.get(s.mark, Marks.N.TYPE), line = Math.max(1, Math.round(2 * s.wide));
+                frame(wr, x1, y1, x2, y2, corners, line, 1, type, ThemeKey.ESP_EDGE.get(), alpha(170 * s.clear, s.shown));
+                frame(wr, x1, y1, x2, y2, corners, line, 0, type, s.color, alpha(255 * s.clear, s.shown));
             }
             if (health) {
                 float max = Math.max(1f, s.p.getMaxHealth());
@@ -334,12 +385,28 @@ public class Esp {
     }
 
     private static void frame(WorldRenderer wr, float x1, float y1, float x2, float y2, boolean corners,
-                              int grow, int c, int a) {
+                              int line, int grow, int type, int c, int a) {
         x1 -= grow;
         y1 -= grow;
         x2 += grow;
         y2 += grow;
-        int t = 2 + grow * 2;
+        int t = line + grow * 2;
+        if (type != Marks.WHOLE) {
+            // Dots are as long as they are thick, dashes three times that.
+            float w = (x2 - x1) * 0.25f, h = (y2 - y1) * 0.25f;
+            for (int i = 0; i < 4; i++) {
+                boolean second = i % 2 == 1, upright = i > 1;
+                float at = upright ? second ? x2 - t : x1 : second ? y2 - t : y1;
+                float from = upright ? y1 : x1, to = upright ? y2 : x2, part = upright ? h : w;
+                if (corners) {
+                    dashes(wr, upright, at, from, from + part, line, grow, type, c, a);
+                    dashes(wr, upright, at, to - part, to, line, grow, type, c, a);
+                } else {
+                    dashes(wr, upright, at, from, to, line, grow, type, c, a);
+                }
+            }
+            return;
+        }
         if (!corners) {
             rect(wr, x1, y1, x2, y1 + t, c, a);
             rect(wr, x1, y2 - t, x2, y2, c, a);
@@ -352,6 +419,25 @@ public class Esp {
             boolean right = i % 2 == 1, low = i > 1;
             rect(wr, right ? x2 - w : x1, low ? y2 - t : y1, right ? x2 : x1 + w, low ? y2 : y1 + t, c, a);
             rect(wr, right ? x2 - t : x1, low ? y2 - h : y1, right ? x2 : x1 + t, low ? y2 : y1 + h, c, a);
+        }
+    }
+
+    private static int alpha(float usual, float shown) {
+        return Math.round(Math.min(255f, usual) * shown);
+    }
+
+    /** One side, from an end to the other, with a mark at both ends. */
+    private static void dashes(WorldRenderer wr, boolean upright, float at, float from, float to, int line, int grow, int type, int c, int a) {
+        float t = line + grow * 2, one = line * (type == Marks.DOTS ? 1f : 3f);
+        float room = to - from - 2 * grow - one;
+        int n = Math.max(1, Math.round(room / (one + Math.max(3f, line * 2f))));
+        for (int i = 0; i <= n; i++) {
+            float s = from + room * i / n, e = Math.min(to, s + one + 2 * grow);
+            if (upright) {
+                rect(wr, at, s, at + t, e, c, a);
+            } else {
+                rect(wr, s, at, e, at + t, c, a);
+            }
         }
     }
 
@@ -369,13 +455,41 @@ public class Esp {
     // ------------------------------------------------------------ lines in the world
 
     private void drawLines(Entity view, float pt, boolean boxes, boolean fill, boolean tracers) {
+        Vec3 look = view.getLook(pt);
+        double sx = look.xCoord * 0.5, sy = view.getEyeHeight() + look.yCoord * 0.5, sz = look.zCoord * 0.5;
+        int line = ThemeKey.ESP_LINE.get();
+        boolean ownLine = tracers && Marks.live.own(Mark.PLAYER_LINE);
+        StrokesGl gl = null;
+        for (Seen s : seen) {
+            boolean own = boxes && Marks.live.own(s.mark);
+            if (!own && !ownLine) {
+                continue;
+            }
+            gl = gl == null ? new StrokesGl() : gl;
+            if (own) {
+                AxisAlignedBB b = around(s);
+                if (fill) {
+                    gl.pen.faces(s.mark, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, s.fill < 0 || s.called ? s.plain : s.fill,
+                            Marks.live.fill(s.mark, 55 / 255f), 63);
+                }
+                gl.pen.box(s.mark, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, s.plain, 230 / 255.0, 2.5, 0);
+            }
+            if (ownLine) {
+                gl.pen.line(Mark.PLAYER_LINE, sx, sy, sz, s.x, s.y + s.p.height / 2.0, s.z, s.or(line), 40 / 255.0, 210 / 255.0, 1.5);
+            }
+        }
+        if (gl != null) {
+            gl.flush();
+        }
         begin();
         GL11.glEnable(GL11.GL_LINE_SMOOTH);
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         if (boxes && fill) {
             wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
             for (Seen s : seen) {
-                BlockEsp.fillBox(wr, around(s), s.color, 55);
+                if (!Marks.live.own(s.mark)) {
+                    BlockEsp.fillBox(wr, around(s), s.fill(), 55);
+                }
             }
             Tessellator.getInstance().draw();
         }
@@ -383,18 +497,18 @@ public class Esp {
             GL11.glLineWidth(2.5f);
             wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
             for (Seen s : seen) {
-                BlockEsp.outlineBox(wr, around(s), s.color, 230);
+                if (!Marks.live.own(s.mark)) {
+                    BlockEsp.outlineBox(wr, around(s), s.color, 230);
+                }
             }
             Tessellator.getInstance().draw();
         }
-        if (tracers) {
-            Vec3 look = view.getLook(pt);
-            double sx = look.xCoord * 0.5, sy = view.getEyeHeight() + look.yCoord * 0.5, sz = look.zCoord * 0.5;
+        if (tracers && !ownLine) {
             GL11.glLineWidth(1.5f);
             wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
             for (Seen s : seen) {
-                v(wr, sx, sy, sz, s.color, 40);
-                v(wr, s.x, s.y + s.p.height / 2.0, s.z, s.color, 210);
+                v(wr, sx, sy, sz, s.or(line), 40);
+                v(wr, s.x, s.y + s.p.height / 2.0, s.z, s.or(line), 210);
             }
             Tessellator.getInstance().draw();
         }
@@ -459,35 +573,39 @@ public class Esp {
         float radius = Math.min(res.getScaledWidth(), res.getScaledHeight()) * 0.18f + 20f;
         FontRenderer fr = mc.fontRendererObj;
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        int arrow = ThemeKey.ESP_ARROW.get();
+        float size = Marks.size(Mark.PLAYER_ARROW), past = 14 + (size - 1) * 7;
         for (Seen s : seen) {
             if (s.onScreen) {
                 continue;
             }
             double rel = Math.toRadians(Math.toDegrees(Math.atan2(s.z, s.x)) - 90.0 - yaw);
             float sin = (float) Math.sin(rel), cos = (float) Math.cos(rel);
-            int a = (int) (255 * Math.max(0.4, 1.0 - s.dist / 100.0));
+            int a = (int) (Math.min(1f, Marks.live.part(Mark.PLAYER_ARROW, Marks.N.OPACITY)) * 255 * Math.max(0.4, 1.0 - s.dist / 100.0));
+            int c = s.or(arrow);
 
             GlStateManager.pushMatrix();
             GlStateManager.translate(cx + sin * radius, cy - cos * radius, 0);
             GlStateManager.rotate((float) Math.toDegrees(rel), 0, 0, 1);
+            GlStateManager.scale(size, size, 1f);
             begin();
             wr.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
             v(wr, 0, -8.5, 0, 0, a / 2);
             v(wr, -7, 5.7, 0, 0, a / 2);
             v(wr, 7, 5.7, 0, 0, a / 2);
-            v(wr, 0, -7, 0, s.color, a);
-            v(wr, -5.6, 4.2, 0, s.color, a);
-            v(wr, 0, 1.8, 0, s.color, a);
-            v(wr, 0, -7, 0, s.color, a);
-            v(wr, 0, 1.8, 0, s.color, a);
-            v(wr, 5.6, 4.2, 0, s.color, a);
+            v(wr, 0, -7, 0, c, a);
+            v(wr, -5.6, 4.2, 0, c, a);
+            v(wr, 0, 1.8, 0, c, a);
+            v(wr, 0, -7, 0, c, a);
+            v(wr, 0, 1.8, 0, c, a);
+            v(wr, 5.6, 4.2, 0, c, a);
             Tessellator.getInstance().draw();
             end();
             GlStateManager.popMatrix();
 
             String d = Math.round(s.dist) + "m";
             GlStateManager.pushMatrix();
-            GlStateManager.translate(cx + sin * (radius + 14), cy - cos * (radius + 14), 0);
+            GlStateManager.translate(cx + sin * (radius + past), cy - cos * (radius + past), 0);
             GlStateManager.scale(0.75f, 0.75f, 1f);
             GlStateManager.enableBlend();
             fr.drawStringWithShadow(d, -fr.getStringWidth(d) / 2f, -4, a << 24 | ThemeKey.ESP_DISTANCE.get());

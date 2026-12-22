@@ -959,3 +959,4 @@ billede => picture
 billeder => pictures
 Vent => Wait
 egen himmel => own sky
+egne streger => own lines

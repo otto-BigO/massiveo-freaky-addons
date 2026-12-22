@@ -34,6 +34,7 @@ final class Fx {
         float gravity, drag = 1.6f, size, life, age, rot, spin;
         int color;
         Shape shape;
+        boolean own; // can be a picture of one's own
         float delay;
         // optional motion: pulled towards (ax, ay, az), or fluttering sideways like paper
         double ax, ay, az;
@@ -99,6 +100,14 @@ final class Fx {
                   float size, float life, int color, float gravity) {
         if (parts.size() >= MAX_PARTS) parts.remove(0);
         P p = new P();
+        float quick = Marks.live.part(Mark.KILL, Marks.N.SPEED);
+        vx *= quick;
+        vy *= quick;
+        vz *= quick;
+        gravity *= Marks.live.part(Mark.KILL, Marks.N.GRAVITY);
+        // A flash is large and stands still: a picture of one's own is only for what flies about.
+        p.own = s != Shape.SPARK && size <= 0.5f;
+        size *= Marks.size(Mark.KILL);
         p.shape = s;
         p.x = x; p.y = y; p.z = z;
         p.vx = vx; p.vy = vy; p.vz = vz;
@@ -125,7 +134,7 @@ final class Fx {
 
     static Ring ring(double x, double y, double z, float radius, float width, float life, int color, float delay) {
         Ring r = new Ring();
-        r.x = x; r.y = y; r.z = z; r.radius = radius; r.width = width; r.life = life; r.color = color; r.delay = delay;
+        r.x = x; r.y = y; r.z = z; r.radius = radius * Marks.size(Mark.KILL); r.width = width; r.life = life; r.color = color; r.delay = delay;
         rings.add(r);
         return r;
     }
@@ -166,7 +175,7 @@ final class Fx {
     static Pulse pulse(double x, double y, double z, float radius, float width, float life, int color, float delay) {
         if (pulses.size() > 64) pulses.remove(0);
         Pulse p = new Pulse();
-        p.x = x; p.y = y; p.z = z; p.radius = radius; p.width = width; p.life = life; p.color = color; p.delay = delay;
+        p.x = x; p.y = y; p.z = z; p.radius = radius * Marks.size(Mark.KILL); p.width = width; p.life = life; p.color = color; p.delay = delay;
         pulses.add(p);
         return p;
     }
@@ -301,6 +310,10 @@ final class Fx {
             }
         }
 
+        Img own = Marks.live.picture(Mark.KILL, Marks.Slot.PICTURE);
+        if (own != null) {
+            pictures(own, cx, cy, cz, rX, rZ, rYZ, rXY, rXZ);
+        }
         GlStateManager.disableTexture2D();
         GlStateManager.disableAlpha();
         GlStateManager.enableBlend();
@@ -312,11 +325,11 @@ final class Fx {
         // ---- solid shards (normal blending)
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
         boolean any = false;
-        for (P p : parts) if (p.shape == Shape.SHARD && p.delay <= 0) { any = true; break; }
+        for (P p : parts) if (p.shape == Shape.SHARD && p.delay <= 0 && !(own != null && p.own)) { any = true; break; }
         if (any) {
             wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
             for (P p : parts) {
-                if (p.shape != Shape.SHARD || p.delay > 0) continue;
+                if (p.shape != Shape.SHARD || p.delay > 0 || own != null && p.own) continue;
                 float t = p.age / p.life;
                 float a = t > 0.7f ? 1f - (t - 0.7f) / 0.3f : 1f;
                 float s = p.size;
@@ -428,7 +441,7 @@ final class Fx {
         // orbs + sparkles (triangles)
         wr.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
         for (P p : parts) {
-            if (p.delay > 0) continue;
+            if (p.delay > 0 || own != null && p.own) continue;
             float t = p.age / p.life;
             double x = p.x - cx, y = p.y - cy, z = p.z - cz;
             if (p.shape == Shape.ORB) {
@@ -545,6 +558,32 @@ final class Fx {
         GlStateManager.enableAlpha();
         GlStateManager.enableCull();
         GlStateManager.color(1f, 1f, 1f, 1f);
+    }
+
+    /** What flies about, as a picture of one's own in its own colours. */
+    private static void pictures(Img own, double cx, double cy, double cz, float rX, float rZ, float rYZ, float rXY, float rXZ) {
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableAlpha();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+        GlStateManager.depthMask(false);
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        HubGl.bind(own);
+        WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+        for (P p : parts) {
+            if (p.delay > 0 || !p.own) continue;
+            float t = p.age / p.life, a = t > 0.6f ? 1f - (t - 0.6f) / 0.4f : 1f;
+            float h = Math.max(0.09f * Marks.size(Mark.KILL), p.size), w = h * own.w / own.h, turn = (float) Math.sin(p.rot) * 0.5f;
+            float c = (float) Math.cos(turn), s = (float) Math.sin(turn);
+            double x = p.x - cx, y = p.y - cy, z = p.z - cz;
+            for (int i = 0; i < 4; i++) {
+                float u = i == 1 || i == 2 ? w : -w, v = i > 1 ? h : -h, uu = u * c - v * s, vv = u * s + v * c;
+                wr.pos(x + uu * rX + vv * rXY, y + vv * rZ, z + uu * rYZ + vv * rXZ).tex(i == 1 || i == 2 ? 1 : 0, i > 1 ? 0 : 1)
+                        .color(255, 255, 255, (int) (a * 255)).endVertex();
+            }
+        }
+        Tessellator.getInstance().draw();
     }
 
     private static int lighten(int c) {

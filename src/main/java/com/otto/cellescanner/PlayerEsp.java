@@ -142,7 +142,12 @@ public class PlayerEsp {
         if (cfg == null || mc.thePlayer == null || !cfg.playerEspEnabled || !wanted(mc, cfg, p)) {
             return 1f;
         }
-        return grow(p.getDistanceToEntity(mc.thePlayer));
+        return grow(p.getDistanceToEntity(mc.thePlayer)) * Marks.size(Mark.NAME);
+    }
+
+    /** How dark the card behind a name is. */
+    private static float card(boolean solid) {
+        return Math.min(1f, (solid ? 0.45F : 0.25F) * Marks.live.part(Mark.NAME, Marks.N.OPACITY));
     }
 
     private void queue(double x, double y, double z, String text, int color, float scale, boolean laby, int voice) {
@@ -153,7 +158,7 @@ public class PlayerEsp {
         t.dist = Math.sqrt(x * x + y * y + z * z);
         t.text = text;
         t.color = color;
-        t.scale = scale;
+        t.scale = scale * Marks.size(Mark.NAME);
         t.laby = laby;
         t.voice = voice;
         tags.add(t);
@@ -286,7 +291,7 @@ public class PlayerEsp {
                     int half = mc.fontRendererObj.getStringWidth(t.text) / 2;
                     int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != LabyTags.SILENT ? 10 : 1);
                     if (TagBatch.add(mc, t.x, t.y, t.z, 0.016666668F * 1.6F * t.scale, t.text, left, right, -half,
-                            t.color, solid ? 0.45F : 0.25F)) {
+                            t.color, card(solid))) {
                         if (t.laby || t.voice != LabyTags.SILENT) {
                             TagBatch.flush();
                             marks(mc, t, half);
@@ -352,7 +357,7 @@ public class PlayerEsp {
             Tessellator tess = Tessellator.getInstance();
             WorldRenderer wr = tess.getWorldRenderer();
             wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
-            float a = solid ? 0.45F : 0.25F;
+            float a = card(solid);
             int plate = ThemeKey.NAME_PLATE.get();
             float r = (plate >> 16 & 255) / 255f, g = (plate >> 8 & 255) / 255f, b = (plate & 255) / 255f;
             wr.pos(left, -1.0D, 0.0D).color(r, g, b, a).endVertex();

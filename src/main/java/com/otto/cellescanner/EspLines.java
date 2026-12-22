@@ -45,8 +45,10 @@ final class EspLines {
 
     /** Everybody with one colour and one width of line. */
     private static final class Group {
-        int colour;
+        int colour, fill;
         int wide;
+        /** How clear the line and the fill are. */
+        float clear, clearFill, shown;
         float[] data = new float[8 * 4 * 16];
         int used;       // floats
         int first;      // first box in the long row
@@ -97,15 +99,22 @@ final class EspLines {
         for (Esp.Seen s : far) {
             float tall = s.maxY - s.minY;
             int wide = outline ? (tall > 250 ? 6 : 4) : Math.round(Math.max(6f, Math.min(36f, tall * 0.1f)));
-            int colour = outline || glowRgb < 0 ? s.color : glowRgb;
-            long key = (long) colour << 8 | wide;
+            wide = Math.max(outline ? 1 : 3, Math.min(255, Math.round(wide * s.wide)));
+            int colour = outline ? s.color : s.or(glowRgb);
+            int clear = Math.round(Math.min(4f, s.clear) * s.shown * 60);
+            // The fill is the same for all with the same colour who are the same to you.
+            long key = (long) (s.mark == null ? 63 : s.mark.ordinal()) << 48 | (long) clear << 40 | (long) (s.shown == 1f ? 0 : 1) << 39 | (long) colour << 8 | wide;
             Group g = GROUPS.get(key);
             if (g == null) {
                 g = new Group();
                 g.colour = colour;
                 g.wide = wide;
+                g.shown = s.shown;
                 GROUPS.put(key, g);
             }
+            g.fill = s.fill();
+            g.clear = s.clear;
+            g.clearFill = (s.clearFill < 0 ? 0.35f : s.clearFill) * s.shown;
             put(rm, s, pt, g);
         }
         int boxes = 0;
@@ -136,7 +145,7 @@ final class EspLines {
             }
             for (Group g : GROUPS.values()) {
                 if (g.used > 0) {
-                    EspModels.paint(g.colour, 0.35f);
+                    EspModels.paint(g.fill, g.clearFill);
                     draw(GL11.GL_QUADS, sides, g);
                 }
             }
@@ -146,7 +155,7 @@ final class EspLines {
                 float alpha = outline ? 1f : k == rings - 1 ? 0.9f : 0.05f + 0.035f * k;
                 for (Group g : GROUPS.values()) {
                     if (g.used > 0) {
-                        EspModels.paint(g.colour, alpha);
+                        EspModels.paint(g.colour, Math.min(1f, alpha * g.clear) * g.shown);
                         ring(mc, g, outline ? g.wide : 2f + (g.wide - 2f) * (rings - 1 - k) / (rings - 1), widest, outline);
                     }
                 }

@@ -83,6 +83,10 @@ enum ThemeKey {
     /** -1 is the colour of the player. */
     ESP_GLOW("esp.glow", Kind.MAYBE, -1),
     ESP_HIT("esp.hit", Kind.RGB, 0xFF2A2A),
+    /** The next three are as the player when they have none of their own. */
+    ESP_FILL("esp.fill", Kind.MAYBE, -1),
+    ESP_LINE("esp.line", Kind.MAYBE, -1),
+    ESP_ARROW("esp.arrow", Kind.MAYBE, -1),
     ESP_EDGE("esp.edge", Kind.RGB, 0x000000),
     ESP_DISTANCE("esp.distance", Kind.RGB, 0xE6E6F0),
     HEALTH_HIGH("esp.health-high", Kind.RGB, 0x55DD55),
@@ -121,6 +125,7 @@ enum ThemeKey {
     // Celler
     CELLE_FREE("celle.for-sale", Kind.RGB, 0x33FF4C),
     CELLE_SOLD("celle.sold", Kind.RGB, 0xFFA847),
+    CELLE_SOON("celle.soon", Kind.RGB, "CELLE_SOLD"),
     CELLE_FOUND("celle.found", Kind.RGB, 0xF2F2F2),
     CELLE_PICKED("celle.picked", Kind.RGB, 0xA48BD0),
     CELLE_OWN("celle.own", Kind.RGB, 0xB273FF),
@@ -128,12 +133,17 @@ enum ThemeKey {
 
     // Routes, and what Auto Mine draws
     ROUTE("route.line", Kind.SOLID, "ACCENT"),
+    ROUTE_FOLLOW("route.follow", Kind.SOLID, "ROUTE"),
     MINE_AREA("mine.area", Kind.RGB, 0xE6ECFF),
+    MINE_LAYER("mine.layer", Kind.RGB, "MINE_AREA"),
     MINE_GOAL("mine.goal", Kind.RGB, 0xFFC83C),
     MINE_DIG("mine.dig", Kind.RGB, 0x5CFF7A),
     MINE_IRON("mine.iron", Kind.RGB, 0xFF8A3C),
     MINE_PATH("mine.path", Kind.RGB, 0x5AC8FF),
     MINE_GIVEN_UP("mine.given-up", Kind.RGB, 0xFF4A4A),
+    MINE_SHOP("mine.shop", Kind.RGB, "MINE_PATH"),
+    MINE_BIN("mine.bin", Kind.RGB, "MINE_GIVEN_UP"),
+    MINE_DROP("mine.drop", Kind.RGB, "MINE_IRON"),
 
     // Kill effects
     KILL_LIGHT("kill.light", Kind.SOLID, 0xFFFFFF),
@@ -200,6 +210,11 @@ enum ThemeKey {
 
     int standard() {
         return fit(standard);
+    }
+
+    /** Whether it is the colour of something out in the world, and not of a box or a page. */
+    boolean world() {
+        return ordinal() >= ESP_FRIEND.ordinal() || this == HEART_NUMBER;
     }
 
     static ThemeKey byId(String id) {

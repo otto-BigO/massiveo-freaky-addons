@@ -448,7 +448,7 @@ public class LayoutTest {
         }
         for (int i = r.nextInt(6); i > 0; i--) {
             Surface on = any(r, Surface.values()); // nothing can be put on the sky
-            l.add(new Layout.Own(on == Surface.SKY ? Surface.SCREEN : on, r.nextBoolean() ? Part.Kind.TEXT : Part.Kind.BOX, place(r)));
+            l.add(new Layout.Own(on.holds() ? on : Surface.SCREEN, r.nextBoolean() ? Part.Kind.TEXT : Part.Kind.BOX, place(r)));
         }
         return l;
     }

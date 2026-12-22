@@ -133,6 +133,7 @@ public class BotGameTest {
             scenarios.add(new IconsAndPictures());
             scenarios.add(new FromAFriend());
             scenarios.add(new OwnSky());
+            scenarios.add(new OwnWorld());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -142,6 +143,9 @@ public class BotGameTest {
             scenarios.add(new FigureCrowd("Outline"));
             scenarios.add(new FigureCrowd("Glow"));
             scenarios.add(new FigureCrowd("Names"));
+            scenarios.add(new FigureCrowd("3D"));
+            scenarios.add(new FigureCrowd("own 3D"));
+            scenarios.add(new FigureCrowd("own Outline"));
         }
         if (Edition.LITE) {
             // The Lite edition has no Walk to celle to test, and one thing the
@@ -614,6 +618,10 @@ public class BotGameTest {
 
         String tick(final Minecraft mc, int ticks) {
             watch(mc);
+            if (ticks == 60 || ticks == 160 || leg == 1 && ticks == legStart + 100) {
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "mine-" + (leg == 1 ? "back" : ticks) + ".png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            }
             if (mc.thePlayer.getHealth() <= 0f) {
                 return "FAIL  died. " + where(mc);
             }
@@ -1697,8 +1705,13 @@ public class BotGameTest {
     private static final class FigureCrowd extends Scenario {
         private final String style;
 
+        /** Whether they are in a style of a theme. */
+        private final boolean own;
+        private String theme;
+
         FigureCrowd(String style) {
-            this.style = style;
+            own = style.startsWith("own ");
+            this.style = style.replace("own ", "");
         }
 
         private static final int MANY = 200, WARM = 20, SPAN = 60;
@@ -1745,7 +1758,7 @@ public class BotGameTest {
         }
 
         String name() {
-            return "full: crowd " + style.toLowerCase();
+            return "full: crowd " + (own ? "own " : "") + style.toLowerCase();
         }
 
         void build(WorldServer ws, EntityPlayerMP mp) {
@@ -1767,6 +1780,13 @@ public class BotGameTest {
             vsync = mc.gameSettings.enableVsync;
             limit = mc.gameSettings.limitFramerate;
             c.espMode = style;
+            theme = ThemeStore.current();
+            if (own) {
+                Theme t = new Theme("Mange");
+                t.marks = Marks.PLAIN.with(Mark.OTHER, Marks.N.TYPE, Marks.DASHED).with(Mark.OTHER, Marks.N.WIDTH, 200)
+                        .with(Mark.OTHER, Marks.N.PAINT, Marks.PULSE).with(Marks.id(Marks.Of.PLAYER, "Crowd7"), 0x00FF00);
+                t.use();
+            }
             c.espAllPlayers = c.armorSkinsEnabled = true;
             c.heartsEnabled = c.nameEspAlways = c.espArmor = false;
             mc.gameSettings.enableVsync = false;
@@ -1866,6 +1886,7 @@ public class BotGameTest {
             mc.gameSettings.enableVsync = vsync;
             mc.gameSettings.limitFramerate = limit;
             EspModels.oneByOne = false;
+            ThemeStore.use(theme); // last: this writes the settings down
             for (int i = 0; i < all.size(); i++) {
                 mc.theWorld.removeEntityFromWorld(-5000 - i);
             }
@@ -2198,7 +2219,8 @@ public class BotGameTest {
         private boolean opened;
         private Minecraft mc;
         private volatile int now;
-        private final java.util.concurrent.atomic.AtomicInteger uses = new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.atomic.AtomicInteger uses = new java.util.concurrent.atomic.AtomicInteger(),
+                others = new java.util.concurrent.atomic.AtomicInteger();
 
         String name() {
             return "full: aim reach";
@@ -2243,6 +2265,12 @@ public class BotGameTest {
                         public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
                                           io.netty.channel.ChannelPromise promise) throws Exception {
                             if (msg instanceof net.minecraft.network.play.client.C02PacketUseEntity) {
+                                if (((net.minecraft.network.play.client.C02PacketUseEntity) msg).getAction()
+                                        != net.minecraft.network.play.client.C02PacketUseEntity.Action.ATTACK) {
+                                    others.incrementAndGet(); // a right click, which is not Aim Assist
+                                    super.write(ctx, msg, promise);
+                                    return;
+                                }
                                 uses.incrementAndGet();
                                 send('H');
                             } else if (msg instanceof net.minecraft.network.play.client.C0BPacketEntityAction) {
@@ -2390,7 +2418,7 @@ public class BotGameTest {
                         && uses.get() == hits && tapped && opened && stuck == 0;
                 return (ok ? "PASS" : "FAIL") + "  locked " + locked + ", hits out of reach " + far + ", through wall " + wall
                         + ", in reach " + near + ", strayed " + strayed + ", packets " + uses.get() + " for " + hits
-                        + " hits, sprint hits" + taps + ", W stuck " + stuck;
+                        + " hits, right clicks " + others.get() + ", sprint hits" + taps + ", W stuck " + stuck;
             }
             return null;
         }
@@ -2595,6 +2623,351 @@ public class BotGameTest {
 
         int timeout() {
             return 20 * 20;
+        }
+    }
+
+    /** Every kind of line and box in the colours and styles of a theme: seen or not, by counting what is pink on the screen. */
+    public static final class OwnWorld extends Scenario {
+        private static final int PINK = 0xFFFF00FF;
+
+        private abstract static class Case {
+            final String name;
+            final Marks marks;
+            final int least, most;
+
+            Case(String name, Marks marks, int least, int most) {
+                this.name = name;
+                this.marks = marks;
+                this.least = least;
+                this.most = most;
+            }
+
+            abstract void on(CelleConfig c, OwnWorld w);
+        }
+
+        private final List<Case> cases = new ArrayList<Case>();
+        private final StringBuilder out = new StringBuilder();
+        private String was, wrong;
+        private CelleConfig before;
+        private boolean hidden;
+        private net.minecraft.client.entity.EntityOtherPlayerMP who;
+        private net.minecraft.entity.monster.EntityCreeper creeper;
+        private Mark route;
+        private boolean locked, kill;
+        private int at, most;
+        private final Theme look = new Theme("Verden-test");
+        private int glError;
+        private String state, plainState;
+
+        String name() {
+            return "full: own world";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -6, 60, -6, 20, 60, 24, stone());
+            fill(ws, -6, 61, -6, 20, 72, 24, air());
+            fill(ws, 0, 61, 10, 12, 65, 10, stone());
+            ws.setBlockState(new BlockPos(2, 61, 7), Blocks.diamond_block.getDefaultState(), 2);
+            place(mp, 5.5, 61, 0.5, false);
+        }
+
+        private static void put(double x, double z, net.minecraft.entity.Entity... all) {
+            for (net.minecraft.entity.Entity e : all) {
+                e.setPositionAndRotation(x, 61, z, 180f, 0f);
+                e.lastTickPosX = e.prevPosX = x;
+                e.lastTickPosZ = e.prevPosZ = z;
+                e.lastTickPosY = e.prevPosY = 61;
+            }
+        }
+
+        private static Object of(Class<?> k, String field) throws Exception {
+            java.lang.reflect.Field f = k.getDeclaredField(field);
+            f.setAccessible(true);
+            return f.get(null);
+        }
+
+        private void players(final String mode, final boolean behind, String name, Marks m, int least, int most) {
+            cases.add(new Case(mode + " " + name, m, least, most) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.espAddonEnabled = c.espAllPlayers = true;
+                    c.espMode = mode;
+                    put(5.5, behind ? 14 : 6, w.who);
+                }
+            });
+        }
+
+        private void mobs(final boolean behind, String name, Marks m, int least, int most) {
+            cases.add(new Case("mob " + name, m, least, most) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.espAddonEnabled = c.espMobs = true;
+                    put(6.5, behind ? 14 : 6, w.creeper);
+                }
+            });
+        }
+
+        private void routes(final Mark which, String name, Marks m, int least, int most) {
+            cases.add(new Case("route " + name, m, least, most) {
+                void on(CelleConfig c, OwnWorld w) {
+                    w.route = which;
+                }
+            });
+        }
+
+        private static final int ANY = Integer.MAX_VALUE;
+
+        private void fillIn() {
+            Marks p = Marks.PLAIN;
+            String pink = Pictures.add(new Film(new Img[] {new Img(2, 2, new int[] {0xFFFF00FF, 0xFFFF00FF, 0xFFFF00FF, 0xFFFF00FF}, false)}, 1000));
+            for (String mode : new String[] {"2D", "Corners", "3D"}) {
+                players(mode, false, "plain", p, 60, ANY);
+                players(mode, true, "through the wall", p, 40, ANY);
+                players(mode, true, "hidden by it", p.with(Mark.OTHER, Marks.N.WALLS, Marks.SEEN), 0, 0);
+                players(mode, false, "dashed", p.with(Mark.OTHER, Marks.N.TYPE, Marks.DASHED), 30, ANY);
+                players(mode, false, "dots", p.with(Mark.OTHER, Marks.N.TYPE, Marks.DOTS), 20, ANY);
+                players(mode, false, "wide", p.with(Mark.OTHER, Marks.N.WIDTH, 300), 150, ANY);
+                players(mode, false, "by name", p.with(Marks.id(Marks.Of.PLAYER, "Freja"), 0x00FF00), 0, 20); // the crosshair on something green is pink
+            }
+            for (String mode : new String[] {"Outline", "Glow"}) {
+                players(mode, false, "plain", p, 60, ANY);
+                players(mode, false, "wide", p.with(Mark.OTHER, Marks.N.WIDTH, 200), 60, ANY);
+                players(mode, false, "by name", p.with(Marks.id(Marks.Of.PLAYER, "Freja"), 0x00FF00), 0, 20); // the crosshair on something green is pink
+            }
+            mobs(false, "plain", p, 60, ANY);
+            for (int shape = 0; shape < Marks.SHAPES; shape++) {
+                mobs(false, "shape " + shape, p.with(Mark.MOBS, Marks.N.SHAPE, shape).with(Mark.MOBS, Marks.N.WIDTH, 200), 30, ANY);
+            }
+            mobs(true, "hidden", p.with(Mark.MOBS, Marks.N.WALLS, Marks.SEEN), 0, 0);
+            mobs(true, "faint", p.with(Mark.MOBS, Marks.N.WALLS, Marks.FAINT), 1, ANY);
+            mobs(false, "by kind", p.with(Marks.id(Marks.Of.KIND, "Creeper"), 0x00FF00), 0, 0);
+            routes(Mark.ROUTE_WALK, "plain", p, 60, ANY);
+            for (int type = 1; type < 6; type++) {
+                Marks m = p.with(Mark.ROUTE_WALK, Marks.N.TYPE, type).with(Mark.ROUTE_WALK, Marks.Slot.PICTURE, pink);
+                routes(Mark.ROUTE_WALK, "type " + type, m, 40, ANY);
+            }
+            for (int paint = 1; paint < 5; paint++) {
+                routes(Mark.ROUTE_WALK, "paint " + paint, p.with(Mark.ROUTE_WALK, Marks.N.PAINT, paint), 20, ANY);
+            }
+            routes(Mark.ROUTE_FOLLOW, "auto follow", p.with(Mark.ROUTE_FOLLOW, Marks.N.HEIGHT, 50), 60, ANY);
+            cases.add(new Case("block plain", p, 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.blockEspEnabled = true;
+                    c.blockEspLabels = false;
+                }
+            });
+            cases.add(new Case("block by name", p.with(Marks.id(Marks.Of.BLOCK, "minecraft:diamond_block"), 0x00FF00), 0, 0) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.blockEspEnabled = true;
+                    c.blockEspLabels = false;
+                }
+            });
+            cases.add(new Case("block dashed", p.with(Mark.BLOCKS, Marks.N.TYPE, Marks.DASHED).with(Mark.BLOCKS, Marks.N.WIDTH, 200), 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.blockEspEnabled = true;
+                    c.blockEspLabels = false;
+                }
+            });
+            for (final int size : new int[] {100, 300}) {
+                cases.add(new Case("name " + size, p.with(Mark.NAME, Marks.N.WIDTH, size), 15 * size / 100, ANY) {
+                    void on(CelleConfig c, OwnWorld w) {
+                        c.playerEspEnabled = c.nameEspThroughWalls = c.nameEspAlways = true;
+                        c.nameEspOnlyKnown = false;
+                        put(5.5, 6, w.who);
+                    }
+                });
+            }
+            cases.add(new Case("hearts of one's own", p.with(Mark.HEARTS, Marks.Slot.PICTURE, pink).with(Mark.HEARTS, Marks.N.WIDTH, 200), 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.heartsEnabled = c.heartsThroughWalls = true;
+                    put(5.5, 6, w.who);
+                }
+            });
+            cases.add(new Case("aim ring", p, 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.aimAssistEnabled = c.aimAssistRing = true;
+                    c.aimAssistMark = 0;
+                }
+            });
+            cases.add(new Case("aim ring dashed", p.with(Mark.AIM_RING, Marks.N.TYPE, Marks.DASHED), 40, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.aimAssistEnabled = c.aimAssistRing = true;
+                    c.aimAssistMark = 0;
+                }
+            });
+            cases.add(new Case("aim mark of one's own", p.with(Mark.AIM_MARK, Marks.Slot.PICTURE, pink), 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.aimAssistEnabled = w.locked = true;
+                    c.aimAssistRing = false;
+                    c.aimAssistMark = 2;
+                    put(5.5, 6, w.who);
+                }
+            });
+            cases.add(new Case("kill of one's own", p.with(Mark.KILL, Marks.Slot.PICTURE, pink).with(Mark.KILL, Marks.N.WIDTH, 300), 60, ANY) {
+                void on(CelleConfig c, OwnWorld w) {
+                    c.killFxEnabled = w.kill = true;
+                    c.killFxMode = 1;
+                    c.killFxSound = c.killFxBanner = false;
+                }
+            });
+        }
+
+        private static void quiet(CelleConfig c) {
+            c.espAddonEnabled = c.espMobs = c.espAnimals = c.espItems = c.espTracers = c.espArrows = c.espArmor = c.espFill = c.espChams = c.espHurtFlash = false;
+            c.blockEspEnabled = c.playerEspEnabled = c.nameEspAlways = c.heartsEnabled = c.aimAssistEnabled = c.killFxEnabled = false;
+            c.enabled = c.espEnabled = c.playerLoggerEnabled = c.mineCellerEspEnabled = false;
+            c.espOtherNames = false;
+        }
+
+        private static void copy(CelleConfig from, CelleConfig to) {
+            try {
+                for (java.lang.reflect.Field f : CelleConfig.class.getDeclaredFields()) {
+                    int m = f.getModifiers();
+                    if (!java.lang.reflect.Modifier.isStatic(m) && !java.lang.reflect.Modifier.isFinal(m) && !java.lang.reflect.Modifier.isTransient(m)
+                            && java.lang.reflect.Modifier.isPublic(m)) {
+                        f.set(to, f.get(from));
+                    }
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            before = new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(c), CelleConfig.class);
+            was = ThemeStore.current();
+            hidden = mc.gameSettings.hideGUI;
+            who = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
+                    java.util.UUID.nameUUIDFromBytes("Freja".getBytes()), "Freja"));
+            who.getDataWatcher().updateObject(10, (byte) 0x7F);
+            FigureEsp.listed(mc, who);
+            creeper = new net.minecraft.entity.monster.EntityCreeper(mc.theWorld);
+            put(5.5, 14, who, creeper);
+            mc.theWorld.addEntityToWorld(-4342, who);
+            mc.theWorld.addEntityToWorld(-4343, creeper);
+            c.blockEspBlocks = new ArrayList<String>(java.util.Collections.singletonList("minecraft:diamond_block"));
+            for (ThemeKey k : new ThemeKey[] {ThemeKey.ESP_OTHER, ThemeKey.ESP_GLOW, Mark.MOBS.key, ThemeKey.ROUTE, ThemeKey.NAME_TEXT, ThemeKey.AIM_RING, ThemeKey.AIM_LOCKED}) {
+                look.set(k, PINK);
+            }
+            for (int i = ThemeKey.BLOCK_CHEST.ordinal(); i <= ThemeKey.BLOCK_ITEM.ordinal(); i++) {
+                look.set(ThemeKey.values()[i], PINK);
+            }
+            fillIn();
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.theWorld.removeEntityFromWorld(-4342);
+            mc.theWorld.removeEntityFromWorld(-4343);
+            if (before != null) {
+                copy(before, MassiveOsFreakyAddons.config);
+            }
+            mc.gameSettings.hideGUI = hidden;
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 20 * 90;
+        }
+
+        @SubscribeEvent
+        public void start(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.START && locked) {
+                try {
+                    java.lang.reflect.Field f = AimAssist.class.getDeclaredField("target");
+                    f.setAccessible(true);
+                    f.set(java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? null : AimAssist.INSTANCE, who);
+                } catch (Exception x) {
+                    wrong = "aim: " + x;
+                }
+            }
+        }
+
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGH)
+        public void draw(net.minecraftforge.client.event.RenderWorldLastEvent e) {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (route != null) {
+                List<BlockPos> path = new ArrayList<BlockPos>();
+                for (int i = 0; i < 6; i++) {
+                    path.add(new BlockPos(5 + i / 2, 61, 2 + i));
+                }
+                Pathfinder.renderRoute(route, path, 0, MassiveOsFreakyAddons.renderViewer(), mc.thePlayer, e.partialTicks);
+            }
+        }
+
+        private static int bound(int what) {
+            return org.lwjgl.opengl.GL11.glGetInteger(what);
+        }
+
+        /** What the game draws after this with: the hand, the hotbar and the next frame. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+        public void after(net.minecraftforge.client.event.RenderWorldLastEvent e) {
+            int err = org.lwjgl.opengl.GL11.glGetError();
+            glError = err != 0 ? err : glError;
+            state = "texture " + org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_TEXTURE_2D)
+                    + " depth " + org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_DEPTH_TEST)
+                    + " writes " + org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK)
+                    + " less " + bound(org.lwjgl.opengl.GL11.GL_DEPTH_FUNC) + " matrices " + bound(org.lwjgl.opengl.GL11.GL_MODELVIEW_STACK_DEPTH);
+        }
+
+        /** How many pixels are more pink than anything else out here. */
+        private static int pink(Minecraft mc) {
+            int w = mc.displayWidth, h = mc.displayHeight, n = 0;
+            java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(w * h * 4);
+            mc.getFramebuffer().bindFramebuffer(false);
+            org.lwjgl.opengl.GL11.glReadPixels(0, 0, w, h, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+            mc.getFramebuffer().unbindFramebuffer();
+            for (int i = 0; i < w * h * 4; i += 4) {
+                int r = b.get(i) & 255, g = b.get(i + 1) & 255, u = b.get(i + 2) & 255;
+                n += r > g + 30 && u > g + 30 ? 1 : 0;
+            }
+            return n;
+        }
+
+        String tick(Minecraft mc, int t) {
+            mc.thePlayer.rotationYaw = mc.thePlayer.prevRotationYaw = 0f;
+            mc.thePlayer.rotationPitch = mc.thePlayer.prevRotationPitch = 14f;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            int slow = at == 0 ? 20 : at <= cases.size() && cases.get(at - 1).name.startsWith("block") ? 24 : kill ? 26 : 5, n = t - most;
+            if (n == 1) {
+                quiet(c);
+                put(5.5, -40, who, creeper);
+                route = null;
+                locked = kill = false;
+                if (at > 0) {
+                    Case k = cases.get(at - 1);
+                    look.marks = k.marks;
+                    look.use();
+                    k.on(c, this);
+                    if (kill) {
+                        KillEffects.test();
+                    }
+                } else {
+                    look.marks = Marks.PLAIN;
+                    look.use();
+                }
+                glError = 0;
+            } else if (n >= slow) {
+                int is = pink(mc);
+                Case k = at == 0 ? null : cases.get(at - 1);
+                String name = k == null ? "nothing on" : k.name;
+                int least = k == null ? 0 : k.least, top = k == null ? 0 : k.most;
+                out.append(name).append(' ').append(is).append("; ");
+                plainState = at == 0 ? state : plainState;
+                String bad = is < least || is > top ? "pink " + is + ", not " + least + " to " + (top == ANY ? "any" : top) : glError != 0 ? "GL error " + glError
+                        : !state.equals(plainState) ? state + ", not " + plainState : null;
+                if (bad != null) {
+                    wrong = (wrong == null ? "" : wrong + "\n      ") + name + ": " + bad;
+                }
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "verden-" + (at < 10 ? "0" : "") + at + "-" + name.replaceAll("[^a-zA-Z0-9]+", "-") + ".png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+                most = t;
+                if (++at > cases.size()) {
+                    return wrong == null ? "PASS  " + cases.size() + " kinds. " + out : "FAIL  " + wrong + "\n      " + out;
+                }
+            }
+            return null;
         }
     }
 

@@ -32,6 +32,8 @@ final class Theme {
     /** Icons of its own, by what they are for. Never changed, only made anew, so a copy can have the same. */
     Map<String, Icon> icons = Collections.emptyMap();
     Sky sky = Sky.PLAIN;
+    /** How what is in the world is drawn. */
+    Marks marks = Marks.PLAIN;
     private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
 
     Theme(String name) {
@@ -48,6 +50,7 @@ final class Theme {
         Layout.live = layout.live();
         Icons.live = icons;
         Sky.live = sky;
+        Marks.live = marks;
     }
 
     /** What is drawn in here is drawn with this one, and what comes after with the one that was on. */
@@ -56,6 +59,7 @@ final class Theme {
         Layout.Live places = Layout.live;
         Map<String, Icon> pictures = Icons.live;
         Sky over = Sky.live;
+        Marks world = Marks.live;
         use();
         try {
             drawing.run();
@@ -64,6 +68,7 @@ final class Theme {
             Layout.live = places;
             Icons.live = pictures;
             Sky.live = over;
+            Marks.live = world;
         }
     }
 
@@ -99,11 +104,11 @@ final class Theme {
     }
 
     boolean isStandard() {
-        return own.isEmpty() && layout.isStandard() && icons.isEmpty() && sky.isPlain();
+        return own.isEmpty() && layout.isStandard() && icons.isEmpty() && sky.isPlain() && marks.isPlain();
     }
 
     boolean sameLook(Theme t) {
-        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons)) && sky.equals(t.sky);
+        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons)) && sky.equals(t.sky) && marks.equals(t.marks);
     }
 
     /** Looks like the other one from now on. The name stays. */
@@ -113,13 +118,21 @@ final class Theme {
         layout = t.layout.copy();
         icons = t.icons;
         sky = t.sky;
+        marks = t.marks;
     }
 
     /** Those pieces of the other one, in place of what this has of them. */
     void take(Theme t, java.util.Set<ThemeFile.Piece> what) {
-        if (what.contains(ThemeFile.Piece.COLOURS)) {
-            own.clear();
-            own.putAll(t.own);
+        for (ThemeKey k : ThemeKey.values()) {
+            if (what.contains(k.world() ? ThemeFile.Piece.WORLD : ThemeFile.Piece.COLOURS)) {
+                own.remove(k);
+                if (t.has(k)) {
+                    own.put(k, t.get(k));
+                }
+            }
+        }
+        if (what.contains(ThemeFile.Piece.WORLD)) {
+            marks = t.marks;
         }
         if (what.contains(ThemeFile.Piece.SKY)) {
             sky = t.sky;
@@ -144,6 +157,7 @@ final class Theme {
         Theme t = new Theme(name);
         t.author = author;
         t.take(this, what);
+        t.marks = t.marks.shared();
         return t;
     }
 
@@ -151,12 +165,22 @@ final class Theme {
     java.util.Set<String> images() {
         java.util.Set<String> all = layout.images();
         all.addAll(sky.images());
+        all.addAll(marks.images());
         return all;
     }
 
     /** How many it has of its own. */
     int colours() {
-        return own.size();
+        return own.size() + marks.names.size();
+    }
+
+    /** The same for only those out in the world, or only the others. */
+    int colours(boolean world) {
+        int n = world ? marks.names.size() : 0;
+        for (ThemeKey k : own.keySet()) {
+            n += k.world() == world ? 1 : 0;
+        }
+        return n;
     }
 
     /** @param i null for the mod's own again */
@@ -182,6 +206,7 @@ final class Theme {
         t.layout = layout.copy();
         t.icons = icons;
         t.sky = sky;
+        t.marks = marks;
         return t;
     }
 
@@ -205,6 +230,9 @@ final class Theme {
         }
         if (!sky.isPlain()) {
             o.add("sky", sky.toJson());
+        }
+        if (!marks.isPlain()) {
+            o.add("world", marks.toJson());
         }
         return o;
     }
@@ -231,6 +259,7 @@ final class Theme {
             }
             t.layout = Layout.fromJson(o.get("layout"));
             t.sky = Sky.fromJson(o.get("sky"));
+            t.marks = Marks.fromJson(o.get("world"));
             if (folder != null) {
                 t.icons = Icons.read(o.get("icons"), folder);
             }
