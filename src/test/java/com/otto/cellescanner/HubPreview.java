@@ -31,6 +31,13 @@ public class HubPreview {
         }
 
         public void rect(int x, int y, int w, int h, int argb) {
+            if (k != 1f) {
+                int x1 = Math.round(px + (x + w - px) * k), y1 = Math.round(py + (y + h - py) * k);
+                x = Math.round(px + (x - px) * k);
+                y = Math.round(py + (y - py) * k);
+                w = x1 - x;
+                h = y1 - y;
+            }
             float a = (argb >>> 24) / 255f * fade;
             for (int j = Math.max(y, cy0); j < Math.min(y + h, cy1); j++) {
                 for (int i = Math.max(x, cx0); i < Math.min(x + w, cx1); i++) {
@@ -50,6 +57,21 @@ public class HubPreview {
                     }
                 }
             }
+        }
+
+        public void shadow(String s, int x, int y, int argb) {
+            text(s, x + 1, y + 1, argb & 0xFF000000 | (argb & 0xFCFCFC) >> 2);
+            text(s, x, y, argb);
+        }
+
+        private float px, py, k = 1f;
+
+        public void scaled(float x, float y, float times, Runnable drawing) {
+            px = x;
+            py = y;
+            k = times;
+            drawing.run();
+            k = 1f;
         }
 
         public int textWidth(String s) {
@@ -307,7 +329,7 @@ public class HubPreview {
                 }
                 Picture one = new Picture(427, 240);
                 one.world();
-                MineGuide.draw(one, 427, step, p, false);
+                MineGuide.draw(one, 427, 240, step, p, false);
                 one.save(new File(out, "98-guide-" + lang + "-" + (step + 1) + ".png"), 2);
             }
         }
@@ -449,7 +471,7 @@ public class HubPreview {
         ui.open("Celle Scanner", "Liste");
         frame(ui, 384, 202, 0, 0);
         for (int i = 0; i < 20; i++) {
-            ui.wheel(300, -1);
+            ui.wheel(300, 100, -1);
         }
         frame(ui, 384, 202, 0, 0).save(new File(out, "93-lille.png"), 3);
 

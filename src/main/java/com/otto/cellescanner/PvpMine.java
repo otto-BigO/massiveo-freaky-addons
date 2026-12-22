@@ -2,7 +2,6 @@ package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
@@ -150,32 +149,13 @@ public class PvpMine {
         }
         FontRenderer fr = mc.fontRendererObj;
 
-        List<String> lines = new ArrayList<String>();
-        lines.add(Lang.t("PvP Mine"));
         long live = liveRemainingSeconds();
-        if (live >= 0) {
-            lines.add(Lang.t(EnumChatFormatting.GRAY + "Drop om: " + EnumChatFormatting.WHITE + fmt(live)));
-        } else if (signLines == null) {
-            lines.add(Lang.t(EnumChatFormatting.DARK_GRAY + "(timer ikke set endnu)"));
-        } else {
-            lines.add(Lang.t(EnumChatFormatting.DARK_GRAY + "(ingen timer på skiltet)"));
-        }
-        if (inMineList.isEmpty()) {
-            lines.add(Lang.t(EnumChatFormatting.GRAY + "Ingen i minen"));
-        } else {
-            lines.add(Lang.t(EnumChatFormatting.RED + "" + inMineList.size() + " i minen:"));
-            for (String nm : inMineList) {
-                lines.add(EnumChatFormatting.WHITE + " " + nm);
-            }
-        }
-
-        int w = 0;
-        for (String s : lines) {
-            w = Math.max(w, fr.getStringWidth(s));
-        }
-        int lineH = fr.FONT_HEIGHT + 1;
-        int boxH = lines.size() * lineH + 5;
-        lastWidth = Math.max(108, w);
+        String timer = Lang.t(live >= 0 ? EnumChatFormatting.GRAY + "Drop om: " + EnumChatFormatting.WHITE + fmt(live)
+                : EnumChatFormatting.DARK_GRAY + (signLines == null ? "(timer ikke set endnu)" : "(ingen timer på skiltet)"));
+        canvas.begin(fr, 1f);
+        Sheet sheet = sheet(canvas, timer, inMineList);
+        int boxW = sheet.needW(0), boxH = sheet.needH(0);
+        lastWidth = Math.max(108, boxW - 6);
         lastHeight = Math.max(20, boxH);
 
         ScaledResolution sr = new ScaledResolution(mc);
@@ -183,7 +163,7 @@ public class PvpMine {
         int y = MassiveOsFreakyAddons.config.pvpMineY != null ? MassiveOsFreakyAddons.config.pvpMineY : Math.round(sr.getScaledHeight() - boxH * cfgScale() - 4);
 
         float k = cfgScale();
-        HudSpots.seen("PvP Mine", Math.round(x - 3 * k), Math.round(y - 3 * k), Math.round(x + (w + 3) * k),
+        HudSpots.seen("PvP Mine", Math.round(x - 3 * k), Math.round(y - 3 * k), Math.round(x + (boxW - 3) * k),
                 Math.round(y + (boxH - 3) * k), (l, t) -> {
                     MassiveOsFreakyAddons.config.pvpMineX = Math.round(l + 3 * cfgScale());
                     MassiveOsFreakyAddons.config.pvpMineY = Math.round(t + 3 * cfgScale());
@@ -192,13 +172,39 @@ public class PvpMine {
         GlStateManager.translate(x, y, 0f);
         GlStateManager.scale(cfgScale(), cfgScale(), 1f);
         GlStateManager.translate(-x, -y, 0f);
-        Style.hudBox(x - 3, y - 3, x + w + 3, y + boxH - 3);
-        int dy = y;
-        for (String s : lines) {
-            Style.hudText(fr, s, x, dy);
-            dy += lineH;
-        }
+        sheet.draw(new Box(x - 3, y - 3, boxW, boxH));
         GlStateManager.popMatrix();
+        GlStateManager.disableBlend();
+    }
+
+    private final HubGl canvas = new HubGl();
+
+    static Sheet sheet(HubCanvas c, String timer, List<String> inside) {
+        List<String> lines = new ArrayList<String>();
+        if (inside.isEmpty()) {
+            lines.add(Lang.t(EnumChatFormatting.GRAY + "Ingen i minen"));
+        } else {
+            lines.add(Lang.t(EnumChatFormatting.RED + "" + inside.size() + " i minen:"));
+            for (String nm : inside) {
+                lines.add(EnumChatFormatting.WHITE + " " + nm);
+            }
+        }
+        int line = Size.PVP_LINE.get(), widest = 0, colour = Sheet.solid(ThemeKey.HUD_TEXT.get());
+        for (String s : lines) {
+            widest = Math.max(widest, c.textWidth(s));
+        }
+        String title = Lang.t("PvP Mine");
+        return new Sheet(c, Surface.PVP).name("titel", title).name("timer", timer)
+                .card(Part.PVP_CARD, Style.hudBack())
+                .text(Part.PVP_TITLE, title, colour)
+                .text(Part.PVP_TIMER, timer, colour)
+                .add(Part.PVP_LIST, widest, lines.size() * line - 2, b -> {
+                    int y = b.y;
+                    for (String s : lines) {
+                        Style.hudText(c, s, b.x, y, colour);
+                        y += line;
+                    }
+                });
     }
 
     private static float cfgScale() {

@@ -24,6 +24,8 @@ final class Theme {
 
     String name;
     String author = "";
+    /** Where everything sits, and what has been put in. */
+    Layout layout = new Layout();
     private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
 
     Theme(String name) {
@@ -37,6 +39,7 @@ final class Theme {
     /** This one is what everything is drawn with from now on. */
     void use() {
         live = all();
+        Layout.live = layout.live();
     }
 
     private int[] all() {
@@ -71,17 +74,18 @@ final class Theme {
     }
 
     boolean isStandard() {
-        return own.isEmpty();
+        return own.isEmpty() && layout.isStandard();
     }
 
     boolean sameLook(Theme t) {
-        return own.equals(t.own);
+        return own.equals(t.own) && layout.same(t.layout);
     }
 
     Theme copy(String name) {
         Theme t = new Theme(name);
         t.author = author;
         t.own.putAll(own);
+        t.layout = layout.copy();
         return t;
     }
 
@@ -97,6 +101,9 @@ final class Theme {
         o.addProperty("name", name);
         o.addProperty("author", author);
         o.add("values", values);
+        if (!layout.isStandard()) {
+            o.add("layout", layout.toJson());
+        }
         return o;
     }
 
@@ -115,6 +122,7 @@ final class Theme {
                     t.set(k, v);
                 }
             }
+            t.layout = Layout.fromJson(o.get("layout"));
             return t;
         } catch (RuntimeException e) {
             return null;

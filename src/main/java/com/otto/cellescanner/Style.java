@@ -95,8 +95,8 @@ public final class Style {
     }
 
     /** The box behind something that sits on the screen while you play: the same, but easier to see through. */
-    public static void hudBox(int x1, int y1, int x2, int y2) {
-        roundedRect(x1, y1, x2, y2, (bgAlpha(0.75f) << 24) | ThemeKey.WINDOW.get());
+    static int hudBack() {
+        return (bgAlpha(0.75f) << 24) | ThemeKey.WINDOW.get();
     }
 
     /** The card the content of a screen sits in, in the middle. */
@@ -108,34 +108,37 @@ public final class Style {
 
     /** Text on a card. Grey and white written as chat codes are the theme's, not Minecraft's. */
     static void cardText(FontRenderer fr, String s, int x, int y, int colour) {
-        coded(fr, s, x, y, colour, ThemeKey.CARD_TEXT, ThemeKey.CARD_DIM, ThemeKey.CARD_FAINT, null);
+        PEN.begin(fr, 1f);
+        coded(PEN, s, x, y, colour >>> 24 == 0 ? Sheet.solid(colour) : colour, ThemeKey.CARD_TEXT, ThemeKey.CARD_DIM, ThemeKey.CARD_FAINT, null);
     }
 
     /** The same for a box on the screen. */
-    static void hudText(FontRenderer fr, String s, int x, int y) {
-        coded(fr, s, x, y, ThemeKey.HUD_TEXT.get(), ThemeKey.HUD_TEXT, ThemeKey.HUD_DIM, ThemeKey.HUD_FAINT,
+    static void hudText(HubCanvas c, String s, int x, int y, int colour) {
+        coded(c, s, x, y, colour, ThemeKey.HUD_TEXT, ThemeKey.HUD_DIM, ThemeKey.HUD_FAINT,
                 ThemeKey.HUD_ALARM);
     }
 
-    private static void coded(FontRenderer fr, String s, int x, int y, int colour, ThemeKey white, ThemeKey grey,
+    private static final HubGl PEN = new HubGl();
+
+    private static void coded(HubCanvas c, String s, int x, int y, int colour, ThemeKey white, ThemeKey grey,
             ThemeKey dark, ThemeKey red) {
         int from = 0;
         for (int i = 0; i + 1 < s.length(); i++) {
             if (s.charAt(i) != '\u00a7') {
                 continue;
             }
-            char c = Character.toLowerCase(s.charAt(i + 1));
-            ThemeKey k = c == 'f' ? white : c == '7' ? grey : c == '8' ? dark : c == 'c' ? red : null;
+            char code = Character.toLowerCase(s.charAt(i + 1));
+            ThemeKey k = code == 'f' ? white : code == '7' ? grey : code == '8' ? dark : code == 'c' ? red : null;
             if (k == null) {
                 continue; // a colour that means something of its own, like the name of an item
             }
             String part = s.substring(from, i);
-            fr.drawStringWithShadow(part, x, y, colour);
-            x += fr.getStringWidth(part);
-            colour = k.get();
+            c.shadow(part, x, y, colour);
+            x += c.textWidth(part);
+            colour = colour & 0xFF000000 | k.get() & 0xFFFFFF;
             from = i + 2;
         }
-        fr.drawStringWithShadow(s.substring(from), x, y, colour);
+        c.shadow(s.substring(from), x, y, colour);
     }
 
     /** What is drawn next in the world has this colour, this solid. */

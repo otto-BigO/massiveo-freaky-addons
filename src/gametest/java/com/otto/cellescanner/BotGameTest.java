@@ -129,6 +129,7 @@ public class BotGameTest {
         scenarios.add(new Iron(true));
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
+            scenarios.add(new MovedAbout());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
             scenarios.add(new FlyingMine());
@@ -2584,6 +2585,126 @@ public class BotGameTest {
                 String off = (flag(EspModels.class, "armourBroken") ? " armour" : "")
                         + (flag(EspModels.class, "itemBroken") ? " held item" : "");
                 return (off.isEmpty() ? "PASS  " : "FAIL  switched off:" + off + ". ") + "3 pictures in run/screenshots";
+            }
+            return null;
+        }
+
+        int timeout() {
+            return 20 * 20;
+        }
+    }
+
+    /** The boxes on the screen, the window and the box editor, first as they are and then with a theme file written by hand. */
+    private static final class MovedAbout extends Scenario {
+        private String was;
+        private boolean pvp, armour, debug, risk;
+        private Boolean items;
+        private java.io.File folder;
+
+        String name() {
+            return "full: moved about";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 54);
+            place(mp, 45.5, 61, -686.5, false);
+            net.minecraft.item.Item[] worn = {net.minecraft.init.Items.diamond_boots, net.minecraft.init.Items.iron_leggings,
+                    net.minecraft.init.Items.diamond_chestplate, net.minecraft.init.Items.golden_helmet};
+            for (int i = 0; i < 4; i++) {
+                ItemStack piece = new ItemStack(worn[i]);
+                piece.setItemDamage(piece.getMaxDamage() * (3 - i) * 31 / 100);
+                mp.inventory.armorInventory[i] = piece;
+            }
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            was = c.theme;
+            pvp = c.pvpMineEnabled;
+            armour = c.armorHudEnabled;
+            items = c.itemPickupEnabled;
+            debug = c.debugOverlayEnabled;
+            risk = c.riskSeen;
+            c.riskSeen = true;
+            c.pvpMineEnabled = c.armorHudEnabled = c.debugOverlayEnabled = true;
+            c.itemPickupEnabled = Boolean.TRUE;
+            c.debugX = 200;
+            ThemeStore.use(ThemeStore.STANDARD);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.pvpMineEnabled = pvp;
+            c.armorHudEnabled = armour;
+            c.itemPickupEnabled = items;
+            c.debugOverlayEnabled = debug;
+            c.debugX = 6;
+            c.riskSeen = risk;
+            ThemeStore.use(was);
+            if (folder != null) {
+                new java.io.File(folder, "theme.json").delete();
+                folder.delete();
+                ThemeStore.reload();
+            }
+            mc.displayGuiScreen(null);
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "moved-" + name + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private static void something(Minecraft mc) {
+            EntityPlayerMP mp = mc.getIntegratedServer().getConfigurationManager().playerEntityList.get(0);
+            mc.getIntegratedServer().addScheduledTask(() -> {
+                mp.inventory.addItemStackToInventory(new ItemStack(net.minecraft.init.Blocks.iron_ore, 5));
+                mp.inventory.addItemStackToInventory(new ItemStack(net.minecraft.init.Items.diamond, 2));
+            });
+            Toasts.say("[Auto Mine] En besked i hjørnet.");
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            mc.guiAchievement.clearAchievements();
+            try {
+                if (ticks == 20 || ticks == 90) {
+                    something(mc);
+                } else if (ticks == 40) {
+                    shot(mc, "1-before");
+                    mc.displayGuiScreen(new GuiHudEditor());
+                } else if (ticks == 50) {
+                    shot(mc, "2-editor-before");
+                    mc.displayGuiScreen(null);
+                    folder = new java.io.File(mc.mcDataDir, "config/massiveo_themes/flyttet");
+                    folder.mkdirs();
+                    java.nio.file.Files.write(new java.io.File(folder, "theme.json").toPath(), ("{\"format\":1,\"name\":\"Flyttet\",\"values\":{},"
+                            + "\"layout\":{\"parts\":{\"screen.bubbles\":{\"side\":\"left\",\"edge\":\"top\"},\"bubble.title\":{\"side\":\"right\",\"size\":150},"
+                            + "\"bubble.text\":{\"y\":22},\"celle.title\":{\"text\":\"{titel} kl. {kl}\",\"color\":\"#E7B3C4\"},\"armor.icon\":{\"x\":40,\"w\":20,\"h\":20},"
+                            + "\"armor.text\":{\"x\":0,\"y\":6,\"text\":\"{procent}%\"},\"pvp.back\":{\"shown\":false},\"debug.fps\":{\"size\":200},"
+                            + "\"debug.memory\":{\"y\":36},\"debug.things\":{\"y\":47},\"window.list\":{\"side\":\"right\"},\"window.list.line\":{\"side\":\"right\"},"
+                            + "\"window.page\":{\"x\":10,\"w\":123},\"page.title\":{\"size\":150,\"y\":6}},\"own\":[{\"on\":\"debug\",\"kind\":\"text\","
+                            + "\"side\":\"right\",\"x\":6,\"y\":5,\"text\":\"Otto\",\"shadow\":true}]}}").getBytes("UTF-8"));
+                    ThemeStore.reload();
+                    ThemeStore.use("flyttet");
+                    if (!"flyttet".equals(ThemeStore.current())) {
+                        return "FAIL  the theme was not found";
+                    }
+                } else if (ticks == 110) {
+                    shot(mc, "3-after");
+                    mc.displayGuiScreen(new GuiHudEditor());
+                } else if (ticks == 120) {
+                    shot(mc, "4-editor-after");
+                    mc.displayGuiScreen(new GuiHub("Auto Mine", "Gravning"));
+                } else if (ticks == 140) {
+                    shot(mc, "5-window-after");
+                    return "PASS  5 pictures in run/screenshots";
+                }
+            } catch (Exception e) {
+                return "FAIL  " + e;
             }
             return null;
         }

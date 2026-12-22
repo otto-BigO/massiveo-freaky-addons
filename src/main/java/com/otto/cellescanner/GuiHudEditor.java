@@ -3,12 +3,14 @@ package com.otto.cellescanner;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -23,6 +25,7 @@ public class GuiHudEditor extends GuiScreen {
     private static final int ID_RESET = 0;
     private static final int ID_BACK = 1;
 
+    private final HubGl canvas = new HubGl();
     private final List<Hud> huds = new ArrayList<Hud>();
     private int draggingHud = -1;
     private int dragOffX, dragOffY;
@@ -40,8 +43,14 @@ public class GuiHudEditor extends GuiScreen {
             this.name = name;
         }
 
-        abstract int baseW();
-        abstract int baseH();
+        /** What the box has in the game, with something made up in it, drawn by the same code. */
+        abstract Sheet sample();
+
+        /** Never narrower than this. */
+        int least() { return 0; }
+
+        int baseW() { return sample().needW(least()); }
+        int baseH() { return sample().needH(0); }
 
         abstract float getScale();
         abstract void setScale(float s);
@@ -58,7 +67,9 @@ public class GuiHudEditor extends GuiScreen {
         abstract int defX(int screenW);
         abstract int defY(int screenH);
 
-        abstract void drawContent(GuiHudEditor gui, int x, int y, float scale);
+        void drawContent(int x, int y) {
+            sample().draw(new Box(x, y, baseW(), baseH()));
+        }
 
         int x() {
             int c = cfgX();
@@ -76,12 +87,21 @@ public class GuiHudEditor extends GuiScreen {
         screenIntro.restart();
         this.buttonList.clear();
         huds.clear();
+        canvas.begin(this.fontRendererObj, 1f);
         final CelleConfig cfg = MassiveOsFreakyAddons.config;
 
         // 1. Celle Scanner HUD
         huds.add(new Hud("Celle Scanner") {
-            int baseW() { return 140; }
-            int baseH() { return 64; }
+            Sheet sample() {
+                List<String> names = Arrays.asList("C12" + Lang.t(" (solgt)"), "C61" + Lang.t(" (til salg)"));
+                List<String> times = Arrays.asList("0h 14m", Lang.t("Ledig nu"));
+                int widest = 0;
+                for (String s : Arrays.asList(names.get(0), names.get(1), times.get(0), times.get(1))) {
+                    widest = Math.max(widest, canvas.textWidth(s));
+                }
+                return CelleHud.sheet(canvas, names, times, null, widest);
+            }
+            int least() { return Size.CELLE_W.get(); }
             float getScale() { return cfg.hudFontScale; }
             void setScale(float s) { cfg.hudFontScale = s; }
             int cfgX() { return cfg.hudX; }
@@ -90,21 +110,14 @@ public class GuiHudEditor extends GuiScreen {
             void resetPosAndScale() { cfg.hudX = 10; cfg.hudY = 10; cfg.hudFontScale = 1.0f; }
             int defX(int sw) { return 10; }
             int defY(int sh) { return 10; }
-
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                Style.hudBox(x, y, x + 140, y + 64);
-
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Celle Scanner"), x + 6, y + 6, ThemeKey.TEXT.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Snart ledige"), x + 6, y + 18, ThemeKey.TEXT_DIM.get());
-                gui.fontRendererObj.drawStringWithShadow("A-12 (0h 14m)", x + 6, y + 30, ThemeKey.HUD_TEXT.get());
-                gui.fontRendererObj.drawStringWithShadow("B-04 (1h 05m)", x + 6, y + 44, ThemeKey.HUD_DIM.get());
-            }
         });
 
         // 3. Rustnings-HUD
         huds.add(new Hud("Rustnings-HUD") {
-            int baseW() { return 100; }
-            int baseH() { return 68; }
+            private final Item[] worn = {Items.diamond_helmet, Items.diamond_chestplate, Items.diamond_leggings, Items.diamond_boots};
+            Sheet sample() { return null; } // four of them, one for each piece
+            int baseW() { return Size.ARMOR_W.get(); }
+            int baseH() { return Size.ARMOR_ROW.get() * 4; }
             float getScale() { return cfg.armorHudScale; }
             void setScale(float s) { cfg.armorHudScale = s; }
             int cfgX() { return cfg.armorHudX; }
@@ -114,29 +127,22 @@ public class GuiHudEditor extends GuiScreen {
             int defX(int sw) { return 5; }
             int defY(int sh) { return 180; }
 
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                Style.hudBox(x, y, x + 100, y + 68);
-
-                // Render real item previews: Helmet, Chest, Legs, Boots
-                ItemStack[] sampleArmor = new ItemStack[]{
-                        new ItemStack(Items.diamond_helmet),
-                        new ItemStack(Items.diamond_chestplate),
-                        new ItemStack(Items.diamond_leggings),
-                        new ItemStack(Items.diamond_boots)
-                };
-
-                for (int i = 0; i < 4; i++) {
-                    int py = y + 4 + i * 16;
-                    gui.itemRender.renderItemAndEffectIntoGUI(sampleArmor[i], x + 4, py);
-                    gui.fontRendererObj.drawStringWithShadow((100 - i * 8) + "%", x + 24, py + 4, (i == 3 ? ThemeKey.ARMOR_WARN : ThemeKey.ARMOR_OK).get());
+            void drawContent(int x, int y) {
+                for (int i = 0; i < worn.length; i++) {
+                    ItemStack s = new ItemStack(worn[i]);
+                    s.setItemDamage(s.getMaxDamage() * i * 31 / 100); // the last one is nearly gone
+                    ArmorHud.row(canvas, s, cfg.armorHudWarnPercent).draw(
+                            new Box(x, y + i * Size.ARMOR_ROW.get(), baseW(), Size.ARMOR_ROW.get()));
                 }
             }
         });
 
         // 4. Item-log
         huds.add(new Hud("Item-log") {
-            int baseW() { return 120; }
-            int baseH() { return 36; }
+            Sheet sample() {
+                return ItemPickupNotify.sheet(canvas, Arrays.asList(ItemPickupNotify.Entry.sample("Diamond Block", 1, ThemeKey.ITEM_RARE),
+                        ItemPickupNotify.Entry.sample("Iron Ore", 64, ThemeKey.ITEM_GOOD)), System.currentTimeMillis());
+            }
             float getScale() { return cfg.itemPickupScale; }
             void setScale(float s) { cfg.itemPickupScale = s; }
             int cfgX() { return cfg.itemPickupX != null ? cfg.itemPickupX : -1; }
@@ -145,19 +151,13 @@ public class GuiHudEditor extends GuiScreen {
             void resetPosAndScale() { cfg.itemPickupX = null; cfg.itemPickupY = null; cfg.itemPickupScale = 1.0f; }
             int defX(int sw) { return sw - w() - 4; }
             int defY(int sh) { return sh - h() - 4; }
-
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                Style.hudBox(x, y, x + 120, y + 36);
-
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("+64 Iron Ore"), x + 6, y + 6, ThemeKey.ITEM_GOOD.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("+1 Diamond Block"), x + 6, y + 20, ThemeKey.ITEM_RARE.get());
-            }
         });
 
         // 5. PvP Mine
         huds.add(new Hud("PvP Mine") {
-            int baseW() { return 130; }
-            int baseH() { return 46; }
+            Sheet sample() {
+                return PvpMine.sheet(canvas, Lang.t("\u00a77Drop om: \u00a7f4:20"), Arrays.asList("Mads", "Freja_01"));
+            }
             float getScale() { return cfg.pvpMineScale; }
             void setScale(float s) { cfg.pvpMineScale = s; }
             int cfgX() { return cfg.pvpMineX != null ? cfg.pvpMineX : -1; }
@@ -166,20 +166,14 @@ public class GuiHudEditor extends GuiScreen {
             void resetPosAndScale() { cfg.pvpMineX = null; cfg.pvpMineY = null; cfg.pvpMineScale = 1.0f; }
             int defX(int sw) { return 4; }
             int defY(int sh) { return sh - h() - 4; }
-
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                Style.hudBox(x, y, x + 130, y + 46);
-
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("PvP Mine"), x + 6, y + 6, ThemeKey.TEXT.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Spillere: 2 (Zone Rød)"), x + 6, y + 18, ThemeKey.HUD_ALARM.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Drop: 04m 20s"), x + 6, y + 30, ThemeKey.HUD_DIM.get());
-            }
         });
 
         // 6. Debug Overlay (F12)
         huds.add(new Hud("Debug Overlay (F12)") {
-            int baseW() { return 175; }
-            int baseH() { return 52; }
+            Sheet sample() {
+                return CelleHud.debug(canvas, "FPS: 144 (6.9 ms)", Lang.t("Hukommelse: 1024 / 4096 MB"), Lang.t("Ting i verden: 42"));
+            }
+            int least() { return Size.DEBUG_W.get(); }
             float getScale() { return cfg.debugScale; }
             void setScale(float s) { cfg.debugScale = s; }
             int cfgX() { return cfg.debugX; }
@@ -188,15 +182,6 @@ public class GuiHudEditor extends GuiScreen {
             void resetPosAndScale() { cfg.debugX = 6; cfg.debugY = 6; cfg.debugScale = 1.0f; }
             int defX(int sw) { return 6; }
             int defY(int sh) { return 6; }
-
-            void drawContent(GuiHudEditor gui, int x, int y, float scale) {
-                Style.hudBox(x, y, x + 175, y + 52);
-
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, ThemeKey.TEXT.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("FPS: 144 (6.9 ms)"), x + 6, y + 17, ThemeKey.TEXT.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Hukommelse: 1024 / 4096 MB"), x + 6, y + 28, ThemeKey.TEXT_DIM.get());
-                gui.fontRendererObj.drawStringWithShadow(Lang.t("Ting i verden: 42"), x + 6, y + 39, ThemeKey.TEXT_DIM.get());
-            }
         });
 
         int bw = 90;
@@ -384,7 +369,7 @@ public class GuiHudEditor extends GuiScreen {
             int sx = (int) (hx / scale);
             int sy = (int) (hy / scale);
 
-            hud.drawContent(this, sx, sy, scale);
+            hud.drawContent(sx, sy);
             GL11.glPopMatrix();
 
             // The frame and its four corners, on top

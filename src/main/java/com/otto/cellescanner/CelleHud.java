@@ -2,7 +2,7 @@ package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -70,16 +70,23 @@ public class CelleHud {
         List<String> nameLines = names;
         List<String> timeLines = times;
         int shown = nameLines.size();
-        int boxWidth = Math.max(MIN_WIDTH, textWidth + 6);
 
-        // (In Lite the line that says there is nothing gets room of its own: on
-        // paper, writing that runs over the edge of the box shows.)
-        int lines = 2 + (Edition.LITE && shown == 0 ? 1 : shown * 2) + (finderLine != null ? 1 : 0);
-        int boxHeight = lines * lineHeight + 6;
+        canvas.begin(fr, 1f);
+        Sheet sheet = null;
+        int unscaledWidth, unscaledHeight;
+        if (Edition.LITE) {
+            // The line that says there is nothing gets room of its own: on
+            // paper, writing that runs over the edge of the box shows.
+            int lines = 2 + (shown == 0 ? 1 : shown * 2) + (finderLine != null ? 1 : 0);
+            unscaledWidth = Math.max(MIN_WIDTH, textWidth + 6) + 8;
+            unscaledHeight = lines * lineHeight + 14;
+        } else {
+            sheet = sheet(canvas, nameLines, timeLines, finderLine, textWidth);
+            unscaledWidth = sheet.needW(Size.CELLE_W.get());
+            unscaledHeight = sheet.needH(0);
+        }
 
         float scale = MassiveOsFreakyAddons.config != null ? MassiveOsFreakyAddons.config.hudFontScale : 1.0f;
-        int unscaledWidth = boxWidth + 8;
-        int unscaledHeight = boxHeight + 8;
 
         lastBoxLeft = x - 4;
         lastBoxTop = y - 4;
@@ -105,31 +112,34 @@ public class CelleHud {
             return;
         }
 
-        Style.hudBox(sx, sy, sx + sw, sy + sh);
-
-        int drawX = sx + 4;
-        int drawY = sy + 4;
-        fr.drawStringWithShadow(Lang.t("Celle Scanner"), drawX, drawY, ThemeKey.TEXT.get());
-        drawY += lineHeight + 2;
-        fr.drawStringWithShadow(Lang.t("Snart ledige"), drawX, drawY, ThemeKey.TEXT_DIM.get());
-        drawY += lineHeight;
-
-        if (shown == 0) {
-            fr.drawStringWithShadow(Lang.t("(ingen lige nu)"), drawX, drawY, ThemeKey.HUD_DIM.get());
-        } else {
-            for (int i = 0; i < shown; i++) {
-                fr.drawStringWithShadow(nameLines.get(i), drawX, drawY, ThemeKey.HUD_TEXT.get());
-                drawY += lineHeight;
-                fr.drawStringWithShadow(timeLines.get(i), drawX, drawY, ThemeKey.HUD_DIM.get());
-                drawY += lineHeight;
-            }
-        }
-
-        if (finderLine != null) {
-            fr.drawStringWithShadow(finderLine, drawX, drawY, ThemeKey.TEXT.get());
-        }
-
+        sheet.draw(new Box(sx, sy, sw, sh));
         org.lwjgl.opengl.GL11.glPopMatrix();
+        GlStateManager.disableBlend();
+    }
+
+    private final HubGl canvas = new HubGl();
+
+    /** @param widest how wide the widest line is */
+    static Sheet sheet(HubCanvas c, List<String> names, List<String> times, String finder, int widest) {
+        String title = Lang.t("Celle Scanner"), heading = Lang.t("Snart ledige");
+        int line = Size.CELLE_LINE.get(), lines = names.size() * 2 + (finder != null ? 1 : 0);
+        return new Sheet(c, Surface.CELLE).name("titel", title).name("overskrift", heading)
+                .card(Part.CELLE_CARD, Style.hudBack())
+                .text(Part.CELLE_TITLE, title, ThemeKey.TEXT.get())
+                .text(Part.CELLE_HEADING, heading, ThemeKey.TEXT_DIM.get())
+                .add(Part.CELLE_LIST, widest, lines * line - 3, b -> {
+                    int y = b.y;
+                    for (int i = 0; i < names.size(); i++) {
+                        c.shadow(names.get(i), b.x, y, Sheet.solid(ThemeKey.HUD_TEXT.get()));
+                        c.shadow(times.get(i), b.x, y + line, Sheet.solid(ThemeKey.HUD_DIM.get()));
+                        y += line * 2;
+                    }
+                    if (finder != null) {
+                        c.shadow(finder, b.x, y, ThemeKey.TEXT.get());
+                    } else if (names.isEmpty()) {
+                        c.shadow(Lang.t("(ingen lige nu)"), b.x, y, Sheet.solid(ThemeKey.HUD_DIM.get()));
+                    }
+                });
     }
 
     /** The lines are written ten times a second, not once for every frame. */
@@ -253,8 +263,6 @@ public class CelleHud {
 
         int x = (int) (rawX / dScale);
         int y = (int) (rawY / dScale);
-        int w = 175;
-        int h = 52;
 
         long totalMem = Runtime.getRuntime().totalMemory() / (1024 * 1024);
         long freeMem = Runtime.getRuntime().freeMemory() / (1024 * 1024);
@@ -264,12 +272,22 @@ public class CelleHud {
         float renderMs = fps > 0 ? (1000.0f / fps) : 0f;
         int entities = mc.theWorld != null ? mc.theWorld.loadedEntityList.size() : 0;
 
-        Style.hudBox(x, y, x + w, y + h);
-        fr.drawStringWithShadow(Lang.t("Debug (F12)"), x + 6, y + 5, ThemeKey.TEXT.get());
-        fr.drawStringWithShadow(String.format("FPS: %d (%.1f ms)", fps, renderMs), x + 6, y + 17, ThemeKey.TEXT.get());
-        fr.drawStringWithShadow(Lang.t("Hukommelse: " + usedMem + " / " + totalMem + " MB"), x + 6, y + 28, ThemeKey.TEXT_DIM.get());
-        fr.drawStringWithShadow(Lang.t("Ting i verden: " + entities), x + 6, y + 39, ThemeKey.TEXT_DIM.get());
+        canvas.begin(fr, 1f);
+        Sheet sheet = debug(canvas, String.format("FPS: %d (%.1f ms)", fps, renderMs),
+                Lang.t("Hukommelse: " + usedMem + " / " + totalMem + " MB"), Lang.t("Ting i verden: " + entities));
+        sheet.draw(new Box(x, y, sheet.needW(Size.DEBUG_W.get()), sheet.needH(0)));
 
         org.lwjgl.opengl.GL11.glPopMatrix();
+        GlStateManager.disableBlend();
+    }
+
+    static Sheet debug(HubCanvas c, String fps, String memory, String things) {
+        String title = Lang.t("Debug (F12)");
+        return new Sheet(c, Surface.DEBUG).name("titel", title).name("fps", fps).name("hukommelse", memory).name("ting", things)
+                .card(Part.DEBUG_CARD, Style.hudBack())
+                .text(Part.DEBUG_TITLE, title, ThemeKey.TEXT.get())
+                .text(Part.DEBUG_FPS, fps, ThemeKey.TEXT.get())
+                .text(Part.DEBUG_MEMORY, memory, ThemeKey.TEXT_DIM.get())
+                .text(Part.DEBUG_THINGS, things, ThemeKey.TEXT_DIM.get());
     }
 }

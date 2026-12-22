@@ -167,8 +167,8 @@ public final class Toasts {
     private void drawAll(Minecraft mc) {
         ScaledResolution sr = new ScaledResolution(mc);
         canvas.begin(mc.fontRendererObj, sr.getScaleFactor());
-        UP.draw(canvas, sr.getScaledWidth(), sr.getScaledHeight(),
-                sr.getScaledHeight() - 8 - ItemPickupNotify.space(sr), System.currentTimeMillis());
+        int log = Part.BUBBLES.place().side == Place.Side.RIGHT ? ItemPickupNotify.space(sr) : 0;
+        UP.draw(canvas, sr.getScaledWidth(), sr.getScaledHeight(), sr.getScaledHeight() - 8 - log, System.currentTimeMillis());
         GlStateManager.disableBlend();
         GlStateManager.color(1f, 1f, 1f, 1f);
     }

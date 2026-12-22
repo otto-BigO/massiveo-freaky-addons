@@ -115,7 +115,7 @@ public class MineGuide {
         }
         ScaledResolution sr = new ScaledResolution(mc);
         canvas.begin(mc.fontRendererObj, sr.getScaleFactor());
-        draw(canvas, sr.getScaledWidth(), at, MassiveOsFreakyAddons.config.activeMineProfile(), AutoMine.hasCorner());
+        draw(canvas, sr.getScaledWidth(), sr.getScaledHeight(), at, MassiveOsFreakyAddons.config.activeMineProfile(), AutoMine.hasCorner());
         GlStateManager.disableBlend();
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
@@ -127,23 +127,20 @@ public class MineGuide {
         return new String[] {Lang.t("Trin " + (step + 1) + " af 4") + "  " + Lang.t(NAMES[step]), Lang.t(tell), Lang.t(keys)};
     }
 
-    static void draw(HubCanvas c, int screen, int step, MineProfile p, boolean corner) {
+    static void draw(HubCanvas c, int screen, int tall, int step, MineProfile p, boolean corner) {
         String[] s = lines(step, p, corner);
-        int w = 150;
-        for (String one : s) {
-            w = Math.max(w, c.textWidth(one));
-        }
-        w += 16;
-        int x = (screen - w) / 2, y = 8, h = 46, bg = 0xF0000000 | ThemeKey.WINDOW.get();
-        c.rect(x + 1, y, w - 2, 1, bg);
-        c.rect(x, y + 1, w, h - 2, bg);
-        c.rect(x + 1, y + h - 1, w - 2, 1, bg);
-        c.text(s[0], x + 8, y + 6, ThemeKey.TEXT.get());
-        c.text(s[1], x + 8, y + 18, ThemeKey.TEXT.get());
-        c.text(s[2], x + 8, y + 29, ThemeKey.TEXT_DIM.get());
-        int part = (w - 16 - 9) / 4;
-        for (int i = 0; i < 4; i++) {
-            c.rect(x + 8 + i * (part + 3), y + 41, part, 2, i <= step ? Style.getAccentColor() : ThemeKey.STEP.get());
-        }
+        Sheet card = new Sheet(c, Surface.GUIDE).name("trin", s[0]).name("besked", s[1]).name("taster", s[2])
+                .card(Part.GUIDE_CARD, 0xF0000000 | ThemeKey.WINDOW.get())
+                .text(Part.GUIDE_STEP, s[0], ThemeKey.TEXT.get())
+                .text(Part.GUIDE_TELL, s[1], ThemeKey.TEXT.get())
+                .text(Part.GUIDE_KEYS, s[2], ThemeKey.TEXT_DIM.get())
+                .add(Part.GUIDE_BAR, 0, 0, b -> {
+                    int part = (b.w - 9) / 4;
+                    for (int i = 0; i < 4; i++) {
+                        c.rect(b.x + i * (part + 3), b.y, part, b.h, i <= step ? Style.getAccentColor() : ThemeKey.STEP.get());
+                    }
+                });
+        int w = card.needW(Size.GUIDE_W.get()), h = card.needH(Size.GUIDE_H.get());
+        card.draw(Part.GUIDE.on(new Box(0, 0, screen, tall), w, h));
     }
 }

@@ -39,12 +39,26 @@ public class ItemPickupNotify {
     private int tick = 0;
     private final List<Entry> entries = new ArrayList<Entry>();
 
-    private static final class Entry {
+    static final class Entry {
         String key;
         String name;
         int count;
         long time;
         int color;
+
+        String line() {
+            return (count > 0 ? "+" : "") + count + " " + name;
+        }
+
+        /** For the box editor. */
+        static Entry sample(String name, int count, ThemeKey colour) {
+            Entry e = new Entry();
+            e.name = name;
+            e.count = count;
+            e.color = colour.get();
+            e.time = System.currentTimeMillis();
+            return e;
+        }
     }
 
     @SubscribeEvent
@@ -238,26 +252,22 @@ public class ItemPickupNotify {
         }
 
         GlStateManager.enableBlend();
-        int lineH = fr.FONT_HEIGHT + 1;
-        int maxW = 0;
-        for (Entry e : entries) {
-            String sign = e.count > 0 ? "+" : "";
-            maxW = Math.max(maxW, fr.getStringWidth(sign + e.count + " " + e.name));
-        }
-        int boxH = entries.size() * lineH;
+        canvas.begin(fr, 1f);
+        Sheet sheet = sheet(canvas, entries, now);
+        int boxW = sheet.needW(0), boxH = sheet.needH(0);
         for (Entry e : entries) {
             shownAt = Math.max(shownAt, e.time);
         }
-        lastWidth = Math.max(96, maxW);
-        lastHeight = Math.max(20, boxH);
+        lastWidth = Math.max(96, boxW - 8);
+        lastHeight = Math.max(20, boxH - 5);
         float scale = MassiveOsFreakyAddons.config.itemPickupScale;
         int sw = sr.getScaledWidth();
         int sh = sr.getScaledHeight();
-        int x = MassiveOsFreakyAddons.config.itemPickupX != null ? MassiveOsFreakyAddons.config.itemPickupX : Math.round(sw - maxW * scale - 8);
-        int y = MassiveOsFreakyAddons.config.itemPickupY != null ? MassiveOsFreakyAddons.config.itemPickupY : Math.round(sh - boxH * scale - 8);
+        int x = MassiveOsFreakyAddons.config.itemPickupX != null ? MassiveOsFreakyAddons.config.itemPickupX : Math.round(sw - (boxW - 8) * scale - 8);
+        int y = MassiveOsFreakyAddons.config.itemPickupY != null ? MassiveOsFreakyAddons.config.itemPickupY : Math.round(sh - (boxH - 5) * scale - 8);
 
-        HudSpots.seen("Item-log", Math.round(x - 4 * scale), Math.round(y - 3 * scale), Math.round(x + (maxW + 4) * scale),
-                Math.round(y + (boxH + 2) * scale), (l, t) -> {
+        HudSpots.seen("Item-log", Math.round(x - 4 * scale), Math.round(y - 3 * scale), Math.round(x + (boxW - 4) * scale),
+                Math.round(y + (boxH - 3) * scale), (l, t) -> {
                     float s = MassiveOsFreakyAddons.config.itemPickupScale;
                     MassiveOsFreakyAddons.config.itemPickupX = Math.round(l + 4 * s);
                     MassiveOsFreakyAddons.config.itemPickupY = Math.round(t + 3 * s);
@@ -266,24 +276,7 @@ public class ItemPickupNotify {
         GlStateManager.translate(x, y, 0f);
         GlStateManager.scale(scale, scale, 1f);
         GlStateManager.translate((float) -x, (float) -y, 0f);
-        if (entries.get(entries.size() - 1).time > now - LIFETIME_MS + FADE_MS) {
-            Style.hudBox(x - 4, y - 3, x + maxW + 4, y + boxH + 2);
-        }
-        // Newest first, from the anchor downward.
-        for (int i = entries.size() - 1; i >= 0; i--) {
-            Entry e = entries.get(i);
-            long age = now - e.time;
-            float alpha = age > LIFETIME_MS - FADE_MS ? (LIFETIME_MS - age) / (float) FADE_MS : 1.0f;
-            if (alpha > 0.03f) {
-                int a = (int) (alpha * 255);
-                if (a < 8) {
-                    a = 8;
-                }
-                String sign = e.count > 0 ? "+" : "";
-                fr.drawStringWithShadow(sign + e.count + " " + e.name, x, y, (a << 24) | e.color);
-            }
-            y += lineH;
-        }
+        sheet.draw(new Box(x - 4, y - 3, boxW, boxH));
         GlStateManager.popMatrix();
         GlStateManager.color(1f, 1f, 1f, 1f);
         // Blend was switched on above and has to be switched off again. Left
@@ -291,5 +284,30 @@ public class ItemPickupNotify {
         // HUD overlay ends up quietly changing how unrelated elements look
         // while these notifications happen to be on screen.
         GlStateManager.disableBlend();
+    }
+
+    private final HubGl canvas = new HubGl();
+
+    /** Newest first. The box is there until the last of them fades. */
+    static Sheet sheet(HubCanvas c, List<Entry> entries, long now) {
+        int line = Size.ITEMS_LINE.get(), widest = 0;
+        for (Entry e : entries) {
+            widest = Math.max(widest, c.textWidth(e.line()));
+        }
+        Sheet s = new Sheet(c, Surface.ITEMS);
+        if (entries.get(entries.size() - 1).time > now - LIFETIME_MS + FADE_MS) {
+            s.card(Part.ITEMS_CARD, Style.hudBack());
+        }
+        return s.add(Part.ITEMS_LIST, widest, entries.size() * line - 2, b -> {
+            int y = b.y;
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                Entry e = entries.get(i);
+                float there = Math.min(1f, (LIFETIME_MS - (now - e.time)) / (float) FADE_MS);
+                if (there > 0.03f) {
+                    c.shadow(e.line(), b.x, y, Math.max(8, (int) (there * 255)) << 24 | e.color & 0xFFFFFF);
+                }
+                y += line;
+            }
+        });
     }
 }

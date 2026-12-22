@@ -19,8 +19,6 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  */
 public class BotHud {
 
-    private static final int GAP = 3;
-
     /** When each bot was switched on, and its counter at that moment. */
     private final Map<String, Long> since = new HashMap<String, Long>();
     private final Map<String, Integer> base = new HashMap<String, Integer>();
@@ -137,17 +135,24 @@ public class BotHud {
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
-    private static final int LINE = 10;
-    private static final int ROW_H = 21;
+    /** Round the rows. */
+    private static final int EDGE = 5;
+
+    private static Sheet sheet(HubCanvas c, Row r) {
+        return new Sheet(c, Surface.BOT).name("navn", r.name).name("tid", r.time).name("status", r.status)
+                .box(Part.BOT_STRIPE, Style.getAccentColor())
+                .text(Part.BOT_NAME, r.name, ThemeKey.TEXT.get())
+                .text(Part.BOT_TIME, r.time, ThemeKey.TEXT_DIM.get())
+                .text(Part.BOT_STATUS, r.status, ThemeKey.TEXT_DIM.get());
+    }
 
     /** Width and height of the box for these rows. */
     static int[] size(HubCanvas c, List<Row> rows) {
         int w = 0;
         for (Row r : rows) {
-            w = Math.max(w, c.textWidth(r.name) + 14 + c.textWidth(r.time));
-            w = Math.max(w, c.textWidth(r.status));
+            w = sheet(c, r).needW(w);
         }
-        return new int[]{w + 16, rows.size() * ROW_H + (rows.size() - 1) * GAP + 10};
+        return new int[]{w, rows.size() * Size.BOT_ROW.get() + (rows.size() - 1) * Size.BOT_GAP.get() + EDGE * 2};
     }
 
     /** Drawn like the bubbles: the same dark card, a line in the accent colour per bot. */
@@ -158,13 +163,10 @@ public class BotHud {
         c.rect(x + 1, y, w - 2, 1, bg);
         c.rect(x, y + 1, w, h - 2, bg);
         c.rect(x + 1, y + h - 1, w - 2, 1, bg);
-        int ry = y + 5;
+        int ry = y + EDGE, high = Size.BOT_ROW.get();
         for (Row r : rows) {
-            c.rect(x, ry, 2, ROW_H - 3, Style.getAccentColor());
-            c.text(r.name, x + 8, ry, ThemeKey.TEXT.get());
-            c.text(r.time, x + w - 8 - c.textWidth(r.time), ry, ThemeKey.TEXT_DIM.get());
-            c.text(r.status, x + 8, ry + LINE, ThemeKey.TEXT_DIM.get());
-            ry += ROW_H + GAP;
+            sheet(c, r).draw(new Box(x, ry, w, high));
+            ry += high + Size.BOT_GAP.get();
         }
     }
 }

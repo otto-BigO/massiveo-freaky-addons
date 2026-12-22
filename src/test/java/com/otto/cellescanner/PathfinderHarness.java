@@ -1726,6 +1726,8 @@ public class PathfinderHarness {
     static final class Measure implements HubCanvas {
         public void rect(int x, int y, int w, int h, int argb) { }
         public void text(String s, int x, int y, int argb) { }
+        public void shadow(String s, int x, int y, int argb) { }
+        public void scaled(float x, float y, float k, Runnable drawing) { drawing.run(); }
         public int textWidth(String s) { return 6 * s.length(); }
         public void turned(float x, float y, float degrees, Runnable drawing) { drawing.run(); }
         public void fade(float k) { }

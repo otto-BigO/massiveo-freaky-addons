@@ -57,7 +57,7 @@ public class GuiHub extends GuiScreen {
      */
     private float fit() {
         int factor = new ScaledResolution(this.mc).getScaleFactor();
-        float most = Math.min(this.mc.displayWidth / (HubUi.MAX_W + 12f), this.mc.displayHeight / (HubUi.MAX_H + 12f));
+        float most = Math.min(this.mc.displayWidth / (Size.WINDOW_W.get() + 12f), this.mc.displayHeight / (Size.WINDOW_H.get() + 12f));
         int size = MassiveOsFreakyAddons.config.hubSize;
         int pixels = size == 0 ? factor : Math.max(factor, (int) (size == 1 ? most * 0.8f : most));
         return Math.min(pixels / (float) factor, Math.min(this.width / (HubUi.MIN_W + 12f), this.height / (HubUi.MIN_H + 12f)));
@@ -199,7 +199,9 @@ public class GuiHub extends GuiScreen {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0) {
-            UI.wheel((int) (Mouse.getEventX() * this.width / this.mc.displayWidth / fit()), wheel > 0 ? 1 : -1);
+            float k = fit();
+            UI.wheel((int) (Mouse.getEventX() * this.width / this.mc.displayWidth / k),
+                    (int) ((this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1) / k), wheel > 0 ? 1 : -1);
         }
     }
 

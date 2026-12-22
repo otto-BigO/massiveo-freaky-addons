@@ -44,6 +44,28 @@ final class HubGl implements HubCanvas {
     }
 
     @Override
+    public void shadow(String s, int x, int y, int argb) {
+        argb = Style.fade(argb, fade);
+        if (argb >>> 24 < 8) {
+            return;
+        }
+        if (argb >>> 24 < 255) {
+            GlStateManager.enableBlend(); // whoever draws faint text switches it off again after
+        }
+        font.drawStringWithShadow(s, x, y, argb);
+    }
+
+    @Override
+    public void scaled(float x, float y, float k, Runnable drawing) {
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0f);
+        GlStateManager.scale(k, k, 1f);
+        GlStateManager.translate(-x, -y, 0f);
+        drawing.run();
+        GlStateManager.popMatrix();
+    }
+
+    @Override
     public int textWidth(String s) {
         return font.getStringWidth(s);
     }

@@ -45,6 +45,15 @@ public class ThemeTest {
             all = all * 31 + Arrays.hashCode(new int[] {s.hashCode(), x, y, argb});
         }
 
+        public void shadow(String s, int x, int y, int argb) {
+            text(s, x, y, argb);
+        }
+
+        public void scaled(float x, float y, float k, Runnable drawing) {
+            all = all * 31 + Float.floatToIntBits(k);
+            drawing.run();
+        }
+
         public int textWidth(String s) {
             return letters.textWidth(s);
         }
@@ -124,7 +133,7 @@ public class ThemeTest {
         List<BotHud.Row> rows = Arrays.asList(new BotHud.Row("Auto Mine", "42 min", "graver"));
         BotHud.draw(l, rows, 100, 8);
         for (int step = 0; step < 4; step++) {
-            MineGuide.draw(l, 427, step, new MineProfile("Ny"), false);
+            MineGuide.draw(l, 427, 240, step, new MineProfile("Ny"), false);
         }
         return l;
     }

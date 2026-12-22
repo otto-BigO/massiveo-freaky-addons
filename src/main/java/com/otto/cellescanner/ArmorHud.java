@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -15,8 +14,6 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * drops below the warn threshold. The vanilla item durability bar is drawn too.
  */
 public class ArmorHud {
-
-    private static final int ROW_H = 20;
 
     public static int lastWidth = 70;
     public static int lastHeight = 80;
@@ -52,7 +49,6 @@ public class ArmorHud {
         // armorInventory: [0]=boots, [1]=leggings, [2]=chestplate, [3]=helmet.
         ItemStack[] armor = mc.thePlayer.inventory.armorInventory;
         FontRenderer fr = mc.fontRendererObj;
-        RenderItem ri = mc.getRenderItem();
         int x = cfg.armorHudX;
         int y = cfg.armorHudY;
 
@@ -62,8 +58,9 @@ public class ArmorHud {
         for (int i = 3; i >= 0; i--) {
             if (armor[i] != null) pieces++;
         }
-        lastHeight = Math.max(20, pieces * ROW_H);
-        lastWidth = pieces > 0 ? 70 : 20;
+        int high = Size.ARMOR_ROW.get(), wide = Size.ARMOR_W.get();
+        lastHeight = Math.max(20, pieces * high);
+        lastWidth = pieces > 0 ? wide : 20;
         HudSpots.seen("Rustning", x, y, x + Math.round(lastWidth * cfg.armorHudScale),
                 y + Math.round(lastHeight * cfg.armorHudScale), (l, t) -> {
                     cfg.armorHudX = l;
@@ -76,48 +73,23 @@ public class ArmorHud {
         GlStateManager.scale(cfg.armorHudScale, cfg.armorHudScale, 1f);
         GlStateManager.translate(-x, -y, 0f);
 
-        // Pass 1: item icons + vanilla durability bar (needs GUI item lighting).
-        RenderHelper.enableGUIStandardItemLighting();
-        GlStateManager.enableDepth();
+        canvas.begin(fr, 1f);
         int row = 0;
         for (int i = 3; i >= 0; i--) {
-            ItemStack s = armor[i];
-            if (s == null) {
+            if (armor[i] == null) {
                 continue;
             }
-            int ry = y + row * ROW_H;
-            ri.renderItemAndEffectIntoGUI(s, x, ry);
-            ri.renderItemOverlayIntoGUI(fr, s, x, ry, null);
-            row++;
-        }
-        RenderHelper.disableStandardItemLighting();
-
-        // Pass 2: exact durability text, red when low.
-        GlStateManager.disableLighting();
-        row = 0;
-        for (int i = 3; i >= 0; i--) {
-            ItemStack s = armor[i];
-            if (s == null) {
-                continue;
-            }
-            int ry = y + row * ROW_H;
-            if (s.isItemStackDamageable()) {
-                int max = s.getMaxDamage();
-                int remaining = max - s.getItemDamage();
-                int pct = max > 0 ? (remaining * 100 / max) : 100;
-                int color = pct <= cfg.armorHudWarnPercent ? ThemeKey.ARMOR_WARN.get() : (pct <= 25 ? ThemeKey.ARMOR_LOW.get() : ThemeKey.ARMOR_OK.get());
-                fr.drawStringWithShadow(remaining + "/" + max, x + 20, ry + 4, color);
-
-                if (pct <= cfg.armorHudWarnPercent) {
-                    anyLowDurability = true;
-                }
-            }
+            row(canvas, armor[i], cfg.armorHudWarnPercent).draw(new Box(x, y + row * high, wide, high));
+            anyLowDurability |= armor[i].isItemStackDamageable() && percent(armor[i]) <= cfg.armorHudWarnPercent;
             row++;
         }
 
         GlStateManager.popMatrix();
+        GlStateManager.disableBlend();
+        GlStateManager.enableDepth();
+        GlStateManager.color(1f, 1f, 1f, 1f);
 
-        // Pass 3: Flashing screen alert & sound warning for low durability
+        // Flashing screen alert & sound warning for low durability
         if (anyLowDurability) {
             long now = System.currentTimeMillis();
             boolean flash = (now / 250) % 2 == 0;
@@ -133,5 +105,37 @@ public class ArmorHud {
                 mc.thePlayer.playSound("random.orb", 0.6f, 0.5f);
             }
         }
+    }
+
+    private final HubGl canvas = new HubGl();
+
+    private static int percent(ItemStack s) {
+        int max = s.getMaxDamage();
+        return max > 0 ? (max - s.getItemDamage()) * 100 / max : 100;
+    }
+
+    /** One piece: the item, and exactly how much is left of it, red when that is low. */
+    static Sheet row(HubCanvas c, ItemStack s, int warn) {
+        Minecraft mc = Minecraft.getMinecraft();
+        Sheet out = new Sheet(c, Surface.ARMOR).add(Part.ARMOR_ICON, 0, 0, b -> {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(b.x, b.y, 0f);
+            GlStateManager.scale(b.w / 16f, b.h / 16f, 1f);
+            RenderHelper.enableGUIStandardItemLighting();
+            GlStateManager.enableDepth();
+            mc.getRenderItem().renderItemAndEffectIntoGUI(s, 0, 0);
+            mc.getRenderItem().renderItemOverlayIntoGUI(mc.fontRendererObj, s, 0, 0, null);
+            RenderHelper.disableStandardItemLighting();
+            GlStateManager.disableLighting();
+            GlStateManager.disableDepth(); // or writing moved over the item would end up behind it
+            GlStateManager.popMatrix();
+        });
+        if (s.isItemStackDamageable()) {
+            int max = s.getMaxDamage(), left = max - s.getItemDamage(), pct = percent(s);
+            ThemeKey colour = pct <= warn ? ThemeKey.ARMOR_WARN : pct <= 25 ? ThemeKey.ARMOR_LOW : ThemeKey.ARMOR_OK;
+            out.name("tilbage", "" + left).name("max", "" + max).name("procent", "" + pct)
+                    .text(Part.ARMOR_TEXT, left + "/" + max, Sheet.solid(colour.get()));
+        }
+        return out;
     }
 }

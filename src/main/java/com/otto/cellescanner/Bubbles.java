@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  */
 final class Bubbles {
 
-    private static final int GAP = 4, MAX = 5, TEXT_W = 176, MIN_W = 96, LINE = 10, MAX_LINES = 7, MAX_TEXTS = 6;
+    private static final int MAX = 5, MAX_LINES = 7, MAX_TEXTS = 6;
     private static final long IN_MS = 220, OUT_MS = 220;
     /** What comes this soon after under the same title belongs to the same bubble. */
     private static final long TOGETHER_MS = 1200;
@@ -34,8 +34,6 @@ final class Bubbles {
     interface Figure {
         void draw(int x, int y, int w, int h);
     }
-
-    private static final int FIGURE_W = 34, FIGURE_H = 58;
 
     /** A message taken apart. */
     static final class Message {
@@ -287,21 +285,23 @@ final class Bubbles {
                 it.remove();
             }
         }
-        int total = 0;
+        int total = 0, gap = Size.BUBBLE_GAP.get();
         for (int i = up.size() - 1; i >= 0; i--) {
             Bubble b = up.get(i);
             layout(c, b);
-            total += b.h + GAP;
+            total += b.h + gap;
             if (total > screenH * 3 / 4 && i < up.size() - 1) {
                 up.subList(0, i + 1).clear(); // the oldest make room
                 break;
             }
         }
-        float y = bottom;
+        Place at = Part.BUBBLES.place();
+        boolean down = at.edge != Place.Edge.BOTTOM; // from the top they go downward
+        float y = down ? at.y : bottom + Part.BUBBLES.standard().y - at.y;
         for (Bubble b : up) {
-            float top = y - b.h;
+            float top = Math.max(0, Math.min(screenH - b.h, down ? y : y - b.h));
             b.y = b.y < 0 ? top : b.y + (top - b.y) * (1f - (float) Math.exp(-14f * dt));
-            y -= b.h + GAP;
+            y += down ? b.h + gap : -b.h - gap;
             draw(c, b, screenW, now);
         }
     }
@@ -314,9 +314,10 @@ final class Bubbles {
         if (b.lines != null) {
             return;
         }
+        int room = Size.BUBBLE_TEXT.get();
         List<String> lines = new ArrayList<String>();
         for (String s : b.open && b.more != null ? b.more : b.texts) {
-            lines.addAll(wrap(c, s, TEXT_W));
+            lines.addAll(wrap(c, s, room));
         }
         int most = b.open ? OPEN_LINES : MAX_LINES;
         if (b.more != null && clickable || b.action != null && (b.actionHint == null || clickable)) {
@@ -325,7 +326,7 @@ final class Bubbles {
         if (lines.size() > most) {
             lines = new ArrayList<String>(lines.subList(0, most));
             String last = lines.get(most - 1);
-            while (!last.isEmpty() && c.textWidth(last + "...") > TEXT_W) {
+            while (!last.isEmpty() && c.textWidth(last + "...") > room) {
                 last = last.substring(0, last.length() - 1);
             }
             lines.set(most - 1, last.trim() + "...");
@@ -339,17 +340,40 @@ final class Bubbles {
         } else if (b.action != null) {
             lines.add(clickable ? hintAnswer : hintChat);
         }
-        int widest = c.textWidth(b.title);
-        for (String s : lines) {
+        b.lines = lines;
+        Sheet s = sheet(c, b, 1f);
+        b.w = s.needW(Size.BUBBLE_MIN.get());
+        b.h = s.needH(0);
+        if (b.figure != null && Part.BUBBLE_FIGURE.place().shown) {
+            b.w += Part.BUBBLE_FIGURE.place().w;
+        }
+    }
+
+    private static Sheet sheet(HubCanvas c, Bubble b, float k) {
+        int widest = 0, line = Size.BUBBLE_LINE.get(), aside = 0;
+        for (String s : b.lines) {
             widest = Math.max(widest, c.textWidth(s));
         }
-        b.lines = lines;
-        b.w = Math.max(MIN_W, widest + 16);
-        b.h = 18 + LINE * lines.size();
+        Sheet s = new Sheet(c, Surface.BUBBLE).fade(k).name("titel", b.title)
+                .card(Part.BUBBLE_CARD, 0xF0000000 | ThemeKey.WINDOW.get())
+                .box(Part.BUBBLE_STRIPE, b.warn ? ThemeKey.WARN.get() : Style.getAccentColor());
         if (b.figure != null) {
-            b.w += FIGURE_W;
-            b.h = Math.max(b.h, FIGURE_H + 6);
+            Place at = Part.BUBBLE_FIGURE.place();
+            aside = at.shown && at.side == Place.Side.LEFT ? at.w : 0; // the writing makes room for it
+            s.add(Part.BUBBLE_FIGURE, 0, 0, at0 -> {
+                if (k > 0.6f) { // a figure cannot be faded, so it comes last and goes first
+                    b.figure.draw(at0.x, at0.y, at0.w, at0.h);
+                }
+            });
         }
+        return s.text(Part.BUBBLE_TITLE, b.title, ThemeKey.TEXT.get(), aside)
+                .add(Part.BUBBLE_TEXT, widest, line * b.lines.size() - 2, aside, in -> {
+                    int ty = in.y;
+                    for (String one : b.lines) {
+                        c.text(one, in.x, ty, Style.fade(ThemeKey.TEXT_DIM.get(), k));
+                        ty += line;
+                    }
+                });
     }
 
     private static List<String> wrap(HubCanvas c, String s, int w) {
@@ -386,25 +410,11 @@ final class Bubbles {
         if (k < 0.05f) {
             return; // the font draws text this faint as if it were solid
         }
-        int x = Math.round(screenW - 8 - b.w + (1f - k) * 24), y = Math.round(b.y);
+        Place at = Part.BUBBLES.place();
+        // In from the side they are at.
+        float in24 = at.side == Place.Side.RIGHT ? (1f - k) * 24 : at.side == Place.Side.LEFT ? (k - 1f) * 24 : 0f;
+        int x = Math.round(at.on(new Box(0, 0, screenW, 1), b.w, 1, 1).x + in24), y = Math.round(b.y);
         b.x = x;
-        int bg = Style.fade(0xF0000000 | ThemeKey.WINDOW.get(), k);
-        c.rect(x + 1, y, b.w - 2, 1, bg);
-        c.rect(x, y + 1, b.w, b.h - 2, bg);
-        c.rect(x + 1, y + b.h - 1, b.w - 2, 1, bg);
-        c.rect(x, y + 4, 2, b.h - 8, Style.fade(b.warn ? ThemeKey.WARN.get() : Style.getAccentColor(), k));
-        int tx = x + 8;
-        if (b.figure != null) {
-            tx += FIGURE_W;
-            if (k > 0.6f) { // a figure cannot be faded, so it comes last and goes first
-                b.figure.draw(x + 5, y + (b.h - FIGURE_H) / 2, FIGURE_W, FIGURE_H);
-            }
-        }
-        c.text(b.title, tx, y + 5, Style.fade(ThemeKey.TEXT.get(), k));
-        int ty = y + 16;
-        for (String s : b.lines) {
-            c.text(s, tx, ty, Style.fade(ThemeKey.TEXT_DIM.get(), k));
-            ty += LINE;
-        }
+        sheet(c, b, k).draw(new Box(x, y, b.w, b.h));
     }
 }

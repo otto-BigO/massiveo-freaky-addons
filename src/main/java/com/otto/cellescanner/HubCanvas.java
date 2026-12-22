@@ -7,7 +7,13 @@ interface HubCanvas {
 
     void text(String s, int x, int y, int argb);
 
+    /** The same with the game's shadow under it, for what is read on top of the world. */
+    void shadow(String s, int x, int y, int argb);
+
     int textWidth(String s);
+
+    /** Whatever is drawn in here comes out this many times as large, growing from a point. */
+    void scaled(float x, float y, float k, Runnable drawing);
 
     /** Whatever is drawn in here comes out turned this many degrees round a point. */
     void turned(float x, float y, float degrees, Runnable drawing);

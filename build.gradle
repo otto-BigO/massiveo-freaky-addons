@@ -132,6 +132,16 @@ task hubPreview(type: JavaExec, dependsOn: testClasses) {
     doFirst { workingDir.mkdirs() }
 }
 
+// Layouts: every part can be moved and pressed where it is, and stays on its surface.
+task layoutTest(type: JavaExec, dependsOn: testClasses) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'com.otto.cellescanner.LayoutTest'
+    args "$buildDir/layout-test"
+    jvmArgs '-Djava.awt.headless=true'
+    workingDir = file("$buildDir/pathtest")
+    doFirst { workingDir.mkdirs() }
+}
+
 // Themes: every colour is in one, does something, and comes back from the file as it was.
 task themeTest(type: JavaExec, dependsOn: testClasses) {
     classpath = sourceSets.test.runtimeClasspath
