@@ -13,6 +13,7 @@ import org.lwjgl.input.Mouse;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** The Studio, in the game: StudioUi with a mouse, keys and something to draw on. There is one, so it comes back as it was left. */
 public class GuiStudio extends GuiScreen {
@@ -36,6 +37,26 @@ public class GuiStudio extends GuiScreen {
         @Override
         public List<StudioUi.Thing> things(String search) {
             return GameThings.find(search);
+        }
+
+        @Override
+        public List<StudioUi.Thing> textures(String search) {
+            return GameThings.textures(search);
+        }
+
+        @Override
+        public void point(Consumer<List<String>> then) {
+            Minecraft.getMinecraft().displayGuiScreen(new Pointing(then));
+        }
+
+        @Override
+        public int coarse() {
+            return BlocksGl.coarse();
+        }
+
+        @Override
+        public void sharpen() {
+            BlocksGl.sharpen();
         }
 
         @Override
@@ -171,6 +192,46 @@ public class GuiStudio extends GuiScreen {
 
     private static void back() {
         Minecraft.getMinecraft().displayGuiScreen(new GuiStudio());
+    }
+
+    /** The world with a mouse, to click a block in. */
+    static final class Pointing extends GuiScreen {
+        private final Consumer<List<String>> then;
+
+        Pointing(Consumer<List<String>> then) {
+            this.then = then;
+        }
+
+        @Override
+        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+            String s = Lang.t("Klik på en blok. Esc: tilbage.");
+            this.fontRendererObj.drawStringWithShadow(s, (this.width - this.fontRendererObj.getStringWidth(s)) / 2, 20, 0xFFFFFFFF);
+            List<String> at = GameThings.at(Mouse.getX(), Mouse.getY());
+            if (!at.isEmpty()) {
+                this.fontRendererObj.drawStringWithShadow(GamePage.name(at.get(0)), mouseX + 10, mouseY - 4, 0xFFFFFFFF);
+            }
+        }
+
+        @Override
+        protected void mouseClicked(int x, int y, int button) {
+            if (button == 0) {
+                List<String> at = GameThings.at(Mouse.getEventX(), Mouse.getEventY());
+                back();
+                then.accept(at);
+            }
+        }
+
+        @Override
+        protected void keyTyped(char typed, int key) {
+            if (key == Keyboard.KEY_ESCAPE) {
+                back();
+            }
+        }
+
+        @Override
+        public boolean doesGuiPauseGame() {
+            return false;
+        }
     }
 
     /** The real window, with Esc back to the Studio. */

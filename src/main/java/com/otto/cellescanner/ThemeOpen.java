@@ -155,6 +155,7 @@ final class ThemeOpen {
         if (!t.marks.isPlain()) {
             l.add(Lang.t("egne streger"));
         }
+        many(l, t.game.swaps.size(), "ting i Minecraft", "ting i Minecraft");
         l.add(ThemeFile.size(f.size));
         return l;
     }

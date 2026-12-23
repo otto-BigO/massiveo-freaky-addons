@@ -47,6 +47,8 @@ enum Mark {
     LOGGER_LABEL("logger-label", Kind.SIGN, ThemeKey.LOGOUT_LABEL),
     AIM_RING("aim-ring", Kind.RING, ThemeKey.AIM_RING),
     AIM_MARK("aim-mark", Kind.OUTLINE, ThemeKey.AIM_MARK),
+    /** The game's own, round the block that is looked at. */
+    AIMED_BLOCK("aimed-block", Kind.BOX, ThemeKey.AIMED_BLOCK),
     KILL("kill", Kind.KILL, null);
 
     /** What there is to change about something of this kind. */
@@ -104,7 +106,7 @@ enum Mark {
     /** What it is when nobody has changed it. */
     int plain(Marks.N n) {
         switch (n) {
-            case WALLS: return kind == Kind.ROUTE && this != ROUTE_MINE ? Marks.FAINT : kind == Kind.RING ? Marks.SEEN : Marks.THROUGH;
+            case WALLS: return kind == Kind.ROUTE && this != ROUTE_MINE ? Marks.FAINT : kind == Kind.RING || this == AIMED_BLOCK ? Marks.SEEN : Marks.THROUGH;
             case SHAPE: return this == MINE_AREA ? Marks.BOTH : this == MINE_LAYER ? Marks.FLAT : this == MINE_IRON ? Marks.TOP
                     : this == MINE_SHOP || this == MINE_BIN || this == MINE_DROP ? Marks.CORNERS : Marks.FULL;
             case FILL: return this == BLOCKS ? 24 : this == LOGGER ? 16 : this == MINE_GOAL ? 12 : this == MINE_DIG ? 17 : 0;

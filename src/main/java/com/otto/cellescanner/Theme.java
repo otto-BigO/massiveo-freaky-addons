@@ -34,6 +34,8 @@ final class Theme {
     Sky sky = Sky.PLAIN;
     /** How what is in the world is drawn. */
     Marks marks = Marks.PLAIN;
+    /** What it has in place of the game's own pictures. */
+    Game game = Game.PLAIN;
     private final Map<ThemeKey, Integer> own = new EnumMap<ThemeKey, Integer>(ThemeKey.class);
 
     Theme(String name) {
@@ -51,6 +53,7 @@ final class Theme {
         Icons.live = icons;
         Sky.live = sky;
         Marks.live = marks;
+        Game.live = game;
     }
 
     /** What is drawn in here is drawn with this one, and what comes after with the one that was on. */
@@ -60,6 +63,7 @@ final class Theme {
         Map<String, Icon> pictures = Icons.live;
         Sky over = Sky.live;
         Marks world = Marks.live;
+        Game pack = Game.live;
         use();
         try {
             drawing.run();
@@ -69,6 +73,7 @@ final class Theme {
             Icons.live = pictures;
             Sky.live = over;
             Marks.live = world;
+            Game.live = pack;
         }
     }
 
@@ -104,11 +109,12 @@ final class Theme {
     }
 
     boolean isStandard() {
-        return own.isEmpty() && layout.isStandard() && icons.isEmpty() && sky.isPlain() && marks.isPlain();
+        return own.isEmpty() && layout.isStandard() && icons.isEmpty() && sky.isPlain() && marks.isPlain() && game.isPlain();
     }
 
     boolean sameLook(Theme t) {
-        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons)) && sky.equals(t.sky) && marks.equals(t.marks);
+        return own.equals(t.own) && layout.same(t.layout) && (icons == t.icons || icons.equals(t.icons)) && sky.equals(t.sky) && marks.equals(t.marks)
+                && game.equals(t.game);
     }
 
     /** Looks like the other one from now on. The name stays. */
@@ -119,6 +125,7 @@ final class Theme {
         icons = t.icons;
         sky = t.sky;
         marks = t.marks;
+        game = t.game;
     }
 
     /** Those pieces of the other one, in place of what this has of them. */
@@ -136,6 +143,9 @@ final class Theme {
         }
         if (what.contains(ThemeFile.Piece.SKY)) {
             sky = t.sky;
+        }
+        if (what.contains(ThemeFile.Piece.GAME)) {
+            game = t.game;
         }
         layout.take(t.layout, what);
         java.util.Set<String> mine = layout.icons();
@@ -166,6 +176,7 @@ final class Theme {
         java.util.Set<String> all = layout.images();
         all.addAll(sky.images());
         all.addAll(marks.images());
+        all.addAll(game.images());
         return all;
     }
 
@@ -207,6 +218,7 @@ final class Theme {
         t.icons = icons;
         t.sky = sky;
         t.marks = marks;
+        t.game = game;
         return t;
     }
 
@@ -234,6 +246,9 @@ final class Theme {
         if (!marks.isPlain()) {
             o.add("world", marks.toJson());
         }
+        if (!game.isPlain()) {
+            o.add("game", game.toJson());
+        }
         return o;
     }
 
@@ -260,6 +275,7 @@ final class Theme {
             t.layout = Layout.fromJson(o.get("layout"));
             t.sky = Sky.fromJson(o.get("sky"));
             t.marks = Marks.fromJson(o.get("world"));
+            t.game = Game.fromJson(o.get("game"));
             if (folder != null) {
                 t.icons = Icons.read(o.get("icons"), folder);
             }

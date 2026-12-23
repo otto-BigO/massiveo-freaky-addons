@@ -106,6 +106,7 @@ public class MassiveOsFreakyAddons {
         Profiles.init(event.getSuggestedConfigurationFile().getParentFile());
         if (!Edition.LITE) {
             ThemeStore.init(event.getSuggestedConfigurationFile().getParentFile());
+            BlocksGl.hook();
         }
         MinecraftForge.EVENT_BUS.register(new StaffWatch());
         MinecraftForge.EVENT_BUS.register(new CelleTold());
@@ -212,6 +213,8 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(new Esp());
         MinecraftForge.EVENT_BUS.register(new EspCape());
         MinecraftForge.EVENT_BUS.register(new SkyGl());
+        MinecraftForge.EVENT_BUS.register(new BlocksGl());
+        MinecraftForge.EVENT_BUS.register(new GameGl());
         MinecraftForge.EVENT_BUS.register(new OtherEsp());
         MinecraftForge.EVENT_BUS.register(new PlayerEsp());
         MinecraftForge.EVENT_BUS.register(BlockEsp.INSTANCE);

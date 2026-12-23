@@ -2,6 +2,10 @@
 surface:screen = Skærmen = The screen
 surface:sky = Himmel = Sky
 surface:world = Verden = World
+surface:blocks = Blokke og ting = Blocks and items
+surface:playing = Spillets skærm = The game screen
+surface:worn = Rustning og skin = Armour and skin
+surface:hand = Hånden = The hand
 surface:window = Menuen = The menu
 surface:head = Menu: toppen = Menu: top
 surface:listrow = Menu: liste = Menu: list
@@ -150,6 +154,7 @@ mark:logger = Logget ud = Logged out
 mark:logger-label = Mærkat, logget ud = Logged out label
 mark:aim-ring = Aim-ring = Aim ring
 mark:aim-mark = Aim-mærke = Aim mark
+mark:aimed-block = Blokken du ser på = Block you look at
 mark:kill = Kill-effekt = Kill effect
 
 # The colours, in groups. "surface" is where they are also shown.
@@ -276,6 +281,7 @@ key:mine.given-up = Opgivet blok = Given up block
 key:mine.shop = Butik-skilt = Shop sign
 key:mine.bin = Skralde-skilt = Bin sign
 key:mine.drop = Plads til jern = Place for iron
+key:world.outline = Blokken du ser på = Block you look at
 group:kill = Kill-effekter = Kill effects
 key:kill.light = Lys = Light
 key:kill.lightning = Lyn = Lightning
@@ -289,3 +295,44 @@ key:kill.confetti-3 = Konfetti 3 = Confetti 3
 key:kill.confetti-4 = Konfetti 4 = Confetti 4
 key:kill.confetti-5 = Konfetti 5 = Confetti 5
 key:kill.confetti-6 = Konfetti 6 = Confetti 6
+
+set:diamond-4 = Diamant, Prot 4 = Diamond, Prot 4
+set:diamond-3 = Diamant, Prot 3 = Diamond, Prot 3
+set:diamond-2 = Diamant, Prot 2 = Diamond, Prot 2
+set:diamond-1 = Diamant, Prot 1 = Diamond, Prot 1
+set:diamond-0 = Diamant, uden = Diamond, plain
+set:iron-4 = Jern, Prot 4 = Iron, Prot 4
+set:iron-3 = Jern, Prot 3 = Iron, Prot 3
+set:iron-2 = Jern, Prot 2 = Iron, Prot 2
+set:iron-0 = Jern, uden = Iron, plain
+set:gold-0 = Guld = Gold
+set:chainmail-0 = Ringbrynje = Chainmail
+set:skin = Dit skin = Your skin
+set:cape = Din kappe = Your cape
+piece:helmet = Hjelm = Helmet
+piece:chestplate = Brystplade = Chestplate
+piece:leggings = Bukser = Leggings
+piece:boots = Støvler = Boots
+slot:hotbar = Hotbar = Hotbar
+slot:chosen = Valgt plads = Chosen slot
+slot:xp-full = XP, fyldt = XP, filled
+slot:xp = XP-bar = XP bar
+slot:heart = Hjerte = Heart
+slot:heart-half = Halvt hjerte = Half heart
+slot:heart-empty = Tomt hjerte = Empty heart
+slot:food = Mad = Food
+slot:food-half = Halv mad = Half food
+slot:food-empty = Tom mad = Empty food
+slot:armour = Rustning = Armour
+slot:armour-half = Halv rustning = Half armour
+slot:armour-empty = Tom rustning = Empty armour
+slot:air = Luft = Air
+slot:air-pop = Luft, springer = Air, popping
+slot:crosshair = Sigtekorn = Crosshair
+slot:button = Knap = Button
+slot:button-over = Knap, mus over = Button, hover
+slot:button-off = Knap, slukket = Button, off
+slot:windows = Kister og tasken = Chests and bag
+slot:behind = Jorden bag menuer = Dirt behind menus
+slot:menu = Forsiden = Title screen
+slot:logo = Logo på forsiden = Title logo

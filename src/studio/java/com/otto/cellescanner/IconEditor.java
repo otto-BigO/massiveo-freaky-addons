@@ -49,9 +49,13 @@ final class IconEditor {
     private final StudioUi.Picker picker = new StudioUi.Picker();
     private Box grid = new Box(0, 0, 1, 1);
 
-    IconEditor(StudioUi ui, String id) {
+    /** Whether it is one of the game's own pictures. Those have no states, and are one picture. */
+    private final boolean game;
+
+    IconEditor(StudioUi ui, String id, boolean game) {
         this.ui = ui;
         this.id = id;
+        this.game = game;
         picker.get = () -> colour;
         picker.set = v -> {
             colour = 255 << 24 | v;
@@ -73,8 +77,40 @@ final class IconEditor {
 
     /** The theme's, or ours in the colours it has now, which is not in the theme before something is changed. */
     Icon icon() {
+        if (game) {
+            return picture();
+        }
         Icon own = ui.theme().icons.get(id);
         return own != null ? own : ours(id);
+    }
+
+    private Icon drawn;
+    private Object drawnOf;
+
+    /** What is there now, or the game's own as long as nothing is. */
+    private Icon picture() {
+        String name = ui.theme().game.get(id).image;
+        Film f = name == null ? null : Pictures.get(name);
+        Object of = Arrays.asList(name, f != null);
+        if (!of.equals(drawnOf)) {
+            drawnOf = of;
+            Img i = f != null ? f.frames[0] : GamePage.own(id);
+            drawn = i == null ? Icon.of(16, new int[256]) : square(i, Math.min(64, Math.min(i.w, i.h)));
+        }
+        return drawn;
+    }
+
+    private static Icon square(Img i, int size) {
+        return Icon.of(size, GameLook.cover(i, size, size).argb);
+    }
+
+    /** Another one to go on with. */
+    void photo(Img i) {
+        start(game ? square(i, Math.min(64, Math.min(i.w, i.h))) : from(i, 32));
+    }
+
+    private boolean own() {
+        return game ? ui.theme().game.get(id).image != null : ui.theme().icons.containsKey(id);
     }
 
     private Icon ours;
@@ -119,6 +155,15 @@ final class IconEditor {
     }
 
     void put(Icon now) {
+        if (game) {
+            if (!now.equals(icon()) || !own()) {
+                ui.step(null);
+                String name = Pictures.add(new Film(new Img[] {new Img(now.size, now.size, now.get(Icon.State.NORMAL, 0), false)}, 1000));
+                ui.theme().game = ui.theme().game.image(id, name);
+                ui.save();
+            }
+            return;
+        }
         if (!now.equals(icon()) || !ui.theme().icons.containsKey(id)) {
             ui.step(null);
             ui.theme().icon(id, now);
@@ -196,7 +241,7 @@ final class IconEditor {
 
     boolean key(char ch, int key, boolean ctrl) {
         if (key == Keyboard.KEY_ESCAPE) {
-            if (starting && ui.theme().icons.containsKey(id)) {
+            if (starting && (game || own())) {
                 starting = false;
             } else {
                 ui.edit(null);
@@ -313,8 +358,12 @@ final class IconEditor {
             return;
         }
         Icon icon = icon();
-        ui.heading(title(id));
+        ui.heading(game ? GamePage.title(id) : title(id));
         ui.preview(icon, state);
+        if (game) {
+            simple(icon);
+            return;
+        }
 
         String[] words = STATES;
         for (int i = 0; i < 4; i++) {
@@ -365,17 +414,42 @@ final class IconEditor {
         ui.wide("Færdig", () -> ui.edit(null));
     }
 
+    private void simple(Icon icon) {
+        ui.colour(picker, false);
+        ui.swatches(used(icon), p -> picker.set.accept(p));
+        ui.small("Billedet");
+        ui.choice(Lang.t("Størrelse"), icon.size + " x " + icon.size, false, () -> {
+            int next = 16;
+            for (int s : new int[] {64, 32, 16}) {
+                next = s > icon().size ? s : next;
+            }
+            put(square(new Img(icon().size, icon().size, icon().get(state, 0), false), next));
+        }, () -> { });
+        ui.wide("Start fra noget andet", () -> starting = true);
+        if (own()) {
+            ui.wide("Minecrafts eget", () -> {
+                ui.step(null);
+                ui.theme().game = ui.theme().game.image(id, null);
+                ui.save();
+            });
+        }
+        ui.gap(3);
+        ui.wide("Færdig", () -> ui.edit(null));
+    }
+
     /** What to start from: one of ours, a thing from the game, or a photo. */
     private void begin() {
         ui.heading(Lang.t("Start fra"));
-        ui.wide("Et foto", () -> ui.want(f -> start(from(f.frames[0], 32))));
-        ui.wide("Et tomt ikon", () -> start(Icon.of(16, new int[256])));
-        ui.small("Moddens ikoner");
-        ui.icons(new ArrayList<String>(Icons.OURS.keySet()), id, one -> start(from(one, ui.theme())));
+        ui.wide("Et foto", () -> ui.want(f -> photo(f.frames[0])));
+        ui.wide(game ? "Et tomt billede" : "Et tomt ikon", () -> start(Icon.of(16, new int[256])));
+        if (!game) {
+            ui.small("Moddens ikoner");
+            ui.icons(new ArrayList<String>(Icons.OURS.keySet()), id, one -> start(from(one, ui.theme())));
+        }
         ui.small("Ting fra Minecraft");
         ui.search("things", search, s -> search = s);
         List<StudioUi.Thing> found = ui.things(search);
-        ui.things(found, t -> start(from(t.look, 16)));
+        ui.things(found, t -> start(game ? square(t.look, Math.min(64, t.look.w)) : from(t.look, 16)));
         ui.gap(4);
         ui.wide("Fortryd", () -> {
             starting = false;

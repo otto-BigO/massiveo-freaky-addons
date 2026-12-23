@@ -134,6 +134,7 @@ public class BotGameTest {
             scenarios.add(new FromAFriend());
             scenarios.add(new OwnSky());
             scenarios.add(new OwnWorld());
+            scenarios.add(new OwnGame());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -175,12 +176,31 @@ public class BotGameTest {
         MinecraftForge.EVENT_BUS.register(this);
     }
 
+    private long clientAt, serverAt;
+
+    /** A bot digs by this game's clock and is judged by the server's, so a stop in either of them shows in what it did. */
+    private static long gap(String who, long before) {
+        long now = System.nanoTime(), ms = (now - before) / 1000000;
+        if (before != 0 && ms > 120) {
+            Pathfinder.log("[gametest] " + who + " stood still for " + ms + " ms");
+        }
+        return now;
+    }
+
+    @SubscribeEvent
+    public void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            serverAt = gap("the server", serverAt);
+        }
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        clientAt = gap("the game", clientAt);
         try {
             step(mc);
         } catch (Throwable t) {
@@ -3533,6 +3553,478 @@ public class BotGameTest {
                 } else if (in == 4) {
                     timing = -1;
                 }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * What a theme has in place of the game's own pictures, seen on the screen of
+     * the real game: blocks, the bar at the bottom, the crosshair, windows, the
+     * hand, armour, one's own skin and the first screen. After each of them the
+     * game's own has to be back as it was.
+     */
+    public static final class OwnGame extends Scenario {
+        private interface Look {
+            /** Null when it is right. */
+            String wrong();
+        }
+
+        private static final int RED = 0xFFE01010, GREEN = 0xFF10E010;
+        private final List<String> names = new ArrayList<String>();
+        private final List<Runnable> acts = new ArrayList<Runnable>();
+        private final List<Look> looks = new ArrayList<Look>();
+        private final List<Integer> waits = new ArrayList<Integer>();
+        private final Theme look = new Theme("Spil-test");
+        private final List<List<Long>> took = java.util.Arrays.<List<Long>>asList(new ArrayList<Long>(), new ArrayList<Long>());
+        private Minecraft mc;
+        private String was;
+        private int limit, view, at = -1, began, frames, timing = -1, first, loaded, seenRed, seenBlue;
+        private boolean hidden, skins, motion;
+        private long begun;
+        private int[] bare, bareDown, hud, still;
+        private int w, h;
+        private Game full = Game.PLAIN;
+
+        String name() {
+            return "full: own game";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 38, 90, -692, 54, 99, -676, air());
+            fill(ws, 38, 90, -692, 54, 90, -676, Blocks.grass.getDefaultState());
+            fill(ws, 38, 91, -689, 54, 97, -689, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        private static String plain(int argb, int side) {
+            int[] a = new int[side * side];
+            java.util.Arrays.fill(a, argb);
+            return Pictures.add(new Film(new Img[] {new Img(side, side, a, false)}, 1000));
+        }
+
+        private void step(String name, int wait, Runnable act, Look check) {
+            names.add(name);
+            waits.add(wait);
+            acts.add(act);
+            looks.add(check);
+        }
+
+        private void put(Game g) {
+            look.game = g;
+            look.use();
+        }
+
+        private void face(float yaw, float pitch) {
+            mc.thePlayer.rotationYaw = mc.thePlayer.prevRotationYaw = yaw;
+            mc.thePlayer.rotationPitch = mc.thePlayer.prevRotationPitch = pitch;
+        }
+
+        private void shot(String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "spil-" + name + (StudioAddon.open == null ? "-alene" : "") + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        /** All of the screen, the top first. */
+        private int[] screen() {
+            w = mc.displayWidth;
+            h = mc.displayHeight;
+            java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(w * h * 4);
+            mc.getFramebuffer().bindFramebuffer(false);
+            org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
+            org.lwjgl.opengl.GL11.glReadPixels(0, 0, w, h, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+            mc.getFramebuffer().unbindFramebuffer();
+            int[] a = new int[w * h];
+            for (int i = 0; i < a.length; i++) {
+                int from = ((h - 1 - i / w) * w + i % w) * 4;
+                a[i] = SkyLook.rgb(b.get(from) & 255, b.get(from + 1) & 255, b.get(from + 2) & 255);
+            }
+            return a;
+        }
+
+        /** @param x and y as the game counts on the screen */
+        private int pixel(int[] a, double x, double y) {
+            int f = new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
+            return a[(int) (y * f) * w + (int) (x * f)];
+        }
+
+        private int wide() {
+            return new net.minecraft.client.gui.ScaledResolution(mc).getScaledWidth();
+        }
+
+        private int high() {
+            return new net.minecraft.client.gui.ScaledResolution(mc).getScaledHeight();
+        }
+
+        private static int c(int p, int shift) {
+            return p >> shift & 255;
+        }
+
+        private static boolean red(int p) {
+            return c(p, 16) > 60 && c(p, 8) * 3 < c(p, 16) && c(p, 0) * 3 < c(p, 16);
+        }
+
+        private static boolean blue(int p) {
+            return c(p, 0) > 60 && c(p, 16) * 3 < c(p, 0) && c(p, 8) * 3 < c(p, 0);
+        }
+
+        private static boolean green(int p) {
+            return c(p, 8) > 60 && c(p, 16) * 3 < c(p, 8) && c(p, 0) * 3 < c(p, 8);
+        }
+
+        private static String must(boolean ok, String what, int p) {
+            return ok ? null : what + " is " + Integer.toHexString(p);
+        }
+
+        private static int off(int[] a, int[] b) {
+            int n = 0;
+            for (int i = 0; i < a.length; i++) {
+                n += Math.abs(c(a[i], 16) - c(b[i], 16)) > 16 || Math.abs(c(a[i], 8) - c(b[i], 8)) > 16 || Math.abs(c(a[i], 0) - c(b[i], 0)) > 16 ? 1 : 0;
+            }
+            return n;
+        }
+
+        private String same(int[] before, int most) {
+            int n = off(before, screen());
+            return n <= most ? null : n + " pixels are not as they were";
+        }
+
+        private net.minecraft.client.renderer.texture.TextureAtlasSprite sprite(String s) {
+            return mc.getTextureMapBlocks().getAtlasSprite("minecraft:" + s);
+        }
+
+        private void worn(ItemStack helmet) {
+            mc.thePlayer.inventory.armorInventory[3] = helmet;
+        }
+
+        void begin(final Minecraft game) {
+            mc = game;
+            was = ThemeStore.current();
+            first = sprite("blocks/stone").getIconWidth();
+            limit = mc.gameSettings.limitFramerate;
+            view = mc.gameSettings.thirdPersonView;
+            hidden = mc.gameSettings.hideGUI;
+            skins = MassiveOsFreakyAddons.config.armorSkinsEnabled;
+            motion = MassiveOsFreakyAddons.config.hubMotion;
+            MassiveOsFreakyAddons.config.hubMotion = true;
+            MassiveOsFreakyAddons.config.armorSkinsEnabled = true;
+            mc.gameSettings.limitFramerate = 260;
+            mc.gameSettings.hideGUI = true;
+            ThemeStore.use(ThemeStore.STANDARD);
+            MinecraftForge.EVENT_BUS.register(this);
+            final String red = plain(RED, 64), green = plain(GREEN, 15), blue = plain(0xFF1010E0, 64);
+
+            step("as it is", 20, () -> {
+                put(Game.PLAIN);
+                face(180, 0);
+            }, () -> {
+                bare = screen();
+                int p = bare[h / 2 * w + w / 2];
+                return must(!blue(p), "stone before anything", p);
+            });
+            step("stone, at once", 6, () -> put(Game.PLAIN.image("blocks/stone", blue)), () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                shot("blok");
+                return !blue(p) ? must(false, "stone", p) : BlocksGl.coarse() != (first < 64 ? 1 : 0) ? "coarse is " + BlocksGl.coarse() : null;
+            });
+            step("stone, sharp", 20, () -> {
+                long t = System.nanoTime();
+                BlocksGl.sharpen();
+                loaded = (int) ((System.nanoTime() - t) / 1000000);
+            }, () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                return !blue(p) ? must(false, "stone after Anvend", p) : BlocksGl.coarse() != 0 || sprite("blocks/stone").getIconWidth() != 64
+                        ? "not sharp: " + BlocksGl.coarse() + ", " + sprite("blocks/stone").getIconWidth() : null;
+            });
+            step("stone back", 6, () -> put(Game.PLAIN), () -> same(bare, w * h / 100));
+            step("a film on stone", 6, () -> put(Game.PLAIN.image("blocks/stone", Pictures.add(new Film(new Img[] {
+                    new Img(16, 16, filled(RED), false), new Img(16, 16, filled(0xFF1010E0), false)}, 100)))), () -> null);
+            step("it moves", 30, () -> { }, () -> seenRed > 3 && seenBlue > 3 ? null : "red " + seenRed + ", blue " + seenBlue);
+            step("grass", 12, () -> {
+                put(Game.PLAIN);
+                face(180, 90);
+            }, () -> {
+                bareDown = screen();
+                int p = bareDown[h / 2 * w + w / 2];
+                return must(c(p, 8) > c(p, 16) && c(p, 8) > c(p, 0), "the grass of the game", p);
+            });
+            step("own grass", 25, () -> put(Game.PLAIN.image("blocks/grass_top", red)), () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                shot("graes");
+                return must(red(p), "own grass", p);
+            });
+            step("grass back", 25, () -> put(Game.PLAIN), () -> same(bareDown, w * h / 100));
+            step("water", 4, () -> {
+                still = sprite("blocks/water_still").getFrameTextureData(3)[0].clone();
+                put(Game.PLAIN.image("blocks/water_still", red));
+            }, () -> {
+                int p = sprite("blocks/water_still").getFrameTextureData(3)[0][5];
+                return must(c(p, 16) > 150 && c(p, 0) < 60, "water", p);
+            });
+            step("water back", 4, () -> put(Game.PLAIN), () -> java.util.Arrays.equals(still, sprite("blocks/water_still").getFrameTextureData(3)[0]) ? null : "the water is not back");
+
+            step("the screen as it is", 20, () -> {
+                mc.gameSettings.hideGUI = false;
+                face(180, 0);
+            }, () -> {
+                hud = screen();
+                return null;
+            });
+            step("bar, hearts, crosshair", 6, () -> put(Game.PLAIN.image(Game.Slot.HOTBAR.key, red).tint(Game.Slot.HEART.key, 0x2060FF).image(Game.Slot.CROSSHAIR.key, green)), () -> {
+                int[] a = screen();
+                shot("skaerm");
+                int bar = pixel(a, wide() / 2 - 91 + 111, high() - 11), heart = pixel(a, wide() / 2 - 91 + 4.5, high() - 39 + 5.5), mid = a[h / 2 * w + w / 2];
+                return !red(bar) ? must(false, "the bar", bar) : !green(mid) ? must(false, "the crosshair", mid)
+                        : must(c(heart, 0) > 120 && c(heart, 0) > c(heart, 16) * 2, "a heart", heart);
+            });
+            step("the screen back", 6, () -> put(Game.PLAIN), () -> same(hud, w * h / 200));
+            step("outline", 6, () -> {
+                look.game = Game.PLAIN;
+                look.set(ThemeKey.AIMED_BLOCK, 0x00FF00);
+                look.use();
+            }, () -> {
+                int n = 0;
+                for (int p : screen()) {
+                    n += green(p) ? 1 : 0;
+                }
+                shot("streg");
+                return n > 200 ? null : "only " + n + " green pixels round the block";
+            });
+            step("hand", 6, () -> {
+                look.reset(ThemeKey.AIMED_BLOCK);
+                put(Game.PLAIN.with(Game.N.HAND_Y, 40).with(Game.N.HAND_X, -30).with(Game.N.HAND_SIZE, 150).with(Game.N.SWING, 50));
+                mc.thePlayer.swingItem();
+            }, () -> {
+                int n = off(hud, screen());
+                shot("haand");
+                return !(mc.entityRenderer.itemRenderer instanceof HandGl) || !(mc.getItemRenderer() instanceof HandGl) ? "not our hand"
+                        : n > w * h / 100 ? null : "the hand is where it was: " + n;
+            });
+            step("hand back", 14, () -> put(Game.PLAIN), () -> same(hud, w * h / 200));
+            step("no shine", 20, () -> {
+                ItemStack s = new ItemStack(Items.diamond_sword);
+                s.addEnchantment(net.minecraft.enchantment.Enchantment.sharpness, 5);
+                mc.thePlayer.inventory.mainInventory[0] = s;
+                put(Game.PLAIN.with(Game.N.GLINT, 0));
+            }, () -> {
+                still = screen();
+                return null;
+            });
+            step("green shine", 6, () -> put(Game.PLAIN.glint(0x00FF00).with(Game.N.GLINT, 150)), () -> {
+                int[] a = screen();
+                long[] more = new long[3];
+                int n = 0;
+                for (int i = 0; i < a.length; i++) {
+                    int g = c(a[i], 8) - c(still[i], 8);
+                    if (g > 6) {
+                        n++;
+                        for (int k = 0; k < 3; k++) {
+                            more[k] += c(a[i], 16 - 8 * k) - c(still[i], 16 - 8 * k);
+                        }
+                    }
+                }
+                shot("gloed");
+                return n > 300 && more[1] > 4 * Math.abs(more[0]) && more[1] > 4 * Math.abs(more[2]) ? null
+                        : "the shine: " + n + " pixels, " + more[0] / Math.max(1, n) + "/" + more[1] / Math.max(1, n) + "/" + more[2] / Math.max(1, n);
+            });
+
+            step("skin", 10, () -> {
+                mc.gameSettings.thirdPersonView = 1;
+                mc.gameSettings.hideGUI = true;
+                put(Game.PLAIN.image(Game.SKIN, blue).image(Game.CAPE, green));
+            }, () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                shot("skin");
+                return must(blue(p), "own skin", p);
+            });
+            step("skin back", 10, () -> put(Game.PLAIN), () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                net.minecraft.util.ResourceLocation at = mc.thePlayer.getLocationSkin();
+                return at.getResourcePath().startsWith("theme/") || mc.thePlayer.getLocationCape() != null ? "still wearing " + at : must(!blue(p), "the skin", p);
+            });
+            step("armour", 60, () -> {
+                worn(new ItemStack(Items.diamond_helmet));
+                put(Game.PLAIN.image("worn/diamond-0-1", blue));
+            }, () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                shot("rustning");
+                return must(blue(p), "a helmet", p);
+            });
+            step("armour, Protection 4", 60, () -> {
+                ItemStack s = new ItemStack(Items.diamond_helmet);
+                s.addEnchantment(net.minecraft.enchantment.Enchantment.protection, 4);
+                worn(s);
+                put(Game.PLAIN.image("worn/diamond-4-1", blue).with(Game.N.GLINT, 0));
+            }, () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                return must(blue(p), "a helmet with Protection 4", p);
+            });
+            step("armour back", 10, () -> put(Game.PLAIN), () -> {
+                int p = screen()[h / 2 * w + w / 2];
+                worn(null);
+                mc.gameSettings.thirdPersonView = 0;
+                return must(!blue(p), "the helmet", p);
+            });
+
+            step("the bag", 6, () -> {
+                mc.gameSettings.hideGUI = false;
+                put(Game.PLAIN.image(Game.Slot.WINDOWS.key, red).with(Game.N.PALE, 0));
+                mc.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(mc.thePlayer));
+            }, () -> {
+                int p = pixel(screen(), (wide() - 176) / 2 + 4, (high() - 166) / 2 + 80);
+                shot("taske");
+                return must(red(p), "the bag", p);
+            });
+            step("the bag back", 6, () -> put(Game.PLAIN), () -> {
+                int p = pixel(screen(), (wide() - 176) / 2 + 4, (high() - 166) / 2 + 80);
+                return must(Math.abs(c(p, 16) - c(p, 0)) < 12, "the bag of the game", p);
+            });
+            step("a menu", 6, () -> {
+                put(Game.PLAIN.image(Game.Slot.BEHIND.key, red).image(Game.Slot.BUTTON.key, plain(GREEN, 64)));
+                mc.displayGuiScreen(new Dirt());
+            }, () -> {
+                int[] a = screen();
+                int p = pixel(a, 5, 5), b = pixel(a, 40, 50);
+                shot("menu");
+                return c(p, 16) < 30 || c(p, 8) > 15 ? must(false, "behind the menu", p) : must(green(b), "a button", b);
+            });
+            step("the first screen", 6, () -> {
+                put(Game.PLAIN.image(Game.Slot.MENU.key, red).image(Game.Slot.LOGO.key, plain(GREEN, 64)));
+                mc.displayGuiScreen(new GuiMainMenu());
+            }, () -> {
+                int[] a = screen();
+                int p = pixel(a, 5, high() / 2), l = pixel(a, wide() / 2, 16 + high() / 8);
+                shot("forside");
+                return !red(p) ? must(false, "the first screen", p) : must(green(l), "the logo", l);
+            });
+            step("the first screen back", 6, () -> put(Game.PLAIN), () -> {
+                int p = pixel(screen(), 5, high() / 2);
+                return must(!red(p), "the first screen of the game", p);
+            });
+            if (StudioAddon.open != null) {
+                step("point at a block", 6, () -> WithStudio.point(mc), () -> WithStudio.pointed(mc));
+                step("search", 4, () -> mc.displayGuiScreen(null), () -> WithStudio.found());
+            }
+            full = Game.PLAIN.image("blocks/stone", red).image("blocks/grass_top", red).image("blocks/dirt", Pictures.add(new Film(new Img[] {
+                    new Img(16, 16, filled(RED), false), new Img(16, 16, filled(GREEN), false)}, 50))).image(Game.Slot.HOTBAR.key, red)
+                    .image(Game.Slot.CROSSHAIR.key, green).with(Game.N.HAND_SIZE, 120).glint(0xFF8000).image(Game.SKIN, red);
+        }
+
+        /** On its own, since none of what it names is there without the addon. */
+        private static final class WithStudio {
+            static void point(Minecraft mc) {
+                mc.displayGuiScreen(new GuiStudio.Pointing(l -> { }));
+            }
+
+            static String pointed(Minecraft mc) {
+                List<String> l = GameThings.at(mc.displayWidth / 2, mc.displayHeight / 2), up = GameThings.at(mc.displayWidth / 2, mc.displayHeight - 2),
+                        down = GameThings.at(mc.displayWidth / 2, 1);
+                return l.equals(java.util.Arrays.asList("blocks/stone")) && up.equals(l) && !down.isEmpty() ? null : "pointed at " + l + ", " + up + ", " + down;
+            }
+
+            static String found() {
+                int all = GameThings.textures("").size(), oak = GameThings.textures("oak").size();
+                boolean stone = false;
+                for (StudioUi.Thing t : GameThings.textures("stone")) {
+                    stone |= t.key.equals("blocks/stone");
+                }
+                return all > 40 && oak > 5 && stone ? null : "found " + all + ", " + oak + ", " + stone;
+            }
+        }
+
+        private static int[] filled(int argb) {
+            int[] a = new int[256];
+            java.util.Arrays.fill(a, argb);
+            return a;
+        }
+
+        private static final class Dirt extends net.minecraft.client.gui.GuiScreen {
+            public void initGui() {
+                buttonList.add(new net.minecraft.client.gui.GuiButton(1, 20, 40, 200, 20, ""));
+            }
+
+            public void drawScreen(int x, int y, float pt) {
+                drawBackground(0);
+                super.drawScreen(x, y, pt);
+            }
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.displayGuiScreen(null);
+            mc.gameSettings.limitFramerate = limit;
+            mc.gameSettings.thirdPersonView = view;
+            mc.gameSettings.hideGUI = hidden;
+            MassiveOsFreakyAddons.config.armorSkinsEnabled = skins;
+            MassiveOsFreakyAddons.config.hubMotion = motion;
+            mc.thePlayer.inventory.armorInventory[3] = null;
+            ThemeStore.use(was);
+        }
+
+        int timeout() {
+            return 1600;
+        }
+
+        @SubscribeEvent
+        public void frame(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) {
+                begun = System.nanoTime();
+                return;
+            }
+            frames++;
+            if (timing >= 0) {
+                org.lwjgl.opengl.GL11.glFinish();
+                took.get(timing).add(System.nanoTime() - begun);
+            }
+            if (at >= 0 && at < names.size() && names.get(at).equals("it moves")) {
+                int p = screen()[h / 2 * w + w / 2];
+                seenRed += red(p) ? 1 : 0;
+                seenBlue += blue(p) ? 1 : 0;
+            }
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (at < names.size()) {
+                if (at >= 0 && (t - began < waits.get(at) || frames < 4)) {
+                    return null;
+                }
+                if (at >= 0) {
+                    String wrong = looks.get(at).wrong();
+                    if (wrong != null) {
+                        shot("fejl");
+                        return "FAIL  " + names.get(at) + ": " + wrong;
+                    }
+                }
+                at++;
+                began = t;
+                frames = 0;
+                if (at < names.size()) {
+                    acts.get(at).run();
+                } else {
+                    face(180, 0);
+                }
+                return null;
+            }
+            int n = t - began, on = n / 5 % 2, in = n % 5;
+            if (n == 400) {
+                java.util.Collections.sort(took.get(0));
+                java.util.Collections.sort(took.get(1));
+                double off = took.get(0).get(took.get(0).size() / 2) / 1e6, with = took.get(1).get(took.get(1).size() / 2) / 1e6;
+                int error = org.lwjgl.opengl.GL11.glGetError();
+                String all = String.format(java.util.Locale.ROOT, "%d looks, stone was %d wide from the start, Anvend took %d ms, ms for a frame: without %.2f, with %.2f", names.size(), first, loaded, off, with);
+                return error != 0 ? "FAIL  GL error " + error : with - off > 0.15 ? "FAIL  " + all : "PASS  " + all;
+            }
+            if (in == 0) {
+                put(on == 1 ? full : Game.PLAIN);
+            } else if (in == 2) {
+                timing = on;
+            } else if (in == 4) {
+                timing = -1;
             }
             return null;
         }

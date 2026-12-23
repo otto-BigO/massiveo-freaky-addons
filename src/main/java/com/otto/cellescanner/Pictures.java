@@ -92,6 +92,16 @@ final class Pictures {
         return f;
     }
 
+    /** The same, but not before it is read. For when the game is on its way up, and has to have it now. */
+    static Film wait(String name) {
+        Film f = get(name);
+        if (f == null && root != null && named(name)) {
+            load(name);
+            f = get(name);
+        }
+        return f;
+    }
+
     private static void load(String name) {
         File file = find(name);
         if (file == null) {

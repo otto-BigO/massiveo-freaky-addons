@@ -144,6 +144,8 @@ enum ThemeKey {
     MINE_SHOP("mine.shop", Kind.RGB, "MINE_PATH"),
     MINE_BIN("mine.bin", Kind.RGB, "MINE_GIVEN_UP"),
     MINE_DROP("mine.drop", Kind.RGB, "MINE_IRON"),
+    /** Round the block that is looked at. It is the game's own line until somebody changes it. */
+    AIMED_BLOCK("world.outline", Kind.RGB, 0x000000),
 
     // Kill effects
     KILL_LIGHT("kill.light", Kind.SOLID, 0xFFFFFF),

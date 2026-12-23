@@ -200,6 +200,7 @@ final class WorldView implements Strokes.Sink {
         block(pen, t, Mark.MINE_GOAL, 5, 2, -2, 0.95, 3);
         block(pen, t, Mark.MINE_DIG, 4, 2, -2, 0.95, 3);
         block(pen, t, Mark.MINE_SHOP, 10, 0, -1, 0.9, 2.5);
+        box(pen, t, Mark.AIMED_BLOCK, -2, 0, 3, -1, 1, 4, GameLook.clear(t.get(ThemeKey.AIMED_BLOCK)), 2);
         block(pen, t, Mark.MINE_BIN, 10, 0, 1, 0.9, 2.5);
         block(pen, t, Mark.MINE_DROP, 10, 0, 3, 0.9, 2.5);
 

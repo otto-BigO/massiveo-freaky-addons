@@ -76,6 +76,10 @@ final class StudioNames {
         used(Surface.SCREEN, a, w, t, d);
         used(Surface.SKY);
         used(Surface.WORLD);
+        used(Surface.BLOCKS);
+        used(Surface.PLAYING);
+        used(Surface.WORN);
+        used(Surface.HAND);
         used(Surface.WINDOW, a, w, o, l, ThemeKey.SHADE, t, d);
         used(Surface.HEAD, t, d, ThemeKey.ICON, ThemeKey.ICON_HOVER, ThemeKey.FIELD, ThemeKey.FIELD_EDGE);
         used(Surface.LIST_ROW, t, ThemeKey.TEXT_LIST, ThemeKey.BUTTON, a, ThemeKey.SWITCH_OFF, ThemeKey.SWITCH_DOT, ThemeKey.SWITCH_DOT_ON);
@@ -122,6 +126,10 @@ final class StudioNames {
 
     static String of(Surface s) {
         return named("surface:" + s.id);
+    }
+
+    static String of(Game.Slot s) {
+        return named("slot:" + s.key.substring(4));
     }
 
     static String of(Mark m) {

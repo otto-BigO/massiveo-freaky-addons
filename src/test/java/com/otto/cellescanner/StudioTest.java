@@ -85,6 +85,9 @@ public class StudioTest {
     private static int closed, tried;
     static File out, chosen, opened;
     static java.awt.Image onClipboard;
+    /** What the block that is clicked in the world is made of, how many could be finer, and how often they were made so. */
+    static List<String> pointed = new ArrayList<String>();
+    static int rough, sharpened;
 
     static void check(boolean ok, String what) {
         if (!ok) {
@@ -124,6 +127,28 @@ public class StudioTest {
                 Arrays.fill(a, 40, 200, 0xFF33CCDD);
                 return "diamond".contains(search) ? Arrays.asList(new StudioUi.Thing("Diamond", new Img(16, 16, a, false)))
                         : new ArrayList<StudioUi.Thing>();
+            }
+
+            public List<StudioUi.Thing> textures(String search) {
+                List<StudioUi.Thing> l = new ArrayList<StudioUi.Thing>();
+                for (String s : new String[] {"blocks/stone", "blocks/dirt", "blocks/log_oak", "blocks/planks_oak", "blocks/glass", "items/apple", "items/diamond_sword"}) {
+                    if (s.contains(search)) {
+                        l.add(new StudioUi.Thing(GamePage.name(s), null, s));
+                    }
+                }
+                return l;
+            }
+
+            public void point(java.util.function.Consumer<List<String>> then) {
+                then.accept(pointed);
+            }
+
+            public int coarse() {
+                return rough;
+            }
+
+            public void sharpen() {
+                sharpened++;
             }
 
             public File file() {
@@ -687,6 +712,9 @@ public class StudioTest {
         }
         if (only.isEmpty() || only.equals("sky")) {
             SkyTest.all();
+        }
+        if (only.isEmpty() || only.equals("game")) {
+            GameTest.all();
         }
         if (only.isEmpty() || only.equals("world")) {
             WorldTest.all();

@@ -39,7 +39,7 @@ final class ThemeFile {
     }
 
     /** What a theme is made of, so somebody can share only some of it. */
-    enum Piece { COLOURS, PLACES, ICONS, PICTURES, SKY, WORLD }
+    enum Piece { COLOURS, PLACES, ICONS, PICTURES, SKY, WORLD, GAME }
 
     static final String END = ".freaky";
     static final String LARGE = "Filen er for stor.", BROKEN = "Filen er i stykker.", OTHER = "Det er ikke et tema.",

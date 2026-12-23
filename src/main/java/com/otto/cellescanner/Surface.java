@@ -7,6 +7,11 @@ enum Surface {
     SKY("sky", 0, 0),
     /** The same. It is made of {@link Marks}. */
     WORLD("world", 0, 0),
+    /** These four too. They are made of a {@link Game}. */
+    BLOCKS("blocks", 0, 0),
+    PLAYING("playing", 0, 0),
+    WORN("worn", 0, 0),
+    HAND("hand", 0, 0),
     WINDOW("window", 0, 0),
     HEAD("head", 0, 0),
     LIST_ROW("listrow", 0, 0, "navn"),
@@ -24,7 +29,7 @@ enum Surface {
 
     /** Whether parts can be put on it at all. */
     boolean holds() {
-        return this != SKY && this != WORLD;
+        return ordinal() < SKY.ordinal() || ordinal() > HAND.ordinal();
     }
 
     final String id;

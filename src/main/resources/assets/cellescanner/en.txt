@@ -960,3 +960,7 @@ billeder => pictures
 Vent => Wait
 egen himmel => own sky
 egne streger => own lines
+Skarpe blokke => Sharp blocks
+Spillet står stille i 3 sekunder. => The game stops for 3 seconds.
+ting i Minecraft => things in Minecraft
+Anvend => Apply

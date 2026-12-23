@@ -595,6 +595,8 @@ final class HubList {
                 .with(new Hub.Choice("Sprog / Language", () -> Lang.english() ? "English" : "Dansk",
                         d -> save(() -> c().language = Lang.english() ? "da" : "en")))
                 .with(whichTheme())
+                .with(new Hub.Button("Skarpe blokke", () -> "Anvend", BlocksGl::sharpen, false)
+                        .hint("Spillet står stille i 3 sekunder.").when(() -> BlocksGl.coarse() > 0))
                 .with(new Hub.Button("Theme Studio", StudioAddon::text, StudioAddon::press, false)
                         .hint("Flyt og farv alting. Et lille addon, der hentes for sig."))
                 .with(new Hub.Button("Tema fra en ven", () -> ThemeOpen.busy() ? "Vent" : "Åbn", ThemeOpen::ask, false)

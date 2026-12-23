@@ -5,6 +5,7 @@ import net.minecraft.client.renderer.entity.layers.LayerBipedArmor;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
@@ -40,8 +41,11 @@ public class CustomArmorLayer extends LayerBipedArmor {
     }
 
     private ResourceLocation customFor(ItemStack stack, int slot, String type) {
-        if (!MassiveOsFreakyAddons.config.armorSkinsEnabled || type != null || stack == null) {
+        if (type != null || stack == null) {
             return null;
+        }
+        if (!MassiveOsFreakyAddons.config.armorSkinsEnabled) {
+            return plain(stack, slot);
         }
 
         Item item = stack.getItem();
@@ -52,24 +56,37 @@ public class CustomArmorLayer extends LayerBipedArmor {
             if (read(stack)[2] == 1) {
                 return getCachedResource(activePack() + "/gold_helmet_layer_1");
             }
-            return null;
+            return plain(stack, slot);
         }
 
         String material = materialKey(item);
         if (material == null) {
-            return null;
+            return plain(stack, slot);
         }
 
         int level = mappedLevel(material, (int) read(stack)[1]);
         if (level == 0) {
-            return null;
+            return plain(stack, slot);
         }
 
         // Layer 2 for leggings (slot 2), Layer 1 for helmet/chestplate/boots.
         int layer = (slot == 2) ? 2 : 1;
 
+        ResourceLocation own = GameGl.worn(material + "-" + level, layer, activePack());
+        if (own != null) {
+            return own;
+        }
         String key = activePack() + "/" + material + "_p" + level + "_layer_" + layer;
         return getCachedResource(key);
+    }
+
+    /** What a theme has for armour as the game has it, or null. */
+    private static ResourceLocation plain(ItemStack stack, int slot) {
+        if (stack.getItem().getClass() != ItemArmor.class) {
+            return null;
+        }
+        String set = ((ItemArmor) stack.getItem()).getArmorMaterial().getName() + "-0";
+        return GameGl.worn(set, slot == 2 ? 2 : 1, "");
     }
 
     /** For each piece: when it was read, its Protection level, and 1 when enchanted at all. */

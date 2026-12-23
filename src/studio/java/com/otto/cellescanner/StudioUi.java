@@ -43,16 +43,40 @@ final class StudioUi {
 
         /** Shows a folder, or a file where it is. */
         void folder(java.io.File f);
+
+        /** Blocks and items by what they are called, each with its key. */
+        default List<Thing> textures(String search) {
+            return Collections.emptyList();
+        }
+
+        /** Lets somebody click a block in the world, and comes back with what its sides are called. */
+        default void point(Consumer<List<String>> then) {
+        }
+
+        /** How many blocks are shown coarser than their picture. */
+        default int coarse() {
+            return 0;
+        }
+
+        default void sharpen() {
+        }
     }
 
     /** Something from the game, as it looks in a slot. */
     static final class Thing {
         final String name;
         final Img look;
+        /** "blocks/stone", for one that is asked for by that. */
+        final String key;
 
-        Thing(String name, Img look) {
+        Thing(String name, Img look, String key) {
             this.name = name;
             this.look = look;
+            this.key = key;
+        }
+
+        Thing(String name, Img look) {
+            this(name, look, null);
         }
     }
 
@@ -178,6 +202,7 @@ final class StudioUi {
 
     final SkyPage sky = new SkyPage(this);
     final WorldPage world = new WorldPage(this);
+    final GamePage game = new GamePage(this);
     /** The icon that is being drawn, in place of the canvas. */
     IconEditor editor;
     /** All the icons, to choose one to draw. */
@@ -434,7 +459,7 @@ final class StudioUi {
         t.start();
     }
 
-    private void say(String danish) {
+    void say(String danish) {
         note = danish;
         noteUntil = now + 5000;
     }
@@ -452,7 +477,11 @@ final class StudioUi {
         Pick p = picked;
         fetch(host::copied, "Du har ikke kopieret et billede.", f -> {
             if (editor != null) {
-                editor.start(IconEditor.from(f.frames[0], 32));
+                editor.photo(f.frames[0]);
+            } else if (gamePage()) {
+                if (!game.pasted(surface, f)) {
+                    say("Vælg først noget, der kan have et billede.");
+                }
             } else if (surface == Surface.SKY) {
                 sky.pasted(f);
             } else if (surface == Surface.WORLD) {
@@ -546,8 +575,58 @@ final class StudioUi {
     void edit(String id) {
         stopTyping(true);
         menu = false;
-        editor = id == null ? null : new IconEditor(this, id);
+        editor = id == null ? null : new IconEditor(this, id, false);
         tab = 2;
+    }
+
+    /** One of the game's own pictures. */
+    void draw(String key) {
+        stopTyping(true);
+        menu = false;
+        editor = new IconEditor(this, key, true);
+        tab = 2;
+    }
+
+    /** Whether it is one of those that are the game's own. */
+    private boolean gamePage() {
+        return surface.ordinal() >= Surface.BLOCKS.ordinal() && surface.ordinal() <= Surface.HAND.ordinal();
+    }
+
+    long time() {
+        return MassiveOsFreakyAddons.config.hubMotion ? now : 0L;
+    }
+
+    void closePicker() {
+        picker = null;
+    }
+
+    List<Thing> textures(String search) {
+        if (!search.equals(texturesFor)) {
+            texturesFor = search;
+            textures = host.textures(search.trim().toLowerCase());
+        }
+        return textures;
+    }
+
+    private String texturesFor;
+    private List<Thing> textures = Collections.emptyList();
+
+    void point() {
+        stopTyping(true);
+        host.point(game::aimed);
+    }
+
+    int coarse() {
+        return host.coarse();
+    }
+
+    void sharpen() {
+        save();
+        host.sharpen();
+    }
+
+    void folder(java.io.File f) {
+        host.folder(f);
     }
 
     /** The parts that are icons for the features. They come and go together. */
@@ -1078,6 +1157,14 @@ final class StudioUi {
                 outside(v);
             } else if (surface == Surface.WORLD) {
                 world(v);
+            } else if (gamePage()) {
+                view = v;
+                seen = Collections.emptyList();
+                c.clip(v.x, v.y, v.w, v.h);
+                clip = v;
+                game.draw(surface, v);
+                clip = new Box(0, 0, w, h);
+                c.unclip();
             } else {
                 canvas(v, wasOver);
             }
@@ -1160,7 +1247,7 @@ final class StudioUi {
         return v == null ? 0 : v;
     }
 
-    private boolean over(Box b) {
+    boolean over(Box b) {
         return hold == null && b.has(mx, my) && clip.has(mx, my) && !(menu && menuBox().has(mx, my));
     }
 
@@ -1434,6 +1521,29 @@ final class StudioUi {
             py += 12;
         }
         end("world", b);
+    }
+
+    private void gameList(Box b, boolean title) {
+        if (surface == Surface.HAND) {
+            return;
+        }
+        Box in = titled(surface == Surface.BLOCKS ? "Skiftet" : "Dele", b, title);
+        begin("game-" + surface.id, in);
+        game.list(surface, (name, here, changed, choose) -> {
+            Box at = new Box(in.x, py - 2, in.w, 12);
+            if (here) {
+                c.rect(in.x, py - 1, 2, 10, accent());
+            }
+            c.text(cut(name, pw), px, py, here || over(at) ? text() : changed ? accent() : dim());
+            button(at, () -> {
+                picker = null;
+                sharing = gallery = false;
+                choose.run();
+                tab = 2;
+            });
+            py += 12;
+        });
+        end("game-" + surface.id, in);
     }
 
     private void canvas(Box v, Pick wasOver) {
@@ -1767,6 +1877,10 @@ final class StudioUi {
             c.text(cut(Lang.t(told != null ? told : "Klik på det, du vil rette. Træk for at dreje."), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
             return;
         }
+        if (gamePage()) {
+            c.text(cut(Lang.t(told != null ? told : game.hint(surface)), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
+            return;
+        }
         String much = Math.round(zoom.k * 100) + "%";
         x -= 6;
         word("+", x, y, dim(), () -> zoomBy = Math.min(12, zoomBy + 1));
@@ -1837,6 +1951,10 @@ final class StudioUi {
     private void layerList(Box b, boolean title) {
         if (surface == Surface.WORLD) {
             worldList(b, title);
+            return;
+        }
+        if (gamePage()) {
+            gameList(b, title);
             return;
         }
         b = titled("Lag", b, title);
@@ -2165,6 +2283,10 @@ final class StudioUi {
             world.settings();
             return;
         }
+        if (gamePage()) {
+            game.settings(surface);
+            return;
+        }
         heading(StudioNames.of(surface));
         List<Size> sizes = StudioNames.sizes(surface);
         if (!all) {
@@ -2281,7 +2403,7 @@ final class StudioUi {
         tab = 2;
     }
 
-    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel", "Verden"};
+    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel", "Verden", "Minecraft"};
 
     private boolean has(ThemeFile.Piece p) {
         switch (p) {
@@ -2290,6 +2412,7 @@ final class StudioUi {
             case PLACES: return work.layout.moved() > 0;
             case ICONS: return !work.icons.isEmpty();
             case SKY: return !work.sky.isPlain();
+            case GAME: return !work.game.isPlain();
             default: return !work.layout.images().isEmpty();
         }
     }
