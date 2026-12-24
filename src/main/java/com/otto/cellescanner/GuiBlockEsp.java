@@ -1,6 +1,5 @@
 package com.otto.cellescanner;
 
-import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
@@ -8,7 +7,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
@@ -96,7 +94,7 @@ public class GuiBlockEsp extends GuiScreen {
         }
         cfg().save();
         BlockEsp.INSTANCE.rescan();
-        this.mc.getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+        SoundGl.click();
     }
 
     @Override
@@ -115,8 +113,8 @@ public class GuiBlockEsp extends GuiScreen {
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         Style.card(this.width, this.height);
         int cx = this.width / 2, cy = this.height / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Blok ESP"), cx, cy - 106, ThemeKey.TEXT.get());
-        drawCenteredString(this.fontRendererObj, Lang.t("Klik på dem du vil se. Det i din taske er med."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
+        drawCenteredString(FontGl.now(), Lang.t("Blok ESP"), cx, cy - 106, ThemeKey.TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Klik på dem du vil se. Det i din taske er med."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
 
         for (int i = 0; i < ROWS * COLS; i++) {
             int n = i + scroll * COLS;
@@ -154,7 +152,7 @@ public class GuiBlockEsp extends GuiScreen {
         if (s != null) {
             boolean on = cfg().blockEspBlocks.contains(at(mouseX, mouseY));
             drawHoveringText(Arrays.asList(s.getDisplayName(), on ? EnumChatFormatting.GREEN + Lang.t("Bliver vist")
-                    : EnumChatFormatting.GRAY + Lang.t("Klik for at vise den")), mouseX, mouseY, this.fontRendererObj);
+                    : EnumChatFormatting.GRAY + Lang.t("Klik for at vise den")), mouseX, mouseY, FontGl.now());
             GlStateManager.disableLighting();
         }
     }

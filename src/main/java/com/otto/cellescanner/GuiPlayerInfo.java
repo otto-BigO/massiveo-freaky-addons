@@ -270,9 +270,9 @@ public class GuiPlayerInfo extends GuiScreen {
         Gui.drawRect(cardL, cardT, cardL + CARD_W, cardT + CARD_H, Style.background());
         Style.drawOutline(cardL, cardT, cardL + CARD_W, cardT + CARD_H, line);
         Gui.drawRect(cardL + 1, cardT + 1, cardL + 4, cardT + 20, 0xFF000000 | Style.getAccentColor());
-        this.fontRendererObj.drawString(playerName, cardL + 10, cardT + 7, ThemeKey.TEXT.get());
+        FontGl.now().drawString(playerName, cardL + 10, cardT + 7, ThemeKey.TEXT.get());
         String what = Lang.t(offline ? "Spiller Info, offline" : "Spiller Info");
-        this.fontRendererObj.drawString(what, cardL + CARD_W - 10 - this.fontRendererObj.getStringWidth(what), cardT + 7,
+        FontGl.now().drawString(what, cardL + CARD_W - 10 - FontGl.now().getStringWidth(what), cardT + 7,
                 ThemeKey.TEXT_FAINT.get());
         Gui.drawRect(cardL + 1, cardT + 20, cardL + CARD_W - 1, cardT + 21, line);
 
@@ -289,10 +289,10 @@ public class GuiPlayerInfo extends GuiScreen {
         y = drawCelle(x, y);
         y += 6;
 
-        this.fontRendererObj.drawString(Lang.t("Rustning"), x, y, ThemeKey.TEXT_DIM.get());
+        FontGl.now().drawString(Lang.t("Rustning"), x, y, ThemeKey.TEXT_DIM.get());
         y += 12;
         if (offline) {
-            Style.cardText(this.fontRendererObj, Lang.t(EnumChatFormatting.DARK_GRAY + "Ikke tilg\u00e6ngelig (offline)"), x + 4, y, ThemeKey.CARD_SLOT.get());
+            Style.cardText(FontGl.now(), Lang.t(EnumChatFormatting.DARK_GRAY + "Ikke tilg\u00e6ngelig (offline)"), x + 4, y, ThemeKey.CARD_SLOT.get());
         } else {
             drawArmor(mc, x, y);
         }
@@ -319,7 +319,7 @@ public class GuiPlayerInfo extends GuiScreen {
         panelW = pw;
         panelTop = py;
 
-        FontRenderer fr = this.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         if (panelDetailId == null) {
             fr.drawString(Lang.t("Alle celler (" + PlayerInfo.getCelleCount() + ")"), px + 6, py + 6, ThemeKey.TEXT_DIM.get());
             drawRect(px + 6, py + 17, px + pw - 6, py + 18, 0xFF000000 | ThemeKey.LINE.get());
@@ -392,7 +392,7 @@ public class GuiPlayerInfo extends GuiScreen {
             SkinFetcher.Entry sk = SkinFetcher.get(rawName);
             if (sk.location == null) {
                 String msg = "fejl".equals(sk.status) ? "Ingen skin fundet" : "Henter skin...";
-                drawCenteredString(this.fontRendererObj, Lang.t(msg), mx0 + mw / 2, my0 + mh / 2 - 4, ThemeKey.CARD_DIM.get());
+                drawCenteredString(FontGl.now(), Lang.t(msg), mx0 + mw / 2, my0 + mh / 2 - 4, ThemeKey.CARD_DIM.get());
                 return;
             }
             this.skin = sk.location;
@@ -595,11 +595,11 @@ public class GuiPlayerInfo extends GuiScreen {
     }
 
     private int drawCelle(int x, int y) {
-        this.fontRendererObj.drawString(Lang.t("Celle"), x, y, ThemeKey.TEXT_DIM.get());
+        FontGl.now().drawString(Lang.t("Celle"), x, y, ThemeKey.TEXT_DIM.get());
         y += 11;
         int count = PlayerInfo.getCelleCount();
         String countStr = count > 0 ? String.valueOf(count) : (PlayerInfo.isFindLoading() ? "henter..." : "0");
-        Style.cardText(this.fontRendererObj, Lang.t(EnumChatFormatting.GRAY + "Celler i alt: " + EnumChatFormatting.WHITE + countStr), x + 4, y, ThemeKey.CARD_TEXT.get());
+        Style.cardText(FontGl.now(), Lang.t(EnumChatFormatting.GRAY + "Celler i alt: " + EnumChatFormatting.WHITE + countStr), x + 4, y, ThemeKey.CARD_TEXT.get());
         y += 11;
 
         // Inline button to open the "all celler" side panel (click a celle there
@@ -615,7 +615,7 @@ public class GuiPlayerInfo extends GuiScreen {
             Gui.drawRect(cbX, cbY + 2, cbX + 2, cbY + cbH - 2, 0xFF000000 | Style.getAccentColor());
         }
         String cb = Lang.t((showCeller ? "v " : "> ") + "Vis alle celler");
-        this.fontRendererObj.drawString(cb, cbX + (cbW - this.fontRendererObj.getStringWidth(cb)) / 2, cbY + 3, ThemeKey.TEXT.get());
+        FontGl.now().drawString(cb, cbX + (cbW - FontGl.now().getStringWidth(cb)) / 2, cbY + 3, ThemeKey.TEXT.get());
         y += cbH + 4;
         return y;
     }
@@ -639,13 +639,13 @@ public class GuiPlayerInfo extends GuiScreen {
             ItemStack s = armor[slot];
             int ry = y + idx * ROW_H;
             if (s == null) {
-                Style.cardText(this.fontRendererObj, Lang.t(SLOT_NAMES[slot] + ": " + EnumChatFormatting.DARK_GRAY + "ingen"), x + 22, ry + 4, ThemeKey.CARD_SLOT.get());
+                Style.cardText(FontGl.now(), Lang.t(SLOT_NAMES[slot] + ": " + EnumChatFormatting.DARK_GRAY + "ingen"), x + 22, ry + 4, ThemeKey.CARD_SLOT.get());
                 continue;
             }
             try {
                 List<String> tip = s.getTooltip(mc.thePlayer, false);
                 String name = tip.isEmpty() ? s.getDisplayName() : tip.get(0);
-                drawString(this.fontRendererObj, trimToWidth(name, INFO_W - 24), x + 22, ry, ThemeKey.CARD_TEXT.get());
+                drawString(FontGl.now(), trimToWidth(name, INFO_W - 24), x + 22, ry, ThemeKey.CARD_TEXT.get());
                 StringBuilder ench = new StringBuilder();
                 for (int k = 1; k < tip.size(); k++) {
                     String line = tip.get(k) == null ? "" : EnumChatFormatting.getTextWithoutFormattingCodes(tip.get(k)).trim();
@@ -658,9 +658,9 @@ public class GuiPlayerInfo extends GuiScreen {
                     ench.append(line);
                 }
                 String enchLine = ench.length() > 0 ? ench.toString() : Lang.t("ingen fortryllelser");
-                Style.cardText(this.fontRendererObj, EnumChatFormatting.GRAY + trimToWidth(enchLine, INFO_W - 24), x + 22, ry + 10, ThemeKey.CARD_DIM.get());
+                Style.cardText(FontGl.now(), EnumChatFormatting.GRAY + trimToWidth(enchLine, INFO_W - 24), x + 22, ry + 10, ThemeKey.CARD_DIM.get());
             } catch (Throwable t) {
-                drawString(this.fontRendererObj, s.getDisplayName(), x + 22, ry, ThemeKey.CARD_TEXT.get());
+                drawString(FontGl.now(), s.getDisplayName(), x + 22, ry, ThemeKey.CARD_TEXT.get());
             }
         }
     }
@@ -717,10 +717,10 @@ public class GuiPlayerInfo extends GuiScreen {
     }
 
     private String trimToWidth(String text, int maxWidth) {
-        if (this.fontRendererObj.getStringWidth(text) <= maxWidth) {
+        if (FontGl.now().getStringWidth(text) <= maxWidth) {
             return text;
         }
-        return this.fontRendererObj.trimStringToWidth(text, maxWidth - this.fontRendererObj.getStringWidth("...")) + "...";
+        return FontGl.now().trimStringToWidth(text, maxWidth - FontGl.now().getStringWidth("...")) + "...";
     }
 
     @Override

@@ -220,7 +220,9 @@ public final class KillEffects {
             bannerName = name;
             bannerAt = System.currentTimeMillis();
         }
-        if (cfg().killFxSound) {
+        if (cfg().killFxSound && ownSound()) {
+            SoundGl.play(Feel.Use.KILL, 1f, 1f);
+        } else if (cfg().killFxSound) {
             sound("note.pling", 1f, 0.5f);
             soundLater("note.pling", 1.26f, 0.5f, 70);
             soundLater("note.pling", 1.5f, 0.5f, 140);
@@ -521,7 +523,7 @@ public final class KillEffects {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         ScaledResolution sr = new ScaledResolution(mc);
         String head = "KILL";
         float scale = 1.6f + 0.3f * (1f - EaseUtils.easeOutCubic(in));
@@ -563,7 +565,21 @@ public final class KillEffects {
 
     // ------------------------------------------------------------ sound and timing
 
+    /** Whether the theme has one that is to be heard alone, in place of all of these. */
+    private static boolean ownSound() {
+        Feel.Sound s = Feel.live.sound(Feel.Use.KILL);
+        return s != null && s.from != null;
+    }
+
     private static void sound(String name, float pitch, float volume) {
+        Feel.Sound s = Feel.live.sound(Feel.Use.KILL);
+        if (s != null) {
+            volume = Math.min(1f, volume * s.volume / 100f);
+            pitch *= s.pitch / 100f;
+        }
+        if (ownSound()) {
+            return;
+        }
         EntityPlayer me = Minecraft.getMinecraft().thePlayer;
         if (me != null) {
             Minecraft.getMinecraft().getSoundHandler().playSound(new PositionedSoundRecord(new ResourceLocation(name),

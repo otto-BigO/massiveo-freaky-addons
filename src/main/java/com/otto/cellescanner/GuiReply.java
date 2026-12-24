@@ -43,7 +43,7 @@ public class GuiReply extends GuiScreen {
         Keyboard.enableRepeatEvents(true);
         openedAt = Minecraft.getSystemTime();
         String was = field == null ? "" : field.getText();
-        field = new GuiTextField(0, this.fontRendererObj, left() + PAD + 2, top() + H - PAD - 14, W - PAD * 2 - 4, 12);
+        field = new GuiTextField(0, FontGl.now(), left() + PAD + 2, top() + H - PAD - 14, W - PAD * 2 - 4, 12);
         field.setMaxStringLength(200);
         field.setEnableBackgroundDrawing(false);
         field.setFocused(true);
@@ -65,9 +65,9 @@ public class GuiReply extends GuiScreen {
         Style.drawOutline(x, y, x + W, y + H, line);
 
         int accent = 0xFF000000 | Style.getAccentColor();
-        this.fontRendererObj.drawString(Lang.t("Besked med") + " " + name, x + PAD, y + PAD, ThemeKey.TEXT.get());
+        FontGl.now().drawString(Lang.t("Besked med") + " " + name, x + PAD, y + PAD, ThemeKey.TEXT.get());
         String close = Lang.t("Esc lukker");
-        this.fontRendererObj.drawString(close, x + W - PAD - this.fontRendererObj.getStringWidth(close), y + PAD, ThemeKey.TEXT_DIM.get());
+        FontGl.now().drawString(close, x + W - PAD - FontGl.now().getStringWidth(close), y + PAD, ThemeKey.TEXT_DIM.get());
         drawRect(x + 1, y + PAD + 12, x + W - 1, y + PAD + 13, line);
 
         // The conversation, newest at the bottom, as much as there is room for.
@@ -76,7 +76,7 @@ public class GuiReply extends GuiScreen {
         List<Integer> colours = new ArrayList<Integer>();
         for (PrivateMessages.Line l : PrivateMessages.talk(name)) {
             String who = l.mine ? Lang.t("Dig") : name;
-            for (String part : this.fontRendererObj.listFormattedStringToWidth(who + ": " + l.text, W - PAD * 2)) {
+            for (String part : FontGl.now().listFormattedStringToWidth(who + ": " + l.text, W - PAD * 2)) {
                 rows.add(part);
                 colours.add(l.mine ? ThemeKey.TEXT_DIM.get() : ThemeKey.TEXT.get());
             }
@@ -85,10 +85,10 @@ public class GuiReply extends GuiScreen {
         int from = Math.max(0, rows.size() - room);
         int ty = bodyBottom - (rows.size() - from) * LINE;
         if (rows.isEmpty()) {
-            this.fontRendererObj.drawString(Lang.t("Intet endnu."), x + PAD, bodyTop, ThemeKey.TEXT_FAINT.get());
+            FontGl.now().drawString(Lang.t("Intet endnu."), x + PAD, bodyTop, ThemeKey.TEXT_FAINT.get());
         }
         for (int i = from; i < rows.size(); i++) {
-            this.fontRendererObj.drawString(rows.get(i), x + PAD, ty, colours.get(i));
+            FontGl.now().drawString(rows.get(i), x + PAD, ty, colours.get(i));
             ty += LINE;
         }
 
@@ -97,7 +97,7 @@ public class GuiReply extends GuiScreen {
         drawRect(x + PAD, fy, x + W - PAD, fy + 16, ThemeKey.REPLY_FIELD.get());
         Style.drawOutline(x + PAD, fy, x + W - PAD, fy + 16, field.getText().isEmpty() ? line : accent);
         if (field.getText().isEmpty()) {
-            this.fontRendererObj.drawString(Lang.t("Skriv et svar og tryk Enter"), x + PAD + 3, fy + 4, ThemeKey.TEXT_FAINT.get());
+            FontGl.now().drawString(Lang.t("Skriv et svar og tryk Enter"), x + PAD + 3, fy + 4, ThemeKey.TEXT_FAINT.get());
         }
         field.yPosition = fy + 4;
         field.drawTextBox();

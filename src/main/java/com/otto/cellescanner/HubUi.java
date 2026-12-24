@@ -162,10 +162,21 @@ final class HubUi {
         clipBottom = sh;
 
         int w = Math.min(Size.WINDOW_W.get(), sw - 12), h = Math.min(Size.WINDOW_H.get(), sh - 12);
-        int x = (sw - w) / 2, y = (sh - h) / 2 + Math.round(8 * (1f - shown) + 18 * away);
+        Feel f = Feel.live;
+        float here = motion.swing(openedAt, 160f) * (1f - away), off = 1f - here;
+        int x = (sw - w) / 2 + Math.round(f.open == Feel.Open.SIDE ? -40 * off : 0);
+        int y = (sh - h) / 2 + Math.round((f.open == Feel.Open.RISE ? 8 : f.open == Feel.Open.DROP ? -24 : 0) * off + 18 * away);
         c.fade(shown);
         c.rect(0, 0, sw, sh, ThemeKey.SHADE.get());
-        window(c, new Box(x, y, w, h));
+        if (cfg().hubMotion && f.ownFalls()) {
+            Falling.draw(c, f, 0, 0, sw, sh, time, shown);
+        }
+        Box at = new Box(x, y, w, h);
+        if (f.open == Feel.Open.GROW && Math.abs(off) > 0.001f) {
+            c.scaled(x + w / 2f, y + h / 2f, 1f - 0.08f * off, () -> window(c, at));
+        } else {
+            window(c, at);
+        }
         winX = x;
         winY = y;
         winW = w;

@@ -6,6 +6,10 @@ surface:blocks = Blokke og ting = Blocks and items
 surface:playing = Spillets skærm = The game screen
 surface:worn = Rustning og skin = Armour and skin
 surface:hand = Hånden = The hand
+surface:font = Skrift = Font
+surface:sounds = Lyde = Sounds
+surface:moves = Bevægelse = Movement
+surface:falls = Det der falder = What falls
 surface:window = Menuen = The menu
 surface:head = Menu: toppen = Menu: top
 surface:listrow = Menu: liste = Menu: list
@@ -336,3 +340,53 @@ slot:windows = Kister og tasken = Chests and bag
 slot:behind = Jorden bag menuer = Dirt behind menus
 slot:menu = Forsiden = Title screen
 slot:logo = Logo på forsiden = Title logo
+
+font:game = Minecrafts egen = Minecraft's own
+font:inter = Inter = Inter
+font:rubik = Rubik = Rubik
+font:arcade = Arkade = Arcade
+font:own = Din egen = Your own
+sound:click = Klik = Click
+sound:alarm = Alarm = Alarm
+sound:bubble = Boble = Bubble
+sound:kill = Kill = Kill
+sound:stopped = Bot stoppet = Bot stopped
+style:soft = Blød = Soft
+style:springy = Fjedrende = Springy
+style:none = Ingen = None
+open:rise = Op nedefra = Up from below
+open:drop = Ned oppefra = Down from above
+open:side = Ind fra siden = In from the side
+open:grow = Vokser = Grows
+open:fade = Toner frem = Fades in
+falls:nothing = Ingenting = Nothing
+falls:snow = Sne = Snow
+falls:petals = Blomsterblade = Petals
+falls:embers = Gløder = Embers
+falls:stars = Stjerner = Stars
+falls:bubbles = Bobler = Bubbles
+falls:rain = Regn = Rain
+falls:own = Dit billede = Your picture
+tone:gui.button.press = Knap = Button
+tone:random.click = Klik = Click
+tone:random.wood_click = Træklik = Wood click
+tone:random.pop = Plop = Pop
+tone:random.orb = XP-kugle = XP orb
+tone:random.levelup = Level op = Level up
+tone:random.successful_hit = Pil ramte = Arrow hit
+tone:random.bowhit = Pil i væg = Arrow in wall
+tone:random.anvil_land = Ambolt = Anvil
+tone:random.glass = Glas = Glass
+tone:note.pling = Pling = Pling
+tone:note.harp = Klaver = Piano
+tone:note.bass = Bas = Bass
+tone:note.bd = Stortromme = Bass drum
+tone:note.hat = Hi-hat = Hi-hat
+tone:note.snare = Lilletromme = Snare
+tone:fireworks.blast = Fyrværkeri = Firework
+tone:fireworks.twinkle = Gnister = Twinkle
+tone:mob.cat.meow = Kat = Cat
+tone:mob.chicken.plop = Høne = Hen
+tone:mob.villager.yes = Landsbyboer = Villager
+tone:mob.endermen.portal = Enderman = Enderman
+tone:mob.wolf.bark = Ulv = Wolf

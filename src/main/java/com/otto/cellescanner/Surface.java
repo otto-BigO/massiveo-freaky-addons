@@ -12,6 +12,11 @@ enum Surface {
     PLAYING("playing", 0, 0),
     WORN("worn", 0, 0),
     HAND("hand", 0, 0),
+    /** And these, of a {@link Feel}. */
+    FONT("font", 0, 0),
+    SOUNDS("sounds", 0, 0),
+    MOVES("moves", 0, 0),
+    FALLS("falls", 0, 0),
     WINDOW("window", 0, 0),
     HEAD("head", 0, 0),
     LIST_ROW("listrow", 0, 0, "navn"),
@@ -29,7 +34,7 @@ enum Surface {
 
     /** Whether parts can be put on it at all. */
     boolean holds() {
-        return ordinal() < SKY.ordinal() || ordinal() > HAND.ordinal();
+        return ordinal() < SKY.ordinal() || ordinal() > FALLS.ordinal();
     }
 
     final String id;

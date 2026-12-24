@@ -48,7 +48,7 @@ public class ArmorHud {
 
         // armorInventory: [0]=boots, [1]=leggings, [2]=chestplate, [3]=helmet.
         ItemStack[] armor = mc.thePlayer.inventory.armorInventory;
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         int x = cfg.armorHudX;
         int y = cfg.armorHudY;
 
@@ -102,7 +102,9 @@ public class ArmorHud {
 
             if (now - lastWarnSoundTime > 8000L) { // Warn sound every 8 seconds
                 lastWarnSoundTime = now;
-                mc.thePlayer.playSound("random.orb", 0.6f, 0.5f);
+                if (!SoundGl.play(Feel.Use.ALARM, 0.6f, 1f)) {
+                    mc.thePlayer.playSound("random.orb", 0.6f, 0.5f);
+                }
             }
         }
     }

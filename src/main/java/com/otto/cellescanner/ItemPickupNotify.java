@@ -237,7 +237,7 @@ public class ItemPickupNotify {
 
     private void render() {
         Minecraft mc = Minecraft.getMinecraft();
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         ScaledResolution sr = new ScaledResolution(mc);
         long now = System.currentTimeMillis();
 

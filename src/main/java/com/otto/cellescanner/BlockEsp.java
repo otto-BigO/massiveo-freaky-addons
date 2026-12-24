@@ -618,7 +618,7 @@ public final class BlockEsp {
 
     private static void labels(Minecraft mc, List<Drawn> nearest) {
         RenderManager rm = mc.getRenderManager();
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         int n = 0;
         for (Drawn d : nearest) {
             if (!d.inView) {

@@ -12,6 +12,9 @@ import java.io.InputStreamReader;
  */
 final class FileAsk {
 
+    /** What a Mac calls a sound in an .ogg file. */
+    static final String OGG = "org.xiph.ogg-audio";
+
     private FileAsk() {
     }
 

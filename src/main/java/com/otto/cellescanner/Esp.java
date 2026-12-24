@@ -571,7 +571,7 @@ public class Esp {
         float yaw = view.prevRotationYaw + (view.rotationYaw - view.prevRotationYaw) * pt;
         float cx = res.getScaledWidth() / 2f, cy = res.getScaledHeight() / 2f;
         float radius = Math.min(res.getScaledWidth(), res.getScaledHeight()) * 0.18f + 20f;
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
         int arrow = ThemeKey.ESP_ARROW.get();
         float size = Marks.size(Mark.PLAYER_ARROW), past = 14 + (size - 1) * 7;

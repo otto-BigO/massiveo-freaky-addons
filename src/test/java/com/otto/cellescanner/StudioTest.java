@@ -88,6 +88,8 @@ public class StudioTest {
     /** What the block that is clicked in the world is made of, how many could be finer, and how often they were made so. */
     static List<String> pointed = new ArrayList<String>();
     static int rough, sharpened;
+    /** Which sounds were asked for. */
+    static final List<Feel.Use> heard = new ArrayList<Feel.Use>();
 
     static void check(boolean ok, String what) {
         if (!ok) {
@@ -161,6 +163,14 @@ public class StudioTest {
 
             public void folder(File f) {
                 opened = f;
+            }
+
+            public File file(Extras.Kind k) {
+                return chosen;
+            }
+
+            public void play(Feel.Use u) {
+                heard.add(u);
             }
         }, (c, piece, at) -> new Sheet(c, Surface.ARMOR).name("tilbage", "300").name("max", "363").name("procent", "82")
                 .add(Part.ARMOR_ICON, 0, 0, b -> c.rect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 0xFF5BC8C0))
@@ -574,7 +584,7 @@ public class StudioTest {
 
     private static void read(String lang) {
         for (String s : look.words) {
-            need(!lang.equals("en") || !s.matches("(?s).*[\u00e6\u00f8\u00e5\u00c6\u00d8\u00c5].*"), "not in English: " + s);
+            need(!lang.equals("en") || Arrays.asList(FeelPage.SAMPLE).contains(s) || !s.matches("(?s).*[\u00e6\u00f8\u00e5\u00c6\u00d8\u00c5].*"), "not in English: " + s);
         }
     }
 
@@ -715,6 +725,9 @@ public class StudioTest {
         }
         if (only.isEmpty() || only.equals("game")) {
             GameTest.all();
+        }
+        if (only.isEmpty() || only.equals("feel")) {
+            FeelTest.all();
         }
         if (only.isEmpty() || only.equals("world")) {
             WorldTest.all();

@@ -52,6 +52,11 @@ processResources {
 
     filteringCharset = 'UTF-8'
 
+    // Lite has no themes, and so no use for their letters.
+    if (project.ext.lite) {
+        exclude 'assets/cellescanner/fonts/**'
+    }
+
     // filesMatching edits the copy that processResources already makes. The two
     // from() blocks this replaces added a second copy of mcmod.info on top of
     // that implicit one, and EXCLUDE kept the first, so the expanded version was

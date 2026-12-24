@@ -49,7 +49,7 @@ final class HubGl implements HubCanvas {
             return; // the font draws text this faint as if it were solid
         }
         GlStateManager.enableBlend();
-        font.drawString(s, x, y, argb, false);
+        FontGl.of(font).drawString(s, x, y, argb, false);
     }
 
     @Override
@@ -61,7 +61,7 @@ final class HubGl implements HubCanvas {
         if (argb >>> 24 < 255) {
             GlStateManager.enableBlend(); // whoever draws faint text switches it off again after
         }
-        font.drawStringWithShadow(s, x, y, argb);
+        FontGl.of(font).drawStringWithShadow(s, x, y, argb);
     }
 
     // ---- pictures ---------------------------------------------------------------
@@ -166,7 +166,7 @@ final class HubGl implements HubCanvas {
 
     @Override
     public int textWidth(String s) {
-        return font.getStringWidth(s);
+        return FontGl.of(font).getStringWidth(s);
     }
 
     @Override

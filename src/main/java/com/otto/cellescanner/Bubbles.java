@@ -73,6 +73,9 @@ final class Bubbles {
 
     private final List<Bubble> up = new ArrayList<Bubble>();
     private long lastFrame;
+    private Letters letters;
+    /** How many there have been. */
+    volatile int born;
 
     /** What used to be a line in the chat: "§c[Auto Mine] Staff nearby" is a warning from Auto Mine. */
     static Message read(String line) {
@@ -230,6 +233,7 @@ final class Bubbles {
         b.title = title;
         b.from = now;
         up.add(b);
+        born++;
         if (up.size() > MAX) {
             up.remove(0);
         }
@@ -277,11 +281,18 @@ final class Bubbles {
                 b.until += unseen;
             }
         }
-        float dt = Math.min(0.1f, away / 1000f);
+        if (letters != Letters.of(Feel.live)) { // others take up another room
+            letters = Letters.of(Feel.live);
+            for (Bubble b : up) {
+                b.lines = null;
+            }
+        }
+        Feel feel = Feel.live;
+        float quick = feel.style == Feel.Style.NONE ? 1000f : feel.part(Feel.N.SPEED), dt = Math.min(0.1f, away / 1000f) * quick;
         lastFrame = now;
         Iterator<Bubble> it = up.iterator();
         while (it.hasNext()) {
-            if (now > it.next().until + OUT_MS) {
+            if (now > it.next().until + OUT_MS / quick) {
                 it.remove();
             }
         }
@@ -302,7 +313,7 @@ final class Bubbles {
             float top = Math.max(0, Math.min(screenH - b.h, down ? y : y - b.h));
             b.y = b.y < 0 ? top : b.y + (top - b.y) * (1f - (float) Math.exp(-14f * dt));
             y += down ? b.h + gap : -b.h - gap;
-            draw(c, b, screenW, now);
+            draw(c, b, screenW, now, quick);
         }
     }
 
@@ -417,15 +428,16 @@ final class Bubbles {
         return out;
     }
 
-    private static void draw(HubCanvas c, Bubble b, int screenW, long now) {
-        float in = now > b.until ? 1f - (now - b.until) / (float) OUT_MS : (now - b.from) / (float) IN_MS;
+    private static void draw(HubCanvas c, Bubble b, int screenW, long now, float quick) {
+        float in = now > b.until ? 1f - (now - b.until) * quick / OUT_MS : (now - b.from) * quick / IN_MS;
         float k = EaseUtils.easeOutCubic(Math.max(0f, Math.min(1f, in)));
         if (k < 0.05f) {
             return; // the font draws text this faint as if it were solid
         }
         Place at = Part.BUBBLES.place();
         // In from the side they are at.
-        float in24 = at.side == Place.Side.RIGHT ? (1f - k) * 24 : at.side == Place.Side.LEFT ? (k - 1f) * 24 : 0f;
+        float part = Feel.live.style == Feel.Style.SPRINGY && now <= b.until ? EaseUtils.easeOutBackSubtle(Math.max(0f, Math.min(1f, in))) : k;
+        float in24 = at.side == Place.Side.RIGHT ? (1f - part) * 24 : at.side == Place.Side.LEFT ? (part - 1f) * 24 : 0f;
         int x = Math.round(at.on(new Box(0, 0, screenW, 1), b.w, 1, 1).x + in24), y = Math.round(b.y);
         b.x = x;
         sheet(c, b, k).draw(new Box(x, y, b.w, b.h));

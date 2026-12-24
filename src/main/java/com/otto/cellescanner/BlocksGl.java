@@ -87,6 +87,9 @@ public final class BlocksGl {
 
         @Override
         public boolean resourceExists(ResourceLocation l) {
+            if (SoundGl.file(l) != null) {
+                return true;
+            }
             Game g = Game.live;
             if (g.swaps.isEmpty() || LOOKING.get() != null) {
                 return false;
@@ -98,6 +101,10 @@ public final class BlocksGl {
 
         @Override
         public InputStream getInputStream(ResourceLocation l) throws IOException {
+            byte[] sound = SoundGl.file(l);
+            if (sound != null) {
+                return new ByteArrayInputStream(sound);
+            }
             Game g = Game.live;
             String name = name(l);
             Game.Swap s = g.sprites().get(name);
@@ -166,6 +173,11 @@ public final class BlocksGl {
         } catch (Exception e) {
             System.err.println("[CelleScanner] Pictures finer than the game's own cannot be used: " + e);
         }
+    }
+
+    /** Whether the game asks our pack at all. */
+    static boolean hooked() {
+        return hooked;
     }
 
     /** What there is without the theme: the last pack that has it and is not ours. */

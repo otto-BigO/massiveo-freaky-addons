@@ -58,6 +58,10 @@ final class TagBatch {
 
     /** Whether this name can go in the row. */
     static boolean takes(FontRenderer fr, String s) {
+        FontGl own = FontGl.own();
+        if (own != null) {
+            return own.takes(s);
+        }
         if (broken || fr.getUnicodeFlag()) {
             return false;
         }
@@ -86,14 +90,23 @@ final class TagBatch {
     static boolean add(Minecraft mc, double x, double y, double z, float size, String s, int left, int right,
                        int from, int colour, float card) {
         WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        FontGl own = FontGl.own();
         if (!open) {
-            if (!bind(mc)) {
+            if (own != null) {
+                own.begin();
+            } else if (!bind(mc)) {
                 return false;
             }
             wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
             open = true;
         }
         int dark = (int) (card * 255);
+        if (own != null) {
+            FontGl.Corner to = (px, py) -> at(wr, x, y, z, size, px, py);
+            own.card(to, left, -1, right - left, 9, ThemeKey.NAME_PLATE.get(), dark);
+            own.name(to, s, from, colour);
+            return true;
+        }
         int plate = ThemeKey.NAME_PLATE.get(), pr = plate >> 16 & 255, pg = plate >> 8 & 255, pb = plate & 255;
         at(wr, x, y, z, size, left, -1).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();
         at(wr, x, y, z, size, left, 8).tex(BLOCK_U, BLOCK_V).color(pr, pg, pb, dark).endVertex();

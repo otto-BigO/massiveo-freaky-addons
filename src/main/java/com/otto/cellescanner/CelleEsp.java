@@ -165,7 +165,7 @@ public class CelleEsp {
 
         // pass 2: floating celle-id labels (need texture for the font)
         if (MassiveOsFreakyAddons.config.espLabels) {
-            FontRenderer fr = mc.fontRendererObj;
+            FontRenderer fr = FontGl.now();
             RenderManager rm = mc.getRenderManager();
             for (int i = 0; i < visible.size(); i++) {
                 Celle c = visible.get(i);
@@ -180,7 +180,7 @@ public class CelleEsp {
         // Picks get their label whether or not espLabels is on, since a
         // box with no id on it is not much use when several are picked.
         if (!picked.isEmpty()) {
-            FontRenderer fr = mc.fontRendererObj;
+            FontRenderer fr = FontGl.now();
             RenderManager rm = mc.getRenderManager();
             for (int i = 0; i < picked.size(); i++) {
                 BlockPos p = picked.get(i);

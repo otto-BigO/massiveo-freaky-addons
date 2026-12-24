@@ -107,7 +107,7 @@ public class GuiCelleHudMover extends GuiScreen {
             drawRect(0, cy - 1, this.width, cy + 1, snappedY ? accent : 0x44000000 | ThemeKey.GUIDE.get());
         }
 
-        drawCenteredString(this.fontRendererObj,
+        drawCenteredString(FontGl.now(),
                 Lang.t("Træk listen derhen hvor den skal være. Esc gemmer."),
                 this.width / 2, 12, ThemeKey.TEXT.get());
         super.drawScreen(mouseX, mouseY, partialTicks);

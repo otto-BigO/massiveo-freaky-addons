@@ -118,9 +118,14 @@ final class Pictures {
         }
     }
 
+    /** Those of all the themes. */
+    static File[] folders() {
+        File[] themes = root == null ? null : root.listFiles();
+        return themes == null ? new File[0] : themes;
+    }
+
     static File find(String name) {
-        File[] themes = root.listFiles();
-        for (File t : themes == null ? new File[0] : themes) {
+        for (File t : folders()) {
             File f = new File(t, "images/" + name + ".png");
             if (f.isFile()) {
                 return f;

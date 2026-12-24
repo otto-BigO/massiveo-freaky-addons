@@ -290,7 +290,7 @@ final class ModSignal {
 
     /** A small mark in the accent colour just above the name tag, drawn like one. */
     private static void tag(Minecraft mc, double x, double y, double z) {
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         String s = "Freaky";
         float scale = 0.016666668f * 0.8f;
         GlStateManager.pushMatrix();

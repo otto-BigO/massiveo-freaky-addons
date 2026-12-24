@@ -135,7 +135,7 @@ public class OtherEsp {
         if (cfg.espOtherNames) {
             for (int i = 0; i < Math.min(MOST_NAMES, found.size()); i++) {
                 Found f = found.get(i);
-                BlockEsp.label(mc.getRenderManager(), mc.fontRendererObj, f.box, f.dist, nameOf(f.e), f.color);
+                BlockEsp.label(mc.getRenderManager(), FontGl.now(), f.box, f.dist, nameOf(f.e), f.color);
             }
         }
         Esp.end();

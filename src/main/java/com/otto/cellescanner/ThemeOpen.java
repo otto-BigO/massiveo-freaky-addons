@@ -156,6 +156,13 @@ final class ThemeOpen {
             l.add(Lang.t("egne streger"));
         }
         many(l, t.game.swaps.size(), "ting i Minecraft", "ting i Minecraft");
+        if (t.feel.ownFont()) {
+            l.add(Lang.t("egen skrift"));
+        }
+        many(l, t.feel.sounds(), "lyd", "lyde");
+        if (t.feel.ownMoves() || t.feel.ownFalls()) {
+            l.add(Lang.t("egen bevægelse"));
+        }
         l.add(ThemeFile.size(f.size));
         return l;
     }

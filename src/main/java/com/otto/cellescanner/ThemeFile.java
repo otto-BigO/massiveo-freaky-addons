@@ -25,7 +25,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * A theme as one file, to be sent to somebody: name.freaky, which is a zip with
- * theme.json, icons/ and images/ in it. It may come from anybody, so nothing in
+ * theme.json, icons/, images/, sounds/ and fonts/ in it. It may come from anybody, so nothing in
  * it is trusted: only names that are known are looked at, everything is counted
  * as it is unpacked, and all of it is read before any of it is used.
  */
@@ -39,11 +39,11 @@ final class ThemeFile {
     }
 
     /** What a theme is made of, so somebody can share only some of it. */
-    enum Piece { COLOURS, PLACES, ICONS, PICTURES, SKY, WORLD, GAME }
+    enum Piece { COLOURS, PLACES, ICONS, PICTURES, SKY, WORLD, GAME, FONT, SOUNDS, MOVES }
 
     static final String END = ".freaky";
     static final String LARGE = "Filen er for stor.", BROKEN = "Filen er i stykker.", OTHER = "Det er ikke et tema.",
-            NEWER = "Temaet er fra en nyere version. Opdater modden.", GONE = "Et af billederne mangler på disken.",
+            NEWER = "Temaet er fra en nyere version. Opdater modden.", GONE = "En af temaets filer mangler på disken.",
             MANY = "Der er for mange billeder i temaet til at dele det.";
     static final long PACKED = 40L << 20;
     /** Counts what is in the files, and what the pictures take when they are unpacked. */
@@ -97,7 +97,7 @@ final class ThemeFile {
 
     /** Takes away what was unpacked. */
     static void clear(File folder) {
-        for (String in : new String[] {"icons", "images"}) {
+        for (String in : new String[] {"icons", "images", "sounds", "fonts"}) {
             File[] all = new File(folder, in).listFiles();
             for (File f : all == null ? new File[0] : all) {
                 f.delete();
@@ -143,10 +143,14 @@ final class ThemeFile {
                     if (++files > FILES) {
                         throw new Bad(LARGE);
                     }
-                    String icon = inside(name, "icons/"), picture = inside(name, "images/");
+                    String icon = inside(name, "icons/", ".png"), picture = inside(name, "images/", ".png");
+                    Extras.Kind extra = null;
+                    for (Extras.Kind k : Extras.Kind.values()) {
+                        extra = Extras.named(inside(name, k.folder + "/", k.end)) ? k : extra;
+                    }
                     boolean text = name.equals("theme.json");
-                    boolean known = text || Icons.named(icon) || Pictures.named(picture);
-                    byte[] b = bytes(in, text ? TEXT : Icons.named(icon) ? ICON : PICTURE, known);
+                    boolean known = text || Icons.named(icon) || Pictures.named(picture) || extra != null;
+                    byte[] b = bytes(in, text ? TEXT : extra != null ? extra.most : Icons.named(icon) ? ICON : PICTURE, known);
                     if (!known) {
                         continue; // something a newer version has, or that has no business here
                     }
@@ -155,6 +159,14 @@ final class ThemeFile {
                     }
                     if (text) {
                         json = json(b);
+                    } else if (extra != null) {
+                        // Only as it is when it has been looked through, and that is what its name is made from.
+                        byte[] clean = extra.bytes(extra.read(b));
+                        if (!Extras.name(clean).equals(inside(name, extra.folder + "/", extra.end))) {
+                            throw new Bad(BROKEN);
+                        }
+                        Files.createDirectories(new File(into, extra.folder).toPath());
+                        Files.write(new File(into, name).toPath(), clean);
                     } else {
                         Files.write(tmp.toPath(), png(b));
                         if (Pictures.named(picture)) {
@@ -186,9 +198,18 @@ final class ThemeFile {
                     throw new Bad(BROKEN);
                 }
             }
+            Set<String> used = new HashSet<String>();
+            for (Extras.Kind k : Extras.Kind.values()) {
+                for (String s : t.feel.files(k)) {
+                    used.add(k.folder + "/" + s + k.end);
+                }
+            }
+            if (!seen.containsAll(used)) {
+                throw new Bad(BROKEN);
+            }
             for (String s : seen) {
-                String picture = inside(s, "images/");
-                if (picture != null && !images.contains(picture)) {
+                String picture = inside(s, "images/", ".png");
+                if (picture != null ? !images.contains(picture) : (s.startsWith("sounds/") || s.startsWith("fonts/")) && !used.contains(s)) {
                     new File(into, s).delete();
                 }
             }
@@ -226,8 +247,8 @@ final class ThemeFile {
     }
 
     /** What the file is called without the folder and the ending. Null when it is not in there. */
-    private static String inside(String name, String folder) {
-        return name.startsWith(folder) && name.endsWith(".png") ? name.substring(folder.length(), Math.max(folder.length(), name.length() - 4)) : null;
+    private static String inside(String name, String folder, String end) {
+        return name.startsWith(folder) && name.endsWith(end) ? name.substring(folder.length(), Math.max(folder.length(), name.length() - end.length())) : null;
     }
 
     private static JsonObject json(byte[] b) throws IOException {
@@ -331,6 +352,15 @@ final class ThemeFile {
                         throw new Bad(GONE);
                     }
                     put(z, "images/" + name + ".png", pixels(Files.readAllBytes(f.toPath())));
+                }
+                for (Extras.Kind k : Extras.Kind.values()) {
+                    for (String name : t.feel.files(k)) {
+                        byte[] b = Extras.bytes(k, name);
+                        if (b == null) {
+                            throw new Bad(GONE);
+                        }
+                        put(z, k.folder + "/" + name + k.end, b);
+                    }
                 }
             } finally {
                 z.close();

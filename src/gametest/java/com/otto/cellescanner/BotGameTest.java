@@ -135,6 +135,7 @@ public class BotGameTest {
             scenarios.add(new OwnSky());
             scenarios.add(new OwnWorld());
             scenarios.add(new OwnGame());
+            scenarios.add(new OwnFeel());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -147,6 +148,7 @@ public class BotGameTest {
             scenarios.add(new FigureCrowd("3D"));
             scenarios.add(new FigureCrowd("own 3D"));
             scenarios.add(new FigureCrowd("own Outline"));
+            scenarios.add(new FigureCrowd("own Names"));
         }
         if (Edition.LITE) {
             // The Lite edition has no Walk to celle to test, and one thing the
@@ -1805,6 +1807,7 @@ public class BotGameTest {
                 Theme t = new Theme("Mange");
                 t.marks = Marks.PLAIN.with(Mark.OTHER, Marks.N.TYPE, Marks.DASHED).with(Mark.OTHER, Marks.N.WIDTH, 200)
                         .with(Mark.OTHER, Marks.N.PAINT, Marks.PULSE).with(Marks.id(Marks.Of.PLAYER, "Crowd7"), 0x00FF00);
+                t.feel = style.equals("Names") ? Feel.PLAIN.with(Feel.Font.INTER) : Feel.PLAIN;
                 t.use();
             }
             c.espAllPlayers = c.armorSkinsEnabled = true;
@@ -4021,6 +4024,334 @@ public class BotGameTest {
             }
             if (in == 0) {
                 put(on == 1 ? full : Game.PLAIN);
+            } else if (in == 2) {
+                timing = on;
+            } else if (in == 4) {
+                timing = -1;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * The letters, the sounds and what falls, in the real game: each font in the
+     * menu and on the screen, a sound of one's own that is really played, also
+     * after the game has loaded its own again, and everything as it was afterwards.
+     */
+    public static final class OwnFeel extends Scenario {
+        private final Theme look = new Theme("Feel-test");
+        private final List<List<Long>> took = java.util.Arrays.<List<Long>>asList(new ArrayList<Long>(), new ArrayList<Long>());
+        private final List<String> heard = new ArrayList<String>();
+        private String was, sound, source, wrong;
+        private int limit, timing = -1, w, h;
+        private boolean motion, hidden, vsync, risk;
+        private float volume, music;
+        private long begun;
+        private int[] menu, bare;
+        private Feel full;
+
+        String name() {
+            return "full: own feel";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        int timeout() {
+            return 1400;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 38, 90, -692, 54, 99, -676, air());
+            fill(ws, 38, 90, -692, 54, 97, -689, stone());
+            fill(ws, 38, 90, -692, 54, 90, -676, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        private void put(Feel f) {
+            look.feel = f;
+            look.use();
+        }
+
+        private void need(boolean ok, String what) {
+            if (!ok && wrong == null) {
+                wrong = what;
+            }
+        }
+
+        private void shot(String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc().mcDataDir, "feel-" + name + (StudioAddon.open == null ? "-alene" : "") + ".png",
+                    mc().displayWidth, mc().displayHeight, mc().getFramebuffer());
+        }
+
+        private static Minecraft mc() {
+            return Minecraft.getMinecraft();
+        }
+
+        private int[] screen() {
+            w = mc().displayWidth;
+            h = mc().displayHeight;
+            java.nio.IntBuffer b = org.lwjgl.BufferUtils.createIntBuffer(w * h);
+            mc().getFramebuffer().bindFramebuffer(false);
+            org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
+            org.lwjgl.opengl.GL11.glReadPixels(0, 0, w, h, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, b);
+            mc().getFramebuffer().unbindFramebuffer();
+            int[] a = new int[w * h];
+            b.get(a);
+            return a;
+        }
+
+        private static int off(int[] a, int[] b) {
+            int n = 0;
+            for (int i = 0; i < a.length; i++) {
+                boolean far = false;
+                for (int s = 0; s < 24; s += 8) {
+                    far |= Math.abs((a[i] >> s & 255) - (b[i] >> s & 255)) > 16;
+                }
+                n += far ? 1 : 0;
+            }
+            return n;
+        }
+
+        private static byte[] file(String at) throws java.io.IOException {
+            java.io.InputStream in = BotGameTest.class.getResourceAsStream(at);
+            byte[] all = org.apache.commons.io.IOUtils.toByteArray(in);
+            in.close();
+            return all;
+        }
+
+        void begin(Minecraft mc) {
+            was = ThemeStore.current();
+            need(!was.equals("feel-start") || FontGl.own() != null && Feel.live.falls == Feel.Falls.SNOW, "the theme from the start is not on");
+            limit = mc.gameSettings.limitFramerate;
+            hidden = mc.gameSettings.hideGUI;
+            motion = MassiveOsFreakyAddons.config.hubMotion;
+            volume = mc.gameSettings.getSoundLevel(net.minecraft.client.audio.SoundCategory.MASTER);
+            mc.gameSettings.limitFramerate = 260;
+            vsync = mc.gameSettings.enableVsync;
+            mc.gameSettings.enableVsync = false;
+            org.lwjgl.opengl.Display.setVSyncEnabled(false);
+            risk = MassiveOsFreakyAddons.config.riskSeen;
+            MassiveOsFreakyAddons.config.riskSeen = true;
+            MassiveOsFreakyAddons.config.hubMotion = true;
+            ThemeStore.use(ThemeStore.STANDARD);
+            if (volume <= 0f) {
+                mc.gameSettings.setSoundLevel(net.minecraft.client.audio.SoundCategory.MASTER, 0.05f);
+            }
+            try {
+                sound = Extras.add(Extras.Kind.SOUND, file("/lyd/kort.ogg"));
+                full = Feel.PLAIN.with(Feel.Font.INTER).with(Feel.Falls.SNOW).with(Feel.N.ALWAYS, 1).with(Feel.Use.ALARM, new Feel.Sound(sound, 100, 100))
+                        .with(Feel.Use.BUBBLE, new Feel.Sound("random.pop", 100, 100));
+            } catch (Exception e) {
+                need(false, "the sound: " + e);
+            }
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.displayGuiScreen(null);
+            mc.gameSettings.limitFramerate = limit;
+            mc.gameSettings.enableVsync = vsync;
+            org.lwjgl.opengl.Display.setVSyncEnabled(vsync);
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            mc.gameSettings.hideGUI = hidden;
+            MassiveOsFreakyAddons.config.hubMotion = motion;
+            mc.gameSettings.setSoundLevel(net.minecraft.client.audio.SoundCategory.MASTER, volume);
+            ThemeStore.use(was);
+        }
+
+        @SubscribeEvent
+        public void played(net.minecraftforge.client.event.sound.PlaySoundSourceEvent e) {
+            heard.add(e.name + " " + e.sound.getSoundLocation());
+            if (e.sound.getSoundLocation().getResourcePath().startsWith("theme.")) {
+                source = e.uuid;
+            }
+        }
+
+        /** Whether the sound engine really is playing it, which it is not when it could not read the file. */
+        private boolean playing() {
+            try {
+                for (java.lang.reflect.Field f : net.minecraft.client.audio.SoundHandler.class.getDeclaredFields()) {
+                    if (f.getType() == net.minecraft.client.audio.SoundManager.class) {
+                        f.setAccessible(true);
+                        Object manager = f.get(mc().getSoundHandler());
+                        for (java.lang.reflect.Field g : manager.getClass().getDeclaredFields()) {
+                            if (paulscode.sound.SoundSystem.class.isAssignableFrom(g.getType())) {
+                                g.setAccessible(true);
+                                return source != null && ((paulscode.sound.SoundSystem) g.get(manager)).playing(source);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                need(false, "" + e);
+            }
+            return false;
+        }
+
+        @SubscribeEvent
+        public void frame(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.START) {
+                begun = System.nanoTime();
+            } else if (timing >= 0) {
+                org.lwjgl.opengl.GL11.glFinish();
+                took.get(timing).add(System.nanoTime() - begun);
+            }
+        }
+
+        private String cost;
+
+        /** On its own, since none of what it names is there without the addon. */
+        private static final class WithStudio {
+            static void show(Surface s, Feel f) {
+                GuiStudio.open();
+                put(s, f);
+            }
+
+            static void put(Surface s, Feel f) {
+                GuiStudio.ui().theme().feel = f;
+                GuiStudio.ui().go(s);
+            }
+        }
+
+
+        private double menu(Feel f) {
+            put(f);
+            mc().entityRenderer.setupOverlayRendering();
+            long at = 0;
+            for (int i = 0; i < 150; i++) {
+                if (i == 50) {
+                    org.lwjgl.opengl.GL11.glFinish();
+                    at = System.nanoTime();
+                }
+                mc().currentScreen.drawScreen(0, 0, 1f);
+            }
+            org.lwjgl.opengl.GL11.glFinish();
+            return (System.nanoTime() - at) / 1e8;
+        }
+
+        String tick(Minecraft mc, int t) {
+            mc.thePlayer.rotationYaw = 180f;
+            mc.thePlayer.rotationPitch = 0f;
+            if (wrong != null) {
+                shot("fejl");
+                return "FAIL  " + wrong;
+            }
+            Feel.Font[] fonts = {Feel.Font.INTER, Feel.Font.RUBIK, Feel.Font.ARCADE};
+            int each = 25;
+            if (t == 1) {
+                put(Feel.PLAIN);
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == 40) {
+                menu = screen();
+                shot("spillets");
+                need(FontGl.own() == null && FontGl.now() == mc.fontRendererObj, "the game's own letters without a theme");
+            }
+            for (int i = 0; i < 3; i++) {
+                if (t == 40 + i * each) {
+                    put(Feel.PLAIN.with(fonts[i]));
+                } else if (t == 40 + (i + 1) * each - 1) {
+                    need(FontGl.own() != null, fonts[i] + " is not on");
+                    int n = off(menu, screen());
+                    need(n > w * h / 400, fonts[i] + " is not seen: " + n);
+                    shot(fonts[i].id);
+                }
+            }
+            int at = 40 + 3 * each;
+            if (t == at) {
+                put(Feel.PLAIN);
+            } else if (t == at + 25) {
+                int n = off(menu, screen());
+                need(n < w * h / 400, "the menu is not as it was: " + n);
+                put(Feel.PLAIN.with(Feel.Falls.SNOW).with(Feel.N.AMOUNT, 200));
+            } else if (t == at + 35) {
+                int n = off(menu, screen());
+                need(n > 200, "no snow behind the menu: " + n);
+                shot("sne");
+                put(Feel.PLAIN.with(Feel.Style.SPRINGY).with(Feel.Open.GROW).with(Feel.Falls.PETALS).with(Feel.Font.RUBIK));
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (t == at + 60) {
+                shot("blade");
+                mc.displayGuiScreen(null);
+                mc.gameSettings.hideGUI = false;
+                put(Feel.PLAIN);
+            } else if (t == at + 80) {
+                bare = screen();
+                put(Feel.PLAIN.with(Feel.Falls.RAIN));
+            } else if (t == at + 85) {
+                int n = off(bare, screen());
+                need(n < w * h / 200, "it falls in the game, and nobody asked for that: " + n);
+                put(Feel.PLAIN.with(Feel.Falls.RAIN).with(Feel.N.AMOUNT, 300).with(Feel.N.ALWAYS, 1));
+            } else if (t == at + 92) {
+                int n = off(bare, screen());
+                need(n > 200, "no rain in the game: " + n);
+                shot("regn");
+                put(full);
+                Toasts.show("\u00c6blegr\u00f8d", "R\u00f8dgr\u00f8d med fl\u00f8de p\u00e5 \u2714 \u00d8 \u00c5");
+            } else if (t == at + 104) {
+                shot("boble");
+                need(heard.toString().contains("random.pop"), "the bubble is not heard: " + heard);
+                heard.clear();
+                MassiveOsFreakyAddons.playAlert(1f, 1f);
+                need(heard.toString().contains("theme." + sound), "one's own alarm is not heard: " + heard);
+            } else if (t == at + 106) {
+                need(playing(), "the sound engine does not play it");
+                mc.refreshResources();
+                heard.clear();
+                source = null;
+            } else if (t == at + 130) {
+                MassiveOsFreakyAddons.playAlert(1f, 1f);
+                need(heard.toString().contains("theme." + sound), "not after the game has loaded again: " + heard);
+            } else if (t == at + 132) {
+                need(playing(), "the sound engine does not play it after the game has loaded again");
+                heard.clear();
+                put(Feel.PLAIN);
+                MassiveOsFreakyAddons.playAlert(1f, 1f);
+                need(heard.size() == 1 && !heard.toString().contains("theme."), "the alarm without a theme: " + heard);
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            }
+            if (StudioAddon.open != null) {
+                if (t == at + 136) {
+                    ThemeStore.use(ThemeStore.STANDARD);
+                    WithStudio.show(Surface.FONT, Feel.PLAIN.with(Feel.Font.INTER));
+                } else if (t == at + 143) {
+                    menu = screen();
+                    shot("studio-skrift");
+                    WithStudio.put(Surface.FONT, Feel.PLAIN.with(Feel.Font.ARCADE));
+                } else if (t == at + 150) {
+                    int n = off(menu, screen());
+                    need(n > w * h / 400, "the Studio shows the same letters for both: " + n);
+                    WithStudio.put(Surface.FALLS, Feel.PLAIN.with(Feel.Falls.STARS).with(Feel.Font.RUBIK));
+                } else if (t == at + 157) {
+                    shot("studio-falder");
+                    WithStudio.put(Surface.FONT, Feel.PLAIN);
+                    mc.displayGuiScreen(new GuiHub("Auto Mine"));
+                    ThemeStore.use(ThemeStore.STANDARD);
+                    need(ThemeStore.now().feel.isPlain() && FontGl.own() == null, "the Studio leaves its letters behind");
+                }
+            }
+            if (t == at + 178) { // a frame cannot be quicker than the monitor, so what the menu itself takes is found by itself
+                cost = String.format(java.util.Locale.ROOT, "the menu by itself: %.2f ms, with letters %.2f, with snow %.2f", menu(Feel.PLAIN), menu(Feel.PLAIN.with(Feel.Font.INTER)),
+                        menu(Feel.PLAIN.with(Feel.Falls.SNOW)));
+                put(Feel.PLAIN);
+            }
+            int n = t - at - 180, on = n / 5 % 2, in = n % 5;
+            if (n < 0) {
+                return null;
+            }
+            if (n == 400) {
+                java.util.Collections.sort(took.get(0));
+                java.util.Collections.sort(took.get(1));
+                double off = took.get(0).get(took.get(0).size() / 2) / 1e6, with = took.get(1).get(took.get(1).size() / 2) / 1e6;
+                int error = org.lwjgl.opengl.GL11.glGetError();
+                String all = String.format(java.util.Locale.ROOT, "ms for a frame with the menu open: without %.2f, with letters and snow %.2f; ", off, with) + cost;
+                return error != 0 ? "FAIL  GL error " + error : with - off > 1.5 ? "FAIL  " + all : "PASS  " + all;
+            }
+            if (in == 0) {
+                put(on == 1 ? full : Feel.PLAIN);
             } else if (in == 2) {
                 timing = on;
             } else if (in == 4) {

@@ -88,6 +88,7 @@ final class ShareTest {
                 .with(Sky.Colour.FOG, 1234);
         t.game = Game.PLAIN.image("blocks/stone", t.sky.images().iterator().next()).tint(Game.Slot.HEART.key, 0x40C0FF).with(Game.N.SWING, 60);
         t.icon("egen-1", Icon.of(32, colours(32, 32, 7).argb));
+        t.feel = Feel.PLAIN.with(Feel.Font.RUBIK).with(Feel.Use.ALARM, new Feel.Sound("note.harp", 120, 100)).with(Feel.Style.SPRINGY).with(Feel.Falls.SNOW);
         return t;
     }
 
@@ -132,7 +133,7 @@ final class ShareTest {
         ThemeOpen.got(ThemeFile.read(file, ThemeStore.inbox()));
         need(ThemeStore.current().equals(own) && ThemeStore.now().get(ThemeKey.ACCENT) == GREEN, "nothing is changed by looking");
         need(ThemeOpen.look().sameLook(was) && !ThemeOpen.partial() && ThemeOpen.moves(), "it is shown as it is");
-        check(ThemeOpen.about().subList(0, 9).equals(Arrays.asList("Nat", "af Otto", "5 farver", "6 ting flyttet", "2 ikoner", "3 billeder", "egen himmel", "egne streger", "2 ting i Minecraft")), "it says what is in it: " + ThemeOpen.about());
+        check(ThemeOpen.about().subList(0, 12).equals(Arrays.asList("Nat", "af Otto", "5 farver", "6 ting flyttet", "2 ikoner", "3 billeder", "egen himmel", "egne streger", "2 ting i Minecraft", "egen skrift", "1 lyd", "egen bev\u00e6gelse")), "it says what is in it: " + ThemeOpen.about());
         ThemeOpen.take();
         check(ThemeStore.ids().size() == 3 && ThemeStore.current().equals("nat-2") && ThemeStore.nameOf("nat-2").equals("Nat 2"), "one with the same name is not written over");
         check(!ThemeStore.inbox().exists() && !ThemeOpen.waiting(), "nothing is left lying about");
@@ -184,6 +185,8 @@ final class ShareTest {
             need(t.layout.images().size() == (p == ThemeFile.Piece.PICTURES ? 2 : 0), p + ": pictures");
             need(p == ThemeFile.Piece.SKY ? t.sky.equals(all.sky) && t.images().size() == 1 : t.sky.isPlain(), p + ": sky");
             need(p == ThemeFile.Piece.GAME ? t.game.equals(all.game) && t.images().equals(all.game.images()) : t.game.isPlain(), p + ": the game");
+            need(t.feel.ownFont() == (p == ThemeFile.Piece.FONT) && t.feel.ownSounds() == (p == ThemeFile.Piece.SOUNDS) && t.feel.ownMoves() == (p == ThemeFile.Piece.MOVES)
+                    && t.feel.ownFalls() == (p == ThemeFile.Piece.MOVES), p + ": how it feels");
             need(p == ThemeFile.Piece.WORLD ? t.marks.equals(all.marks.shared()) && t.get(ThemeKey.ROUTE) == 0xFF334455 : t.marks.isPlain() && !t.has(ThemeKey.ROUTE), p + ": the world");
             ThemeOpen.flipOver();
             need(ThemeOpen.look().get(ThemeKey.TEXT) != PALE && !ThemeOpen.look().icons.containsKey("fast-mine"), p + ": by itself");

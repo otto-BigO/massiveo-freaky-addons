@@ -1,6 +1,5 @@
 package com.otto.cellescanner;
 
-import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
@@ -8,7 +7,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
@@ -110,7 +108,7 @@ public class GuiDropList extends GuiScreen {
             list.add(entry);
         }
         cfg().save();
-        this.mc.getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+        SoundGl.click();
     }
 
     @Override
@@ -131,14 +129,14 @@ public class GuiDropList extends GuiScreen {
 
         int cx = this.width / 2;
         int cy = this.height / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Auto Drop"), cx, cy - 106, ThemeKey.TEXT.get());
-        drawCenteredString(this.fontRendererObj, Lang.t("Klik på det der skal smides ud."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
-        drawString(this.fontRendererObj, Lang.t("Din taske"), left(), bagTop() - 11, ThemeKey.TEXT_DIM.get());
-        drawString(this.fontRendererObj, Lang.t("Andre ting"), left(), listTop() - 11, ThemeKey.TEXT_DIM.get());
+        drawCenteredString(FontGl.now(), Lang.t("Auto Drop"), cx, cy - 106, ThemeKey.TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Klik på det der skal smides ud."), cx, cy - 93, ThemeKey.TEXT_DIM.get());
+        drawString(FontGl.now(), Lang.t("Din taske"), left(), bagTop() - 11, ThemeKey.TEXT_DIM.get());
+        drawString(FontGl.now(), Lang.t("Andre ting"), left(), listTop() - 11, ThemeKey.TEXT_DIM.get());
         int rows = (offered.size() + COLS - 1) / COLS;
         if (rows > LIST_ROWS) {
             String more = Lang.t("scroll for flere");
-            drawString(this.fontRendererObj, more, left() + COLS * CELL - this.fontRendererObj.getStringWidth(more),
+            drawString(FontGl.now(), more, left() + COLS * CELL - FontGl.now().getStringWidth(more),
                     listTop() - 11, ThemeKey.TEXT_FAINT.get());
         }
 
@@ -202,7 +200,7 @@ public class GuiDropList extends GuiScreen {
                 lines.add(EnumChatFormatting.GRAY + Lang.t("Kun dem med navn eller enchant"));
             }
         }
-        drawHoveringText(lines, mx, my, this.fontRendererObj);
+        drawHoveringText(lines, mx, my, FontGl.now());
         GlStateManager.disableLighting();
     }
 

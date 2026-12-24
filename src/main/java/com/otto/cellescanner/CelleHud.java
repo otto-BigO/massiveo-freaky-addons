@@ -47,7 +47,7 @@ public class CelleHud {
 
         // Not in Lite: it has no key to switch the overlay off again with.
         if (!Edition.LITE && MassiveOsFreakyAddons.config != null && MassiveOsFreakyAddons.config.debugOverlayEnabled) {
-            drawDebugOverlay(mc, mc.fontRendererObj);
+            drawDebugOverlay(mc, FontGl.now());
         }
 
         boolean editing = mc.currentScreen instanceof GuiCelleHudMover;
@@ -57,7 +57,7 @@ public class CelleHud {
 
         // Always draw the box (with a placeholder line if nothing currently
         // qualifies) so it's never ambiguous whether the mod is running.
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         int x = MassiveOsFreakyAddons.config.hudX;
         int y = MassiveOsFreakyAddons.config.hudY;
         int lineHeight = fr.FONT_HEIGHT + 2;

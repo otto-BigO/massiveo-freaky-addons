@@ -1,11 +1,9 @@
 package com.otto.cellescanner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -86,8 +84,8 @@ public class GuiHub extends GuiScreen {
         float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float target = dragging != null ? 1f : 0f;
-        boolean motion = MassiveOsFreakyAddons.config.hubMotion;
-        away = !motion ? target : away + (target - away) * Math.min(1f, dt * 18f);
+        boolean motion = MassiveOsFreakyAddons.config.hubMotion && Feel.live.style != Feel.Style.NONE;
+        away = !motion ? target : away + (target - away) * Math.min(1f, dt * 18f * Feel.live.part(Feel.N.SPEED));
         if (Math.abs(target - away) < 0.002f) {
             away = target;
         }
@@ -173,11 +171,11 @@ public class GuiHub extends GuiScreen {
         }
         Style.drawOutline(over.left - 1, over.top - 1, over.right + 1, over.bottom + 1, held ? accent : 0x88000000 | ThemeKey.GUIDE.get());
         String label = Lang.t(over.name) + (held ? "" : "  " + Lang.t("Hold for at flytte"));
-        int lw = this.fontRendererObj.getStringWidth(label) + 8;
+        int lw = FontGl.now().getStringWidth(label) + 8;
         int lx = Math.max(2, Math.min(this.width - lw - 2, over.left - 1));
         int ly = over.top - 14 >= 2 ? over.top - 14 : over.bottom + 3;
         Style.roundedRect(lx, ly, lx + lw, ly + 12, ThemeKey.GUIDE_LABEL.get());
-        this.fontRendererObj.drawString(label, lx + 4, ly + 2, held ? accent : ThemeKey.TEXT.get());
+        FontGl.now().drawString(label, lx + 4, ly + 2, held ? accent : ThemeKey.TEXT.get());
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
@@ -198,8 +196,7 @@ public class GuiHub extends GuiScreen {
             return;
         }
         if (button == 0 && UI.click((int) (mouseX / k), (int) (mouseY / k))) {
-            this.mc.getSoundHandler().playSound(
-                    PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+            SoundGl.click();
         }
     }
 

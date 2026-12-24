@@ -60,8 +60,42 @@ public class HubPreview {
             }
         }
 
+        /** The letters of the theme, the way FontGl puts them down. */
+        private boolean own(String s, int x, int y, int argb) {
+            Letters l = Letters.of(Feel.live);
+            if (l == null) {
+                return false;
+            }
+            float high = k;
+            l.write(s, argb & 0xFFFFFF, c -> letters.textWidth("" + c), new Letters.Pen() {
+                public void letter(char c, float at, float wide, boolean own, boolean bold, boolean slanted, int rgb) {
+                    if (!own) {
+                        game("" + c, Math.round(x + at), y, argb & 0xFF000000 | rgb);
+                        return;
+                    }
+                    Ttf.Pixels p = l.draw(c, high);
+                    int left = p == null ? 0 : Math.round(px + (x + at) * k) + p.left, top = p == null ? 0 : Math.round(py + (y + l.base()) * k) - p.top;
+                    for (int n = 0; p != null && n < p.w * p.h; n++) {
+                        int i = left + n % p.w, j = top + n / p.w;
+                        if (i >= cx0 && i < cx1 && j >= cy0 && j < cy1) {
+                            img.setRGB(i, j, Style.mix(img.getRGB(i, j), 0xFF000000 | rgb, (p.much[n] & 255) / 255f * (argb >>> 24) / 255f * fade));
+                        }
+                    }
+                }
+
+                public void line(float at, float wide, boolean under, int rgb) { }
+            });
+            return true;
+        }
+
         public void text(String s, int x, int y, int argb) {
-            int w = Math.min(400, textWidth(s));
+            if (!own(s, x, y, argb)) {
+                game(s, x, y, argb);
+            }
+        }
+
+        private void game(String s, int x, int y, int argb) {
+            int w = Math.min(400, letters.textWidth(s));
             letters.rect(0, 0, 400, 8, 0, LiteCanvas.SOLID);
             letters.text(s, 0, 0, 0xFFFFFF, 1);
             for (int j = 0; j < 8; j++) {
@@ -92,7 +126,8 @@ public class HubPreview {
         }
 
         public int textWidth(String s) {
-            return letters.textWidth(s);
+            Letters l = Letters.of(Feel.live);
+            return l == null ? letters.textWidth(s) : l.width(s, c -> letters.textWidth("" + c));
         }
 
         public void turned(float x, float y, float degrees, Runnable drawing) {

@@ -288,7 +288,7 @@ public class PlayerEsp {
             TagBatch.face(mc.getRenderManager());
             for (Tag t : tags) {
                 if (through && TagBatch.takes(mc.fontRendererObj, t.text)) {
-                    int half = mc.fontRendererObj.getStringWidth(t.text) / 2;
+                    int half = FontGl.now().getStringWidth(t.text) / 2;
                     int left = -half - (t.laby ? 10 : 1), right = half + (t.voice != LabyTags.SILENT ? 10 : 1);
                     if (TagBatch.add(mc, t.x, t.y, t.z, 0.016666668F * 1.6F * t.scale, t.text, left, right, -half,
                             t.color, card(solid))) {
@@ -338,7 +338,7 @@ public class PlayerEsp {
      * card, no shadow. Nem at læse only darkens the card.
      */
     private void draw(Minecraft mc, Tag t, boolean solid, boolean through) {
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         RenderManager rm = mc.getRenderManager();
         float f1 = 0.016666668F * 1.6F * t.scale;
         GlStateManager.pushMatrix();

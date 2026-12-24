@@ -2,8 +2,6 @@ package com.otto.cellescanner;
 
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.item.ItemStack;
 import net.minecraft.init.Items;
 import net.minecraft.enchantment.Enchantment;
@@ -103,13 +101,13 @@ public class GuiArmorSkins extends GuiScreen {
             if (mouseX >= cx - 115 && mouseX <= cx - 10 && mouseY >= cy - 75 && mouseY <= cy + 85) {
                 MassiveOsFreakyAddons.config.armorSkinPack = "mesterholm";
                 MassiveOsFreakyAddons.config.save();
-                this.mc.getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+                SoundGl.click();
             }
             // Right Card: Hypixel+
             else if (mouseX >= cx + 10 && mouseX <= cx + 115 && mouseY >= cy - 75 && mouseY <= cy + 85) {
                 MassiveOsFreakyAddons.config.armorSkinPack = "hypixel";
                 MassiveOsFreakyAddons.config.save();
-                this.mc.getSoundHandler().playSound(PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0F));
+                SoundGl.click();
             }
         }
     }
@@ -147,7 +145,7 @@ public class GuiArmorSkins extends GuiScreen {
         int cy = this.height / 2;
 
         // Title
-        drawCenteredString(this.fontRendererObj, Lang.t("Vælg hvordan rustning ser ud"), cx, cy - 112, ThemeKey.TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Vælg hvordan rustning ser ud"), cx, cy - 112, ThemeKey.TEXT.get());
 
         // Draw selection cards
         String activePack = MassiveOsFreakyAddons.config.armorSkinPack;
@@ -166,8 +164,8 @@ public class GuiArmorSkins extends GuiScreen {
             PlayerModelRenderer.draw(this.mc, previewEntity, cx - 115 + 2, cy - 75 + 10, 101, 120, mouseX, mouseY, null);
             CustomArmorLayer.previewPackOverride = null;
         }
-        drawCenteredString(this.fontRendererObj, Lang.t("MesterHolm"), cx - 62, cy + 60, ThemeKey.CARD_TEXT.get());
-        drawCenteredString(this.fontRendererObj, Lang.t("Standard"), cx - 62, cy + 72, ThemeKey.CARD_FAINT.get());
+        drawCenteredString(FontGl.now(), Lang.t("MesterHolm"), cx - 62, cy + 60, ThemeKey.CARD_TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Standard"), cx - 62, cy + 72, ThemeKey.CARD_FAINT.get());
 
         // Hypixel+ Card (Right)
         boolean hoveredB = mouseX >= cx + 10 && mouseX <= cx + 115 && mouseY >= cy - 75 && mouseY <= cy + 85;
@@ -183,8 +181,8 @@ public class GuiArmorSkins extends GuiScreen {
             PlayerModelRenderer.draw(this.mc, previewEntity, cx + 10 + 2, cy - 75 + 10, 101, 120, mouseX, mouseY, null);
             CustomArmorLayer.previewPackOverride = null;
         }
-        drawCenteredString(this.fontRendererObj, Lang.t("Hypixel+"), cx + 62, cy + 60, ThemeKey.CARD_TEXT.get());
-        drawCenteredString(this.fontRendererObj, Lang.t("Farveret"), cx + 62, cy + 72, ThemeKey.CARD_FAINT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Hypixel+"), cx + 62, cy + 60, ThemeKey.CARD_TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Farveret"), cx + 62, cy + 72, ThemeKey.CARD_FAINT.get());
 
         super.drawScreen(mouseX, mouseY, partialTicks);
             screenIntro.end();

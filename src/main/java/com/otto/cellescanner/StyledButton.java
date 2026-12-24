@@ -46,8 +46,8 @@ public class StyledButton extends GuiButton {
             Gui.drawRect(x1, y1 + 2, x1 + 2, y2 - 2, Style.fade(Style.getAccentColor(), alpha));
         }
         String text = Lang.t(this.displayString);
-        int w = mc.fontRendererObj.getStringWidth(text);
-        mc.fontRendererObj.drawString(text, x1 + (this.width - w) / 2, y1 + (this.height - 8) / 2,
+        int w = FontGl.now().getStringWidth(text);
+        FontGl.now().drawString(text, x1 + (this.width - w) / 2, y1 + (this.height - 8) / 2,
                 Style.fade(this.enabled ? ThemeKey.TEXT.get() : ThemeKey.TEXT_FAINT.get(), alpha), false);
     }
 }

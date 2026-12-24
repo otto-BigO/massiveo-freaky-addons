@@ -62,7 +62,7 @@ public class MassiveOsFreakyAddons {
      */
     public static void playAlert(float volume, float pitch) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null) {
+        if (mc.thePlayer == null || SoundGl.play(Feel.Use.ALARM, volume, pitch)) {
             return;
         }
         String sound = config != null && config.alertSound != null && !config.alertSound.isEmpty()
@@ -214,6 +214,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(new EspCape());
         MinecraftForge.EVENT_BUS.register(new SkyGl());
         MinecraftForge.EVENT_BUS.register(new BlocksGl());
+        MinecraftForge.EVENT_BUS.register(new FallingGl());
         MinecraftForge.EVENT_BUS.register(new GameGl());
         MinecraftForge.EVENT_BUS.register(new OtherEsp());
         MinecraftForge.EVENT_BUS.register(new PlayerEsp());

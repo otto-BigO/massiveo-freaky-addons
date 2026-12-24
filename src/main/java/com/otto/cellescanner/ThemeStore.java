@@ -76,6 +76,7 @@ final class ThemeStore {
                     t = e.isJsonObject() ? Theme.fromJson(e.getAsJsonObject(), f) : null;
                     if (tidy && t != null) {
                         Pictures.tidy(f, e.toString());
+                        Extras.tidy(f, e.toString());
                     }
                 } finally {
                     r.close();
@@ -105,6 +106,9 @@ final class ThemeStore {
         id = t == null ? STANDARD : want;
         now = t == null ? new Theme("Standard") : t;
         now.use();
+        for (String sound : now.feel.files(Extras.Kind.SOUND)) {
+            Extras.sound(sound); // ready before it is needed
+        }
     }
 
     static List<String> ids() {
@@ -233,6 +237,15 @@ final class ThemeStore {
                 Files.copy(f.toPath(), new File(to, f.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
         }
+        for (Extras.Kind k : Extras.Kind.values()) {
+            for (String name : t.feel.files(k)) {
+                File f = Extras.file(k, inbox(), name), at = Extras.file(k, new File(dir, free), name);
+                if (f.isFile()) {
+                    Files.createDirectories(at.getParentFile().toPath());
+                    Files.copy(f.toPath(), at.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
         ALL.put(free, t);
         write(free);
         use(free);
@@ -315,6 +328,7 @@ final class ThemeStore {
             icons(folder, t.icons, SAVED.get(id));
             SAVED.put(id, t.icons);
             Pictures.keep(t.images(), folder);
+            Extras.keep(t.feel, folder);
             File tmp = new File(folder, "theme.json.tmp");
             OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8");
             try {

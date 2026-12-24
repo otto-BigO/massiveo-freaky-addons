@@ -73,6 +73,17 @@ public class GuiStudio extends GuiScreen {
         public void folder(File f) {
             FileAsk.show(f);
         }
+
+        @Override
+        public File file(Extras.Kind k) throws Exception {
+            return k == Extras.Kind.FONT ? FileAsk.choose("Vælg en skrift", "public.truetype-ttf-font", "*.ttf")
+                    : FileAsk.choose("Vælg en lyd", FileAsk.OGG, "*.ogg");
+        }
+
+        @Override
+        public void play(Feel.Use u) {
+            SoundGl.hear(u);
+        }
     }, GuiStudio::armour);
 
     private int lastX, lastY;

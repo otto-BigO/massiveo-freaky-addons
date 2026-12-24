@@ -847,7 +847,7 @@ public class PlayerLogger {
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         RenderManager rm = mc.getRenderManager();
         long now = System.currentTimeMillis();
         StrokesGl own = Marks.live.own(Mark.LOGGER) ? new StrokesGl() : null;

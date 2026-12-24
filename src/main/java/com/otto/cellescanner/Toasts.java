@@ -20,6 +20,7 @@ public final class Toasts {
 
     private static final Bubbles UP = new Bubbles();
     private final HubGl canvas = new HubGl();
+    private static int heard;
 
     private static boolean on() {
         return MassiveOsFreakyAddons.config != null && MassiveOsFreakyAddons.config.toastsEnabled;
@@ -121,6 +122,12 @@ public final class Toasts {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         HubGl.sweep();
+        if (UP.born != heard) { // however many there are, it is heard once
+            heard = UP.born;
+            if (on() && Feel.live.sound(Feel.Use.BUBBLE) != null) {
+                SoundGl.play(Feel.Use.BUBBLE, 0.4f, 1f);
+            }
+        }
     }
 
     @SubscribeEvent

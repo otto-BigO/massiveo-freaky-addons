@@ -334,7 +334,9 @@ public class CelleScanner {
             }
             return;
         }
-        mc.thePlayer.playSound("random.levelup", 1.0F, 1.0F);
+        if (!SoundGl.play(Feel.Use.ALARM, 1f, 1f)) {
+            mc.thePlayer.playSound("random.levelup", 1.0F, 1.0F);
+        }
         showTitle(mc, EnumChatFormatting.GREEN + "" + EnumChatFormatting.BOLD + c.celleId,
                 EnumChatFormatting.GREEN + "ER LEDIG NU!", 5, 60, 15);
         Toasts.warn(c.celleId, "Ledig nu");

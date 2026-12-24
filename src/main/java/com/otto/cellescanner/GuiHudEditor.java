@@ -348,7 +348,7 @@ public class GuiHudEditor extends GuiScreen {
         if (guideX >= 0) drawRect(guideX, 0, guideX + 1, this.height, 0x66000000 | ThemeKey.GUIDE.get());
         if (guideY >= 0) drawRect(0, guideY, this.width, guideY + 1, 0x66000000 | ThemeKey.GUIDE.get());
 
-        drawCenteredString(this.fontRendererObj, Lang.t("Træk en boks for at flytte den, og i et hjørne for at gøre den større."), this.width / 2, 8, ThemeKey.TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Træk en boks for at flytte den, og i et hjørne for at gøre den større."), this.width / 2, 8, ThemeKey.TEXT.get());
 
         int accent = Style.getAccentColor();
 
@@ -380,7 +380,7 @@ public class GuiHudEditor extends GuiScreen {
 
             // Small scale badge at top-right
             String scaleStr = String.format("%.1fx", scale);
-            this.fontRendererObj.drawStringWithShadow(scaleStr, hx + hw - this.fontRendererObj.getStringWidth(scaleStr) - 4, hy + 4, active ? accent : ThemeKey.HUD_DIM.get());
+            FontGl.now().drawStringWithShadow(scaleStr, hx + hw - FontGl.now().getStringWidth(scaleStr) - 4, hy + 4, active ? accent : ThemeKey.HUD_DIM.get());
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

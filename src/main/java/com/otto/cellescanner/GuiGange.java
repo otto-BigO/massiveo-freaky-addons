@@ -266,13 +266,13 @@ public class GuiGange extends GuiScreen {
         Style.card(this.width, this.height);
 
         int cx = this.width / 2;
-        drawCenteredString(this.fontRendererObj, Lang.t("Celle Scanner - Gange"), cx, 16, ThemeKey.CARD_TEXT.get());
-        drawCenteredString(this.fontRendererObj, Lang.t(gangCount + " gange, " + celleCount + " celler"), cx, 27, ThemeKey.CARD_DIM.get());
+        drawCenteredString(FontGl.now(), Lang.t("Celle Scanner - Gange"), cx, 16, ThemeKey.CARD_TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t(gangCount + " gange, " + celleCount + " celler"), cx, 27, ThemeKey.CARD_DIM.get());
 
         int left = this.width / 2 - PANEL_W / 2;
         if (rows.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, Lang.t("Ingen celler scannet endnu - gå rundt i fængslet."), cx, listTop + 20, ThemeKey.CARD_DIM.get());
-            drawCenteredString(this.fontRendererObj, Lang.t("Højreklik et celle-skilt for at hente dets gang."), cx, listTop + 32, ThemeKey.CARD_NOTE.get());
+            drawCenteredString(FontGl.now(), Lang.t("Ingen celler scannet endnu - gå rundt i fængslet."), cx, listTop + 20, ThemeKey.CARD_DIM.get());
+            drawCenteredString(FontGl.now(), Lang.t("Højreklik et celle-skilt for at hente dets gang."), cx, listTop + 32, ThemeKey.CARD_NOTE.get());
         } else {
             int y = listTop - scroll;
             boolean first = true;
@@ -281,7 +281,7 @@ public class GuiGange extends GuiScreen {
                     if (r.header && !first) {
                         drawRect(left, y - 1, left + PANEL_W, y, 0x33000000 | ThemeKey.SLOT.get());
                     }
-                    Style.cardText(this.fontRendererObj, r.text, left, y, r.color);
+                    Style.cardText(FontGl.now(), r.text, left, y, r.color);
                 }
                 y += ROW_H;
                 first = false;
@@ -289,7 +289,7 @@ public class GuiGange extends GuiScreen {
         }
 
         if (!flash.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, Lang.t(flash), cx, listBottom + 2, ThemeKey.CARD_DONE.get());
+            drawCenteredString(FontGl.now(), Lang.t(flash), cx, listBottom + 2, ThemeKey.CARD_DONE.get());
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);

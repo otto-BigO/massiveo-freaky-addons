@@ -11,7 +11,7 @@ import java.util.Map;
 final class Motion {
 
     private static final class Moving {
-        float at;
+        float at, fast;
         long drawn;
     }
 
@@ -44,8 +44,21 @@ final class Motion {
             m.drawn = -1;
             moving.put(key, m);
         }
-        if (!on || m.drawn != before && m.drawn != now) {
+        Feel f = Feel.live;
+        ms /= f.part(Feel.N.SPEED);
+        if (!on || f.style == Feel.Style.NONE || m.drawn != before && m.drawn != now) {
             m.at = target;
+            m.fast = 0;
+        } else if (m.drawn != now && f.style == Feel.Style.SPRINGY) {
+            float pull = 7f / ms, left = Math.min(100, now - before);
+            for (float dt = Math.min(4, left); left > 0; left -= dt) { // in small steps, or it flies off on a slow computer
+                m.fast += (pull * pull * (target - m.at) - 0.9f * pull * m.fast) * dt;
+                m.at += m.fast * dt;
+            }
+            if (Math.abs(target - m.at) < 0.02f && Math.abs(m.fast) * ms < 0.1f) {
+                m.at = target;
+                m.fast = 0;
+            }
         } else if (m.drawn != now) {
             m.at += (target - m.at) * (1f - (float) Math.exp(-Math.min(100, now - before) * 3f / ms));
             if (Math.abs(target - m.at) < 0.02f) {
@@ -74,14 +87,25 @@ final class Motion {
     /** From 1, or -1, right after the click to 0 when it is over. */
     float kicked(Object key) {
         Kick k = kicks.get(key);
-        if (!on || k == null || now - k.at >= KICK_MS) {
+        float ms = KICK_MS / Feel.live.part(Feel.N.SPEED);
+        if (!on || Feel.live.style == Feel.Style.NONE || k == null || now - k.at >= ms) {
             return 0f;
         }
-        return k.way * (1f - EaseUtils.easeOutCubic(Math.max(0f, (now - k.at) / KICK_MS)));
+        return k.way * (1f - EaseUtils.easeOutCubic(Math.max(0f, (now - k.at) / ms)));
     }
 
     /** How far in something that began then is, from 0 to 1. */
     float since(long start, float ms) {
-        return on ? EaseUtils.easeOutCubic(Math.max(0f, Math.min(1f, (now - start) / ms))) : 1f;
+        return on && Feel.live.style != Feel.Style.NONE
+                ? EaseUtils.easeOutCubic(Math.max(0f, Math.min(1f, (now - start) * Feel.live.part(Feel.N.SPEED) / ms))) : 1f;
+    }
+
+    /** The same for a place, which a springy one goes a little past before it comes back. */
+    float swing(long start, float ms) {
+        if (!on || Feel.live.style != Feel.Style.SPRINGY) {
+            return since(start, ms);
+        }
+        float t = Math.max(0f, (now - start) * Feel.live.part(Feel.N.SPEED) / ms);
+        return t > 4f ? 1f : 1f - (float) (Math.exp(-2.2 * t) * Math.cos(4.2 * t));
     }
 }

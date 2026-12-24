@@ -113,6 +113,9 @@ public class Background {
     }
 
     private static void sound() {
+        if (SoundGl.play(Feel.Use.STOPPED, 1f, 1f)) {
+            return;
+        }
         try {
             String s = MassiveOsFreakyAddons.config.alertSound;
             if (s == null || s.isEmpty()) {

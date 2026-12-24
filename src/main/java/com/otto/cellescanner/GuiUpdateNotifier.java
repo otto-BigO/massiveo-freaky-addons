@@ -60,11 +60,11 @@ public class GuiUpdateNotifier extends GuiScreen {
         int cy = this.height / 2;
         int titleY = cy - 70;
 
-        drawCenteredString(this.fontRendererObj, Lang.t("Der er en ny version"), cx, titleY + 22, ThemeKey.TEXT.get());
+        drawCenteredString(FontGl.now(), Lang.t("Der er en ny version"), cx, titleY + 22, ThemeKey.TEXT.get());
 
         String latest = AutoUpdater.getLatestVersion();
 
-        drawCenteredString(this.fontRendererObj, Lang.t("Du har " + MassiveOsFreakyAddons.VERSION + (latest == null ? "." : ". Den nye er " + latest + ".")), cx, titleY + 38, ThemeKey.TEXT_DIM.get());
+        drawCenteredString(FontGl.now(), Lang.t("Du har " + MassiveOsFreakyAddons.VERSION + (latest == null ? "." : ". Den nye er " + latest + ".")), cx, titleY + 38, ThemeKey.TEXT_DIM.get());
 
         super.drawScreen(mouseX, mouseY, partialTicks);
 

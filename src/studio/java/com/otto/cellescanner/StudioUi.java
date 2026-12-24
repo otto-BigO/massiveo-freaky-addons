@@ -60,6 +60,15 @@ final class StudioUi {
 
         default void sharpen() {
         }
+
+        /** The same as file(), for a sound or for letters. */
+        default java.io.File file(Extras.Kind k) throws Exception {
+            return null;
+        }
+
+        /** Lets somebody hear what the theme in use has for this. */
+        default void play(Feel.Use u) {
+        }
     }
 
     /** Something from the game, as it looks in a slot. */
@@ -203,6 +212,7 @@ final class StudioUi {
     final SkyPage sky = new SkyPage(this);
     final WorldPage world = new WorldPage(this);
     final GamePage game = new GamePage(this);
+    final FeelPage feel = new FeelPage(this);
     /** The icon that is being drawn, in place of the canvas. */
     IconEditor editor;
     /** All the icons, to choose one to draw. */
@@ -429,7 +439,27 @@ final class StudioUi {
         }, null, then);
     }
 
+    java.io.File file(Extras.Kind k) throws Exception {
+        return host.file(k);
+    }
+
+    void play(Feel.Use u) {
+        host.play(u);
+    }
+
+    /** A sound or letters from a file: looked through, kept, and handed over by the name it got. */
+    void extra(java.util.concurrent.Callable<java.io.File> from, Extras.Kind k, Consumer<String> then) {
+        fetch(() -> {
+            java.io.File f = from.call();
+            return f == null ? null : Extras.add(k, f);
+        }, null, then, "Kan ikke læse filen.");
+    }
+
     private void fetch(java.util.concurrent.Callable<Film> from, String none, Consumer<Film> then) {
+        fetch(from, none, then, "Kan ikke læse billedet.");
+    }
+
+    private <T> void fetch(java.util.concurrent.Callable<T> from, String none, Consumer<T> then, String wrong) {
         stopTyping(true);
         if (fetching) {
             return;
@@ -439,7 +469,7 @@ final class StudioUi {
         IconEditor drawing = editor;
         Thread t = new Thread(() -> {
             try {
-                Film f = from.call();
+                T f = from.call();
                 inbox.add(() -> {
                     if (f == null) {
                         say(none);
@@ -450,7 +480,7 @@ final class StudioUi {
             } catch (Throwable e) { // also when there is no memory for it
                 System.err.println("[Theme Studio] Picture not read: " + e);
                 String why = e.getMessage();
-                inbox.add(() -> say("Filen er for stor.".equals(why) || e instanceof OutOfMemoryError ? "Filen er for stor." : "Kan ikke læse billedet."));
+                inbox.add(() -> say("Filen er for stor.".equals(why) || e instanceof OutOfMemoryError ? "Filen er for stor." : e instanceof ThemeFile.Bad ? why : wrong));
             } finally {
                 fetching = false;
             }
@@ -480,6 +510,10 @@ final class StudioUi {
                 editor.photo(f.frames[0]);
             } else if (gamePage()) {
                 if (!game.pasted(surface, f)) {
+                    say("Vælg først noget, der kan have et billede.");
+                }
+            } else if (feelPage()) {
+                if (!feel.pasted(surface, f)) {
                     say("Vælg først noget, der kan have et billede.");
                 }
             } else if (surface == Surface.SKY) {
@@ -590,6 +624,11 @@ final class StudioUi {
     /** Whether it is one of those that are the game's own. */
     private boolean gamePage() {
         return surface.ordinal() >= Surface.BLOCKS.ordinal() && surface.ordinal() <= Surface.HAND.ordinal();
+    }
+
+    /** Or one of those of how it feels. */
+    private boolean feelPage() {
+        return surface.ordinal() >= Surface.FONT.ordinal() && surface.ordinal() <= Surface.FALLS.ordinal();
     }
 
     long time() {
@@ -1157,6 +1196,15 @@ final class StudioUi {
                 outside(v);
             } else if (surface == Surface.WORLD) {
                 world(v);
+            } else if (feelPage()) {
+                view = v;
+                seen = Collections.emptyList();
+                c.rect(v.x, v.y, v.w, v.h, behind());
+                c.clip(v.x, v.y, v.w, v.h);
+                clip = v;
+                work.during(() -> feel.draw(c, surface, v));
+                clip = new Box(0, 0, w, h);
+                c.unclip();
             } else if (gamePage()) {
                 view = v;
                 seen = Collections.emptyList();
@@ -1527,9 +1575,9 @@ final class StudioUi {
         if (surface == Surface.HAND) {
             return;
         }
-        Box in = titled(surface == Surface.BLOCKS ? "Skiftet" : "Dele", b, title);
+        Box in = titled(feelPage() ? feel.title(surface) : surface == Surface.BLOCKS ? "Skiftet" : "Dele", b, title);
         begin("game-" + surface.id, in);
-        game.list(surface, (name, here, changed, choose) -> {
+        GamePage.Row row = (name, here, changed, choose) -> {
             Box at = new Box(in.x, py - 2, in.w, 12);
             if (here) {
                 c.rect(in.x, py - 1, 2, 10, accent());
@@ -1542,7 +1590,12 @@ final class StudioUi {
                 tab = 2;
             });
             py += 12;
-        });
+        };
+        if (feelPage()) {
+            feel.list(surface, row);
+        } else {
+            game.list(surface, row);
+        }
         end("game-" + surface.id, in);
     }
 
@@ -1857,7 +1910,7 @@ final class StudioUi {
         back(b.x, b.y, b.w, b.h);
         c.rect(b.x, b.y, b.w, 1, line());
         int y = b.y + 5, x = b.x + b.w - 8;
-        String told = fetching ? "Henter billedet." : packing ? "Gemmer filen." : note();
+        String told = fetching ? feelPage() ? "Henter filen." : "Henter billedet." : packing ? "Gemmer filen." : note();
         if (editor != null) {
             int[] at = editor.cell(mx, my);
             c.text(cut(Lang.t(told != null ? told : "Hver streg gemmes med det samme."), b.w - 60), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
@@ -1877,8 +1930,8 @@ final class StudioUi {
             c.text(cut(Lang.t(told != null ? told : "Klik på det, du vil rette. Træk for at dreje."), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
             return;
         }
-        if (gamePage()) {
-            c.text(cut(Lang.t(told != null ? told : game.hint(surface)), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
+        if (gamePage() || feelPage()) {
+            c.text(cut(Lang.t(told != null ? told : feelPage() ? feel.hint(surface) : game.hint(surface)), b.w - 16), b.x + 8, y, told != null ? text() : ThemeKey.TEXT_FAINT.get());
             return;
         }
         String much = Math.round(zoom.k * 100) + "%";
@@ -1953,7 +2006,7 @@ final class StudioUi {
             worldList(b, title);
             return;
         }
-        if (gamePage()) {
+        if (gamePage() || feelPage()) {
             gameList(b, title);
             return;
         }
@@ -2287,6 +2340,10 @@ final class StudioUi {
             game.settings(surface);
             return;
         }
+        if (feelPage()) {
+            feel.settings(surface);
+            return;
+        }
         heading(StudioNames.of(surface));
         List<Size> sizes = StudioNames.sizes(surface);
         if (!all) {
@@ -2403,7 +2460,7 @@ final class StudioUi {
         tab = 2;
     }
 
-    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel", "Verden", "Minecraft"};
+    private static final String[] PIECES = {"Farver", "Pladser og tekst", "Ikoner", "Billeder", "Himmel", "Verden", "Minecraft", "Skrift", "Lyde", "Bevægelse"};
 
     private boolean has(ThemeFile.Piece p) {
         switch (p) {
@@ -2413,6 +2470,9 @@ final class StudioUi {
             case ICONS: return !work.icons.isEmpty();
             case SKY: return !work.sky.isPlain();
             case GAME: return !work.game.isPlain();
+            case FONT: return work.feel.ownFont();
+            case SOUNDS: return work.feel.ownSounds();
+            case MOVES: return work.feel.ownMoves() || work.feel.ownFalls();
             default: return !work.layout.images().isEmpty();
         }
     }
@@ -2443,6 +2503,10 @@ final class StudioUi {
                     shared = null;
                 }, () -> { });
             }
+        }
+        if (work.feel.font == Feel.Font.OWN && !without.contains(ThemeFile.Piece.FONT)) {
+            small("Din skrift følger med.");
+            small("Må den deles videre?");
         }
         gap(4);
         if (some) {

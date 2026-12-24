@@ -472,7 +472,9 @@ public class AutoMine {
             dropSince = 0;
             switchOff(mc);
             Toasts.say("§cAuto Mine: tasken er fuld, og skraldet kan ikke smides ud - slukket.");
+            if (!SoundGl.play(Feel.Use.ALARM, 1f, 1f)) {
             mc.thePlayer.playSound("random.orb", 1f, 1f);
+        }
         }
     }
 
@@ -2172,7 +2174,9 @@ public class AutoMine {
         switchOff(mc);
         Toasts.say("§cAuto Mine: " + what + " - slukket.");
         Toasts.say("§c[Auto Mine] " + why);
-        mc.thePlayer.playSound("random.orb", 1f, 1f);
+        if (!SoundGl.play(Feel.Use.ALARM, 1f, 1f)) {
+            mc.thePlayer.playSound("random.orb", 1f, 1f);
+        }
     }
 
     private void switchOff(Minecraft mc) {
@@ -2315,7 +2319,9 @@ public class AutoMine {
         }
         switchOff(mc);
         Toasts.say("§eAuto Mine: tasken er fuld af jern - slukket.");
-        mc.thePlayer.playSound("random.orb", 1f, 1f);
+        if (!SoundGl.play(Feel.Use.ALARM, 1f, 1f)) {
+            mc.thePlayer.playSound("random.orb", 1f, 1f);
+        }
     }
 
     /** Why the server is to be left, until that has been done. */
@@ -3521,7 +3527,9 @@ public class AutoMine {
                 } else if (now - lastStaffAlertTime > 10000) {
                     lastStaffAlertTime = now;
                     Toasts.say("§c[Auto Mine] Staff tæt på: " + displayName);
-                    mc.thePlayer.playSound("note.pling", 1.0f, 1.5f);
+                    if (!SoundGl.play(Feel.Use.ALARM, 1f, 1.5f)) {
+                        mc.thePlayer.playSound("note.pling", 1.0f, 1.5f);
+                    }
                 }
             }
         }

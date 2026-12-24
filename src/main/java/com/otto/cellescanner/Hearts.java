@@ -184,7 +184,7 @@ final class Hearts {
         int rows = compact ? 1 : (hearts.length + ROW - 1) / ROW;
         int perRow = compact ? 1 : Math.min(ROW, hearts.length);
         String text = number || compact ? amount(hp + absorb) : null;
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
         int textW = text == null ? 0 : fr.getStringWidth(text) + 2;
         int width = perRow * 8 + 1 + textW;
 

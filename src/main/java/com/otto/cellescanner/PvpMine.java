@@ -147,7 +147,7 @@ public class PvpMine {
         if (mc.thePlayer == null) {
             return;
         }
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = FontGl.now();
 
         long live = liveRemainingSeconds();
         String timer = Lang.t(live >= 0 ? EnumChatFormatting.GRAY + "Drop om: " + EnumChatFormatting.WHITE + fmt(live)
