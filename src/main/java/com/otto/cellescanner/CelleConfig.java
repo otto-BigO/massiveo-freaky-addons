@@ -203,6 +203,12 @@ public class CelleConfig {
     // and no wait-until-facing walk gate. Faster, but looks robotic.
     public boolean autoMineCrazy = false;
 
+    // Humanized mode: use sampled turn episodes from Otto's recording to match
+    // human mining behavior (median yaw change 10.9° vs bot 4.1°).
+    public boolean autoMineHumanized = false;
+    /** Right up against the block, sneaking, so what drops is picked up. */
+    public boolean autoMineClose = false;
+
     // Auto Mine tunables (GUI: Auto Mine -> Indstillinger -> Finjustering).
     // How close (blocks) the bot walks to a block before it stops and mines it.
     public double autoMineApproachDist = 2.7;
@@ -378,6 +384,8 @@ public class CelleConfig {
     public int aimAssistCps = 12;
     /** A short let-go of W after a hit, so the next hit has sprint knockback again. */
     public boolean aimAssistWTap = false;
+    /** 1.8.9 block-hit: a short block with the sword after each hit that counts. */
+    public boolean aimAssistBlockHit = false;
     /** Locks on to somebody behind a wall too, not only who can be seen. */
     public boolean aimAssistThroughWalls = false;
     /** How who it is locked on to is shown: 0 not, 1 figure, 2 outline, 3 pulsing outline. */
@@ -821,6 +829,8 @@ public class CelleConfig {
                 this.autoMineCollectDrops = loaded.autoMineCollectDrops != null ? loaded.autoMineCollectDrops : Boolean.TRUE;
                 this.autoMineLeaveCommand = (loaded.autoMineLeaveCommand != null && !loaded.autoMineLeaveCommand.isEmpty()) ? loaded.autoMineLeaveCommand : "/spawn";
                 this.autoMineHumanizedDelays = loaded.autoMineHumanizedDelays != null ? loaded.autoMineHumanizedDelays : Boolean.TRUE;
+                this.autoMineHumanized = loaded.autoMineHumanized;
+                this.autoMineClose = loaded.autoMineClose;
                 this.autoMineAimJitter = loaded.autoMineAimJitter != null ? loaded.autoMineAimJitter : Boolean.TRUE;
                 this.autoMineStaffAlert = loaded.autoMineStaffAlert != null ? loaded.autoMineStaffAlert : Boolean.TRUE;
                 this.autoMineStaffDisconnect = loaded.autoMineStaffDisconnect != null ? loaded.autoMineStaffDisconnect : Boolean.FALSE;
@@ -927,6 +937,7 @@ public class CelleConfig {
                 this.aimAssistClicks = loaded.aimAssistClicks;
                 this.aimAssistCps = clamp(loaded.aimAssistCps == 0 ? 12 : loaded.aimAssistCps, 6, 16);
                 this.aimAssistWTap = loaded.aimAssistWTap;
+                this.aimAssistBlockHit = loaded.aimAssistBlockHit;
                 this.aimAssistThroughWalls = loaded.aimAssistThroughWalls;
                 this.aimAssistMark = clamp(loaded.aimAssistMark, 0, 3);
                 this.aimAssistRing = loaded.aimAssistRing;
