@@ -390,3 +390,9 @@ tone:mob.chicken.plop = Høne = Hen
 tone:mob.villager.yes = Landsbyboer = Villager
 tone:mob.endermen.portal = Enderman = Enderman
 tone:mob.wolf.bark = Ulv = Wolf
+preset:standard = Standard = Standard
+preset:nat = Nat = Night
+preset:papir = Papir = Paper
+preset:sakura = Sakura = Sakura
+preset:is = Is = Ice
+preset:neon = Neon = Neon

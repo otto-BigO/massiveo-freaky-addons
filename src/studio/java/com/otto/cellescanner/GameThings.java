@@ -140,6 +140,14 @@ final class GameThings {
                 : keys(BlocksGl.sides(mc.getBlockRendererDispatcher().getModelFromBlockState(is, mc.theWorld, hit.getBlockPos()), hit.sideHit));
     }
 
+    /** Whether there is nothing there but the sky. */
+    static boolean sky(int x, int y) {
+        MovingObjectPosition hit = hit(x, y);
+        Entity eye = Minecraft.getMinecraft().getRenderViewEntity();
+        // One that hits nothing ends far out, and what is under the eye out there is ground too far away to be seen.
+        return hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.MISS && hit.hitVec.yCoord > eye.posY + eye.getEyeHeight();
+    }
+
     /** @param x and y in pixels on the monitor, from the bottom */
     private static MovingObjectPosition hit(int x, int y) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -159,7 +167,9 @@ final class GameThings {
             ends[n] = new Vec3(out.get(0) + eye.posX, out.get(1) + eye.posY, out.get(2) + eye.posZ);
         }
         Vec3 way = ends[1].subtract(ends[0]).normalize();
-        return mc.theWorld.rayTraceBlocks(ends[0], ends[0].addVector(way.xCoord * 100, way.yCoord * 100, way.zCoord * 100), true, false, false);
+        Vec3 far = ends[0].addVector(way.xCoord * 100, way.yCoord * 100, way.zCoord * 100);
+        MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(ends[0], far, true, false, false);
+        return hit != null ? hit : new MovingObjectPosition(MovingObjectPosition.MovingObjectType.MISS, far, null, null);
     }
 
     private static Img look(ItemStack s, Set<String> had) throws Exception {

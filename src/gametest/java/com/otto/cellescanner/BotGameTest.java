@@ -136,6 +136,9 @@ public class BotGameTest {
             scenarios.add(new OwnWorld());
             scenarios.add(new OwnGame());
             scenarios.add(new OwnFeel());
+            scenarios.add(new OwnView());
+            scenarios.add(new OwnPoint());
+            scenarios.add(new OwnStart());
             scenarios.add(new Studio());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
@@ -4028,6 +4031,334 @@ public class BotGameTest {
                 timing = on;
             } else if (in == 4) {
                 timing = -1;
+            }
+            return null;
+        }
+    }
+
+    /** The six to start from, each put on in the game: the menu, and then the screen. */
+    public static final class OwnStart extends Scenario {
+        private final List<String> made = new ArrayList<String>();
+        private String was;
+        private boolean risk;
+
+        String name() {
+            return "full: own start";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        int timeout() {
+            return 700;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 38, 90, -692, 54, 110, -676, air());
+            fill(ws, 38, 90, -692, 54, 90, -676, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            was = ThemeStore.current();
+            risk = MassiveOsFreakyAddons.config.riskSeen;
+            MassiveOsFreakyAddons.config.riskSeen = true;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.displayGuiScreen(null);
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            ThemeStore.use(was);
+            for (String id : made) {
+                ThemeStore.remove(id);
+            }
+        }
+
+        private static final class WithStudio {
+            static int many() {
+                return Presets.values().length;
+            }
+
+            static String make(int i) {
+                Presets p = Presets.values()[i];
+                ThemeStore.make(p.title(), p.theme());
+                return p.name().toLowerCase(java.util.Locale.ROOT);
+            }
+        }
+
+        private String name;
+
+        String tick(Minecraft mc, int t) {
+            if (StudioAddon.open == null) {
+                return "PASS  they are in the Studio";
+            }
+            int i = (t - 1) / 60, in = (t - 1) % 60;
+            if (i == WithStudio.many()) {
+                int error = org.lwjgl.opengl.GL11.glGetError();
+                return error != 0 ? "FAIL  GL error " + error : "PASS  " + i + " themes put on";
+            }
+            if (in == 0) {
+                name = WithStudio.make(i);
+                made.add(ThemeStore.current());
+                mc.thePlayer.rotationPitch = -5;
+                mc.displayGuiScreen(new GuiHub("Auto Mine"));
+            } else if (in == 30) {
+                shot(mc, "menu");
+                mc.displayGuiScreen(null);
+                Toasts.show("Auto Mine", "Slukket.");
+            } else if (in == 55) {
+                shot(mc, "spil");
+            }
+            return null;
+        }
+
+        private void shot(Minecraft mc, String what) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "start-" + name + "-" + what + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+    }
+
+    /** Clicks things in the game itself, and looks at what the Studio opens on. */
+    public static final class OwnPoint extends Scenario {
+        private String was;
+        private boolean enabled, risk;
+
+        String name() {
+            return "full: own point";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        int timeout() {
+            return 600;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 38, 90, -692, 54, 110, -676, air());
+            fill(ws, 38, 90, -692, 54, 90, -676, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            was = ThemeStore.current();
+            enabled = MassiveOsFreakyAddons.config.enabled;
+            risk = MassiveOsFreakyAddons.config.riskSeen;
+            MassiveOsFreakyAddons.config.enabled = MassiveOsFreakyAddons.config.riskSeen = true;
+            ThemeStore.use(ThemeStore.STANDARD);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.displayGuiScreen(null);
+            MassiveOsFreakyAddons.config.enabled = enabled;
+            MassiveOsFreakyAddons.config.riskSeen = risk;
+            ThemeStore.use(was);
+        }
+
+        private static final class WithStudio {
+            /** Clicks in the middle of this, and says what is wrong with where that led. */
+            static String click(Minecraft mc, Part p) {
+                for (int y = 0; y < mc.currentScreen.height; y++) {
+                    for (int x = 0; x < mc.currentScreen.width; x++) {
+                        PointMode.Target t = PointMode.drawn(x, y);
+                        if (t != null && t.part == p) {
+                            HudSpots.Spot s = p == Part.CELLE_TITLE ? HudSpots.at(x, y) : null;
+                            return p == Part.CELLE_TITLE && (s == null || !s.name.equals("Celle Scanner")) ? "the box is not where it is drawn"
+                                    : click(mc, x + t.at.w / 2, y + t.at.h / 2, p.surface, p, null);
+                        }
+                    }
+                }
+                return p + " is not there";
+            }
+
+            static String click(Minecraft mc, int x, int y, Surface on, Part p, String key) {
+                try {
+                    if (mc.currentScreen instanceof PointMode) {
+                        ((PointMode) mc.currentScreen).mouseClicked(x, y, 0);
+                    } else {
+                        ((PointMode.Menu) mc.currentScreen).mouseClicked(x, y, 0);
+                    }
+                } catch (java.io.IOException e) {
+                    return e.toString();
+                }
+                StudioUi ui = GuiStudio.ui();
+                return !(mc.currentScreen instanceof GuiStudio) ? "nothing opened at " + x + ", " + y + " for " + on
+                        : Sheet.watch != null ? "it still listens"
+                        : ui.surface != on ? "on " + ui.surface + " and not " + on
+                        : p != null && (ui.picked == null || ui.picked.part != p) ? "not on " + p
+                        : key != null && !key.equals(on == Surface.BLOCKS ? ui.game.block : ui.game.slot.key) ? "not on " + key : null;
+            }
+
+            static void menu(Minecraft mc) {
+                mc.displayGuiScreen(new PointMode.Menu());
+            }
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (StudioAddon.open == null) {
+                return StudioAddon.point == null ? "PASS  nothing to point with without the Studio" : "FAIL  half a Studio";
+            }
+            int step = (t - 1) / 20, in = (t - 1) % 20, w = mc.currentScreen == null ? 0 : mc.currentScreen.width, h = mc.currentScreen == null ? 0 : mc.currentScreen.height;
+            String[] names = {"boble", "celle", "hjerte", "blok", "himmel", "menu", "valgt"};
+            if (step == names.length) {
+                int error = org.lwjgl.opengl.GL11.glGetError();
+                return error != 0 ? "FAIL  GL error " + error : "PASS  a bubble, a box, a heart, a block, the sky and the menu";
+            }
+            if (in == 0) {
+                mc.thePlayer.rotationPitch = step == 3 ? 50 : step == 4 ? -60 : 10;
+                if (step == 5) {
+                    GuiHub.ui().open("Udseende", null);
+                    WithStudio.menu(mc);
+                } else if (step < 5) {
+                    StudioAddon.point.run();
+                }
+            } else if (in == 16) {
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "point-" + names[step] + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            } else if (in == 17) {
+                String wrong = step == 0 ? WithStudio.click(mc, Part.BUBBLE_TITLE) : step == 1 ? WithStudio.click(mc, Part.CELLE_TITLE)
+                        : step == 2 ? WithStudio.click(mc, w / 2 - 60, h - 35, Surface.PLAYING, null, "gui/heart")
+                        : step == 3 ? WithStudio.click(mc, w / 2 + 30, h / 2 + 20, Surface.BLOCKS, null, "blocks/stone")
+                        : step == 4 ? WithStudio.click(mc, w / 2 + 30, h / 2 + 20, Surface.SKY, null, null)
+                        : step == 5 ? WithStudio.click(mc, Part.ROW_NAME) : null;
+                if (wrong != null) {
+                    return "FAIL  " + names[step] + ": " + wrong;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** The small world, the sky and the block in the Studio while they are turned: what they look like, and how many pictures a second. */
+    public static final class OwnView extends Scenario {
+        private final StringBuilder said = new StringBuilder();
+        private String was;
+        private int limit, frames;
+        private boolean motion, vsync, turning;
+        private long began;
+        private double worst;
+
+        String name() {
+            return "full: own view";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        int timeout() {
+            return 600;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 38, 90, -692, 54, 99, -676, air());
+            fill(ws, 38, 90, -692, 54, 90, -676, stone());
+            place(mp, 45.5, 91, -686.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            was = ThemeStore.current();
+            limit = mc.gameSettings.limitFramerate;
+            vsync = mc.gameSettings.enableVsync;
+            motion = MassiveOsFreakyAddons.config.hubMotion;
+            mc.gameSettings.limitFramerate = 260;
+            mc.gameSettings.enableVsync = false;
+            org.lwjgl.opengl.Display.setVSyncEnabled(false);
+            MassiveOsFreakyAddons.config.hubMotion = true;
+            ThemeStore.use(ThemeStore.STANDARD);
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.displayGuiScreen(null);
+            mc.gameSettings.limitFramerate = limit;
+            mc.gameSettings.enableVsync = vsync;
+            org.lwjgl.opengl.Display.setVSyncEnabled(vsync);
+            MassiveOsFreakyAddons.config.hubMotion = motion;
+            ThemeStore.use(was);
+        }
+
+        @SubscribeEvent
+        public void frame(TickEvent.RenderTickEvent e) {
+            if (e.phase == TickEvent.Phase.START && turning) {
+                WithStudio.turn(3f);
+                frames++;
+            }
+        }
+
+        private static void shot(String name) {
+            Minecraft mc = Minecraft.getMinecraft();
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "view-" + name + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        /** On its own, since none of what it names is there without the addon. */
+        private static final class WithStudio {
+            static void show(int page) {
+                if (page == 0) {
+                    GuiStudio.open();
+                }
+                GuiStudio.ui().pick(null);
+                Surface s = page == 1 ? Surface.SKY : page == 2 ? Surface.BLOCKS : Surface.WORLD;
+                GuiStudio.ui().go(s);
+                if (page == 2) {
+                    GuiStudio.ui().game.choose("blocks/furnace_front_off");
+                }
+                GuiStudio.ui().world.choose(page == 3 ? Mark.ROUTE_WALK : null);
+            }
+
+            static void turn(float much) {
+                StudioUi ui = GuiStudio.ui();
+                for (Turn t : new Turn[] {ui.world.turn, ui.sky.turn, ui.game.turn}) {
+                    t.to(t.yaw + much, t.pitch);
+                }
+            }
+        }
+
+        private double alone(Minecraft mc) {
+            mc.entityRenderer.setupOverlayRendering();
+            long at = 0;
+            for (int i = 0; i < 130; i++) {
+                if (i == 30) {
+                    org.lwjgl.opengl.GL11.glFinish();
+                    at = System.nanoTime();
+                }
+                WithStudio.turn(1f);
+                mc.currentScreen.drawScreen(0, 0, 1f);
+            }
+            org.lwjgl.opengl.GL11.glFinish();
+            return (System.nanoTime() - at) / 1e8;
+        }
+
+        String tick(Minecraft mc, int t) {
+            if (StudioAddon.open == null) {
+                return "PASS  nothing to look at without the Studio";
+            }
+            String[] pages = {"verden", "himmel", "blok", "valgt"};
+            int page = (t - 1) / 60, in = (t - 1) % 60;
+            if (page == pages.length) {
+                int error = org.lwjgl.opengl.GL11.glGetError();
+                return error != 0 ? "FAIL  GL error " + error : worst > 8 ? "FAIL  slow: " + said : "PASS  " + mc.displayWidth + "x" + mc.displayHeight + said;
+            }
+            if (in == 0) {
+                WithStudio.show(page);
+            } else if (in == 14) {
+                shot(pages[page]);
+            } else if (in == 15) {
+                double ms = alone(mc);
+                worst = Math.max(worst, ms);
+                said.append(String.format(java.util.Locale.ROOT, "  %s: %.2f ms", pages[page], ms));
+            } else if (in == 18) {
+                frames = 0;
+                began = System.nanoTime();
+                turning = true;
+            } else if (in == 58) {
+                turning = false;
+                said.append(", ").append(Math.round(frames / ((System.nanoTime() - began) / 1e9))).append(" fps");
+                shot(pages[page] + "-drejet");
             }
             return null;
         }

@@ -211,6 +211,10 @@ final class IconEditor {
         }
         live = from.clone();
         ui.hold(new StudioUi.Hold() {
+            {
+                smooth = false; // a stroke goes through every place the mouse has been, in that order
+            }
+
             int[] last = at;
 
             @Override
@@ -239,13 +243,18 @@ final class IconEditor {
         ui.drag(mx, my, false);
     }
 
+    /** One step back. */
+    void up() {
+        if (starting && (game || own() || !id.startsWith(OWN))) {
+            starting = false;
+        } else {
+            ui.edit(null);
+        }
+    }
+
     boolean key(char ch, int key, boolean ctrl) {
         if (key == Keyboard.KEY_ESCAPE) {
-            if (starting && (game || own())) {
-                starting = false;
-            } else {
-                ui.edit(null);
-            }
+            up();
             return true;
         }
         if (ctrl) {
@@ -410,8 +419,6 @@ final class IconEditor {
                 frame = 0;
             });
         }
-        ui.gap(3);
-        ui.wide("Færdig", () -> ui.edit(null));
     }
 
     private void simple(Icon icon) {
@@ -433,8 +440,6 @@ final class IconEditor {
                 ui.save();
             });
         }
-        ui.gap(3);
-        ui.wide("Færdig", () -> ui.edit(null));
     }
 
     /** What to start from: one of ours, a thing from the game, or a photo. */
@@ -450,13 +455,6 @@ final class IconEditor {
         ui.search("things", search, s -> search = s);
         List<StudioUi.Thing> found = ui.things(search);
         ui.things(found, t -> start(game ? square(t.look, Math.min(64, t.look.w)) : from(t.look, 16)));
-        ui.gap(4);
-        ui.wide("Fortryd", () -> {
-            starting = false;
-            if (!ui.theme().icons.containsKey(id) && id.startsWith(OWN)) {
-                ui.edit(null);
-            }
-        });
     }
 
     void start(Icon i) {

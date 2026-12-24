@@ -31,7 +31,8 @@ final class GamePage {
     Game.Slot slot = Game.Slot.HOTBAR;
     /** One of the sets, or "skin" or "cape". */
     String worn = "diamond-4";
-    private float yaw = 35f, pitch = 28f;
+    final Turn turn = new Turn(35f, 28f, 80f);
+    private boolean turning;
     private boolean behind;
     private final CubeView cube = new CubeView();
     /** Where everything is on the canvas, to be clicked. */
@@ -168,6 +169,13 @@ final class GamePage {
         }
     }
 
+    /** On this part of the game's own screen. */
+    void part(String key) {
+        for (Game.Slot s : Game.Slot.values()) {
+            slot = s.key.equals(key) ? s : slot;
+        }
+    }
+
     void choose(String key) {
         block = key;
         if (key != null && !sides.contains(key)) {
@@ -180,6 +188,11 @@ final class GamePage {
                 }
             }
         }
+    }
+
+    /** The way back to all the blocks. */
+    Runnable up() {
+        return block == null ? null : () -> choose(null);
     }
 
     // ---- the canvas
@@ -229,8 +242,13 @@ final class GamePage {
                 Img one = look(of[n]);
                 faces[n] = one == null ? i : one;
             }
-            Img seen = cube.get(faces, Math.min(300, side * (ui.busy() ? 1 : 2)), yaw, pitch);
-            c.image(seen, 0, 0, seen.w, seen.h, left.x, left.y, left.w, left.h, -1);
+            turn.step(ui.clock(), turning, ui.soft());
+            if (ui.scene() != null) {
+                ui.scene().cube(left, faces, turn.atYaw, turn.atPitch, ui.behind());
+            } else {
+                Img seen = cube.get(faces, Math.min(300, side * 2), turn.atYaw, turn.atPitch);
+                c.image(seen, 0, 0, seen.w, seen.h, left.x, left.y, left.w, left.h, -1);
+            }
             int each = side / 3;
             for (int n = 0; n < 9; n++) { // a wall of it, since that is how most are seen
                 c.image(i, 0, 0, i.w, i.h, right.x + n % 3 * each, right.y + n / 3 * each, each, each, -1);
@@ -245,12 +263,17 @@ final class GamePage {
     }
 
     private StudioUi.Hold around(int x, int y) {
-        float yaw0 = yaw, pitch0 = pitch;
+        float yaw0 = turn.atYaw, pitch0 = turn.atPitch;
+        turning = true;
         return new StudioUi.Hold() {
             @Override
             void move(int mx, int my) {
-                yaw = ((yaw0 - (mx - x)) % 360f + 360f) % 360f;
-                pitch = Math.max(-80f, Math.min(80f, pitch0 + (my - y)));
+                turn.to(yaw0 - (mx - x), pitch0 + (my - y));
+            }
+
+            @Override
+            void drop() {
+                turning = false;
             }
         };
     }
@@ -334,7 +357,8 @@ final class GamePage {
             Sheet.frame(c, over.x - 1, over.y - 1, over.w + 2, over.h + 2, text());
         }
         if (here != null) {
-            Sheet.frame(c, here.x - 1, here.y - 1, here.w + 2, here.h + 2, 0xFF000000 | ThemeKey.ACCENT.get());
+            Sheet.frame(c, here.x - 2, here.y - 2, here.w + 4, here.h + 4, 0x90000000);
+            Sheet.frame(c, here.x - 1, here.y - 1, here.w + 2, here.h + 2, text());
         }
     }
 
@@ -659,8 +683,7 @@ final class GamePage {
             ui.small("Skarpe blokke, 3 sek.");
         }
         if (block != null) {
-            ui.wide("Vis alle", () -> choose(null));
-            if (block != null && sides.size() > 1) {
+            if (sides.size() > 1) {
                 for (String s : new ArrayList<String>(sides)) {
                     ui.line(name(s), s.equals(block), () -> block = s);
                 }

@@ -270,6 +270,15 @@ public class StudioTest {
     /** What the plan asks for: the title in a bubble is moved and given a colour, with nothing but the mouse. */
     private static void bubble() throws Exception {
         fresh();
+        Bubbles up = new Bubbles();
+        long real = 1798077600000L; // as large as the clock is in the game
+        up.show("Auto Mine", "Slukket.", false, real);
+        look = new Look(w, h);
+        up.draw(look, w, h, h, real + 100);
+        for (int ms = 200; ms < 12000; ms += 100) {
+            up.draw(look, w, h, h, real + ms);
+        }
+        check(up.isEmpty(), "a bubble that has gone takes up no room");
         int[] t = titleAt();
         check(ThemeStore.current().equals(ThemeStore.STANDARD), "opening the Studio changes nothing");
         ui.click(t[0], t[1], false);
@@ -483,7 +492,11 @@ public class StudioTest {
         drag(a[0] + 2, a[1] + 3, 0, 40, false);
         check(!ui.theme().isStandard(), "a layer can be dragged in the list");
         press("Fortryd");
-        ui.click(LEFT_EYE, look.at.get(look.words.indexOf("Titel"))[1] + 3, false); // the first is in the list
+        int row = 0; // the one in the list, and not what is said over the canvas or on the right
+        while (!look.words.get(row).equals("Titel") || look.at.get(row)[0] > LEFT_EYE) {
+            row++;
+        }
+        ui.click(LEFT_EYE, look.at.get(row)[1] + 3, false);
         frame(0, 0);
         check(!ui.theme().layout.get(Part.BUBBLE_TITLE).shown, "the eye hides");
     }
@@ -494,6 +507,23 @@ public class StudioTest {
         fresh();
         press("Standard");
         press("Nyt tema");
+        picture("5-start-fra", 0, 0);
+        for (int en = 0; en < 2; en++) {
+            MassiveOsFreakyAddons.config.language = en == 0 ? "da" : "en";
+            frame(0, 0);
+            press(Lang.t("Sådan gør du"));
+            picture("6-guide-" + (en == 0 ? "da" : "en"), 0, 0);
+            for (String said : look.words) {
+                check2(!said.endsWith("..."), said);
+            }
+            ui.key((char) 27, Keyboard.KEY_ESCAPE, false, false, null);
+            frame(0, 0);
+        }
+        MassiveOsFreakyAddons.config.language = "da";
+        frame(0, 0);
+        int[] tile = look.at.get(look.words.indexOf("Standard"));
+        ui.click(tile[0] + 2, tile[1] - 10, false);
+        frame(0, 0);
         for (int i = 0; i < 20; i++) {
             ui.key((char) 8, Keyboard.KEY_BACK, false, false, null);
         }
@@ -521,11 +551,77 @@ public class StudioTest {
         check(closed == 1 && tried == 1, "the way out, and the way to try it");
     }
 
+    private static void check2(boolean ok, String what) {
+        if (!ok) {
+            throw new AssertionError(what);
+        }
+    }
+
+    /** The six that come with it: they can be read, they are whole, and no two are alike. */
+    private static void presets() throws Exception {
+        fresh();
+        ThemeKey[] writing = {ThemeKey.TEXT, ThemeKey.TEXT_DIM, ThemeKey.TEXT_LIST, ThemeKey.TEXT_ITEM, ThemeKey.TEXT_FAINT, ThemeKey.ACCENT, ThemeKey.WARN, ThemeKey.CARD_TEXT,
+                ThemeKey.CARD_DIM, ThemeKey.CARD_HEAD, ThemeKey.HUD_TEXT, ThemeKey.HUD_DIM, ThemeKey.ITEM_BEST, ThemeKey.ITEM_RARE, ThemeKey.ITEM_GOOD};
+        java.util.Set<String> layouts = new java.util.HashSet<String>();
+        for (Presets p : Presets.values()) {
+            Theme t = p.theme();
+            if (p == Presets.STANDARD) {
+                check(t.isStandard(), "the first is the standard look");
+                continue;
+            }
+            int window = t.get(ThemeKey.WINDOW);
+            for (ThemeKey k : writing) {
+                double c = Palette.contrast(t.get(k), window);
+                if (c < 4) {
+                    throw new AssertionError(p + ": " + k + " is hard to read: " + c);
+                }
+            }
+            for (ThemeKey k : new ThemeKey[] {ThemeKey.BUTTON, ThemeKey.BUTTON_HOVER, ThemeKey.FIELD}) {
+                if (Palette.contrast(t.get(ThemeKey.TEXT), t.get(k)) < 4.5) {
+                    throw new AssertionError(p + ": writing on " + k);
+                }
+            }
+            Img back = Pictures.get(t.layout.cover(Part.WINDOW_CARD).image).frames[0].sized(66, 38);
+            int bad = 0;
+            for (int px : back.argb) {
+                bad += Palette.contrast(t.get(ThemeKey.TEXT_DIM), px) < 3.5 ? 1 : 0;
+            }
+            if (bad > back.argb.length / 50) {
+                throw new AssertionError(p + ": writing cannot be read on " + bad + " places in the picture");
+            }
+            ThemeStore.make(p.title(), t);
+            ui.opened();
+            layouts.add(ui.theme().layout.toJson().toString());
+            if (!ThemeStore.now().sameLook(p.theme())) {
+                throw new AssertionError(p + " is not the same when it is made again");
+            }
+            for (Surface s : new Surface[] {Surface.WINDOW, Surface.BUBBLE, Surface.SCREEN, Surface.CARD, Surface.CELLE}) {
+                ui.go(s);
+                picture("tema-" + p.name().toLowerCase() + "-" + s.id, 0, 0);
+            }
+        }
+        ui.go(Surface.WINDOW);
+        ThemeStore.set(ThemeKey.TEXT, ThemeStore.now().get(ThemeKey.WINDOW));
+        ThemeStore.set(ThemeKey.TEXT_DIM, ThemeStore.now().get(ThemeKey.WINDOW));
+        ui.opened();
+        ui.go(Surface.WINDOW);
+        frame(0, 0);
+        check(look.words.contains("Teksten er svær at læse."), "it says so when the writing cannot be read");
+        press("Ret det");
+        frame(0, 0);
+        check(!look.words.contains("Teksten er svær at læse.") && Palette.contrast(ThemeStore.now().get(ThemeKey.TEXT), ThemeStore.now().get(ThemeKey.WINDOW)) >= 7,
+                "and one press puts it right");
+        check(layouts.size() == 5, "five more to start from, each with a layout of its own, and all of it can be read");
+        ThemeStore.reload();
+        check(ThemeStore.ids().size() == 6, "they are there after a restart");
+    }
+
     /** A theme that has gone completely wrong does not touch the Studio. */
     private static void standsAlone() throws Exception {
         fresh();
         ui.go(Surface.SCREEN);
         frame(0, 0);
+        frame(0, 0); // the list is where the chosen one can be seen
         int[] a = look.to.img.getRGB(0, 20, 121, h - 20, null, 0, 121);
         Theme bad = new Theme("Mit look");
         for (ThemeKey k : ThemeKey.values()) {
@@ -711,6 +807,7 @@ public class StudioTest {
             own();
             layers();
             themes();
+            presets();
             standsAlone();
             everyPart();
         }

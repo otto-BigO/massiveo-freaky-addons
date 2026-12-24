@@ -18,6 +18,10 @@ final class WorldPage {
 
     private final StudioUi ui;
     final WorldView view = new WorldView();
+    final Turn turn = new Turn(0f, 34f, 5f, 85f, 19.5f, 5f, 34f);
+    /** Finds what the mouse is on, where the graphics card draws the rest. Half as large is enough for that. */
+    private final WorldView finder = new WorldView();
+    private boolean turning;
     /** What is being changed, or null for all of it. */
     Mark chosen;
     /** What a new colour by name is for, or null. */
@@ -42,12 +46,32 @@ final class WorldPage {
         adding = null;
     }
 
+    /** The way back to all of it. */
+    Runnable up() {
+        return chosen == null && adding == null ? null : () -> choose(null);
+    }
+
     // ---- what is seen
 
-    /** @param quick while something is being dragged */
-    void draw(HubCanvas c, Box v, boolean quick, Mark over) {
-        Img i = view.get(ui.theme(), Math.max(1, v.w), Math.max(1, v.h), quick ? 1 : 2, chosen);
-        c.image(i, 0, 0, i.w, i.h, v.x, v.y, v.w, v.h, -1);
+    /** @param x where the mouse is, and y */
+    void draw(HubCanvas c, Box v, int x0, int y0) {
+        turn.step(ui.clock(), turning, ui.soft());
+        view.yaw = turn.atYaw;
+        view.pitch = turn.atPitch;
+        view.far = turn.atFar;
+        if (ui.scene() != null) {
+            ui.scene().world(v, view, ui.theme(), chosen);
+        } else {
+            Img i = view.get(ui.theme(), Math.max(1, v.w), Math.max(1, v.h), 2, chosen);
+            c.image(i, 0, 0, i.w, i.h, v.x, v.y, v.w, v.h, -1);
+        }
+        Mark over = !ui.busy() && turn.still() && v.has(x0, y0) ? at(v, x0, y0) : null;
+        if (over != null && over != chosen) {
+            around(c, v, over, 0x90FFFFFF);
+        }
+        if (chosen != null) {
+            around(c, v, chosen, -1);
+        }
         Marks m = marks();
         for (WorldView.Label l : view.labels) {
             float k = 0.7f * m.part(l.mark, Marks.N.WIDTH);
@@ -63,9 +87,30 @@ final class WorldPage {
             });
         }
         arrow(c, v);
-        Mark show = chosen != null ? chosen : over;
-        if (show != null) {
-            c.shadow(StudioNames.of(show), v.x + 8, v.y + 7, -1);
+        ui.chip(v, chosen == null ? null : StudioNames.of(chosen), over == null ? null : StudioNames.of(over));
+    }
+
+    /** Four corners round each of these, so there is no doubt which it is. */
+    private void around(HubCanvas c, Box v, Mark m, int argb) {
+        List<float[]> all = view.around(m);
+        for (WorldView.Label l : view.labels) {
+            if (l.mark == m) {
+                float wide = (m == Mark.HEARTS ? 74 : c.textWidth(l.text) + 4) * 0.35f * marks().part(m, Marks.N.WIDTH) / v.w;
+                all.add(new float[] {l.x - wide, l.y - 2f / v.h, l.x + wide, l.y + 6f / v.h});
+            }
+        }
+        if (m == Mark.PLAYER_ARROW) {
+            Box b = arrowBox(v);
+            all.add(new float[] {(b.x - v.x) / (float) v.w, (b.y - v.y) / (float) v.h, (b.x + b.w - v.x) / (float) v.w, (b.y + b.h - v.y) / (float) v.h});
+        }
+        for (float[] b : all) {
+            int x0 = v.x + Math.round(b[0] * v.w) - 3, y0 = v.y + Math.round(b[1] * v.h) - 3, x1 = v.x + Math.round(b[2] * v.w) + 3, y1 = v.y + Math.round(b[3] * v.h) + 3;
+            int a = Math.min(8, Math.max(3, Math.min(x1 - x0, y1 - y0) / 4));
+            for (int i = 0; i < 4; i++) {
+                boolean right = i % 2 == 1, low = i > 1;
+                c.rect(right ? x1 - a : x0, low ? y1 - 1 : y0, a, 1, argb);
+                c.rect(right ? x1 - 1 : x0, low ? y1 - a : y0 + 1, 1, a - 1, argb);
+            }
         }
     }
 
@@ -141,11 +186,16 @@ final class WorldPage {
                 return l.mark;
             }
         }
-        return view.at((x - v.x + 0.5) / v.w, (y - v.y + 0.5) / v.h);
+        finder.yaw = turn.atYaw;
+        finder.pitch = turn.atPitch;
+        finder.far = turn.atFar;
+        finder.find(ui.theme(), Math.max(1, v.w), Math.max(1, v.h));
+        return finder.at((x - v.x + 0.5) / v.w, (y - v.y + 0.5) / v.h);
     }
 
     StudioUi.Hold around(Box v, int x, int y) {
-        float yaw0 = view.yaw, pitch0 = view.pitch;
+        float yaw0 = turn.atYaw, pitch0 = turn.atPitch;
+        turning = true;
         return new StudioUi.Hold() {
             private boolean turned;
 
@@ -153,13 +203,13 @@ final class WorldPage {
             void move(int mx, int my) {
                 turned |= Math.abs(mx - x) + Math.abs(my - y) > 3;
                 if (turned) {
-                    view.yaw = ((yaw0 - (mx - x) * 0.6f) % 360f + 360f) % 360f;
-                    view.pitch = Math.max(5f, Math.min(85f, pitch0 + (my - y) * 0.5f));
+                    turn.to(yaw0 - (mx - x) * 0.6f, pitch0 + (my - y) * 0.5f);
                 }
             }
 
             @Override
             void drop() {
+                turning = false;
                 if (!turned) {
                     choose(at(v, x, y));
                     ui.settingsTab();
@@ -169,7 +219,7 @@ final class WorldPage {
     }
 
     void zoom(int n) {
-        view.far = Math.max(5f, Math.min(34f, view.far * (float) Math.pow(0.9, n)));
+        turn.zoom(n);
     }
 
     // ---- what can be changed
@@ -258,8 +308,6 @@ final class WorldPage {
     private void names() {
         Marks.Of of = adding;
         ui.heading(Lang.t(of == Marks.Of.PLAYER ? "En spiller" : of == Marks.Of.BLOCK ? "En blok" : "Et mob eller en ting"));
-        ui.wide("Tilbage", () -> adding = null);
-        ui.gap(3);
         ui.ask("world-name", Lang.t("Skriv navnet"), of == Marks.Of.PLAYER ? 16 : 60, s -> {
             if (!s.trim().isEmpty()) {
                 pick(Marks.id(of, of == Marks.Of.BLOCK && s.indexOf(':') < 0 ? "minecraft:" + s.trim().replace(' ', '_') : s));
@@ -287,7 +335,6 @@ final class WorldPage {
 
     private void one(Mark m) {
         ui.heading(StudioNames.of(m));
-        ui.wide("Vis alle", () -> choose(null));
         for (ThemeKey k : keys(m)) {
             ui.key(k);
         }

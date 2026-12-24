@@ -297,15 +297,13 @@ final class WorldTest {
         fresh();
         press("Verden");
         need(find("Samme farve til alle") != null && find("Klik på det, du vil rette. Træk for at dreje.") != null, "the page is there");
-        float yaw = StudioTest.ui.world.view.yaw;
+        float yaw = StudioTest.ui.world.turn.yaw;
         drag(260, 300, 60, 10, false);
-        need(StudioTest.ui.world.view.yaw != yaw && StudioTest.ui.world.chosen == null, "it turns, and nothing is chosen by that");
-        StudioTest.ui.world.view.yaw = 0;
-        StudioTest.ui.world.view.pitch = 34;
-        float far = StudioTest.ui.world.view.far;
+        need(StudioTest.ui.world.turn.yaw != yaw && StudioTest.ui.world.chosen == null, "it turns, and nothing is chosen by that");
+        float far = StudioTest.ui.world.turn.far;
         StudioTest.ui.wheel(260, 300, 1);
-        need(StudioTest.ui.world.view.far < far, "the wheel goes closer");
-        StudioTest.ui.world.view.far = far;
+        need(StudioTest.ui.world.turn.far < far, "the wheel goes closer");
+        StudioTest.ui.world.turn.set(0, 34, far);
         frame(0, 0);
         Set<Mark> clicked = new TreeSet<Mark>();
         for (int y = 40; y < 690; y += 6) {
@@ -316,7 +314,7 @@ final class WorldTest {
                     StudioTest.ui.release(x, y);
                     frame(0, 0);
                     need(StudioTest.ui.world.chosen == m, "clicked " + m + " at " + x + "," + y + " in " + StudioTest.ui.view.x + "," + StudioTest.ui.view.y + "," + StudioTest.ui.view.w + "," + StudioTest.ui.view.h + ", got " + StudioTest.ui.world.chosen);
-                    find("Vis alle");
+                    find("Tilbage");
                 }
             }
         }
@@ -325,6 +323,7 @@ final class WorldTest {
         need(clicked.size() > 28, "most can be clicked from where one starts, not " + not);
 
         StudioTest.ui.world.choose(null);
+        StudioTest.ui.wheel(40, 600, 40); // the list has followed along to the last one that was clicked
         frame(0, 0);
         press("Rute: Gå til celle");
         press("Hel");
@@ -345,7 +344,7 @@ final class WorldTest {
         press("Nulstil stilen");
         check(now().isPlain(), "a route changed, pasted on and put back");
 
-        press("Vis alle");
+        press("Tilbage");
         press("Klar");
         need(ThemeStore.now().get(ThemeKey.MINE_AREA) == MineOverlay.THEMES[1].area, "the next set of Auto Mine");
         press("+ En spiller");

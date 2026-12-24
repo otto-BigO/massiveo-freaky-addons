@@ -12,7 +12,8 @@ final class SkyView {
     static final String SUN = "sun", MOON = "moon", CLOUDS = "clouds";
     /** How far the clouds are from one side of the picture to the other, in blocks: the game's, and somebody's own. */
     static final float WIDE = 2048f, OWN_WIDE = 512f;
-    private static final float EYE = 72f, FAR = 160f;
+    static final float EYE = 72f;
+    private static final float FAR = 160f;
 
     private static final Map<String, Img> KEPT = new HashMap<String, Img>();
 

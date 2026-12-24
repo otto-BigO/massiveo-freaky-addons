@@ -25,7 +25,22 @@ final class WorldView implements Strokes.Sink {
         int colour, plate;
     }
 
+    /** Takes the pieces instead, when the graphics card draws them. */
+    interface Card {
+        int SOLID = 0, SHADE = 1, MARK = 2;
+
+        /** Whether it has kept what never changes. */
+        boolean still();
+
+        /** Four corners, x y z each. The arrays are used again. */
+        void put(int kind, int walls, double[] at, int[] argb, Img i);
+
+        /** A line round these boxes, this many pixels wide. */
+        void around(double[][] boxes, double wide, int argb);
+    }
+
     float yaw = 0f, pitch = 34f, far = 19.5f;
+    private Card card;
 
     private int w, h;
     private int[] out;
@@ -65,12 +80,23 @@ final class WorldView implements Strokes.Sink {
         return last;
     }
 
+    private String foundKey = "";
+
+    /** Only works out where things are, for {@link #at}, half as large. */
+    void find(Theme t, int vw, int vh) {
+        String key = t.marks.hashCode() + " " + vw + " " + vh + " " + yaw + " " + pitch + " " + far;
+        if (!key.equals(foundKey)) {
+            foundKey = key;
+            make(t, Math.max(1, vw / 2), Math.max(1, vh / 2), 0.5, null, 0);
+        }
+    }
+
     /** The thing at a spot in the picture, 0 to 1 each way: a line close by, or else the smallest thing it is inside. */
     Mark at(double x, double y) {
         if (whose == null) {
             return null;
         }
-        int px = (int) (x * w), py = (int) (y * h), best = Integer.MAX_VALUE, near = Math.max(4, h / 60);
+        int px = (int) (x * w), py = (int) (y * h), best = Integer.MAX_VALUE, near = Math.max(3, h / 60);
         Mark is = null;
         for (int dy = -near; dy <= near; dy++) {
             for (int dx = -near; dx <= near; dx++) {
@@ -96,17 +122,90 @@ final class WorldView implements Strokes.Sink {
         return is;
     }
 
+    /** The same for somebody else to draw. What is left here is where the words and the things are. */
+    void give(Theme t, int w, int h, double f, Mark chosen, long ms, Card to) {
+        this.w = w;
+        this.h = h;
+        whose = null;
+        card = to;
+        try {
+            stand();
+            if (!to.still()) {
+                solids();
+            }
+            if (chosen == Mark.KILL) {
+                kill(t, ms);
+            }
+            marks(t, f, ms);
+        } finally {
+            card = null;
+        }
+    }
+
+    /** How wide a pixel is one block away, after {@link #give}, and where the eye is. */
+    double wide() {
+        return wide;
+    }
+
+    double[] eye() {
+        return new double[] {ex, ey, ez};
+    }
+
+    /** The air, this many degrees over the horizon. */
+    static int air(double up) {
+        return Style.mix(0xFF000000 | HAZE, 0xFF7FA9DA, (float) Math.max(0, Math.min(1, up / 38)));
+    }
+
+    /** What is chosen, as boxes in parts of the picture: left, top, right, bottom. */
+    List<float[]> around(Mark m) {
+        List<float[]> l = new ArrayList<float[]>();
+        for (int[] p : places) {
+            if (p[0] == m.ordinal() && p[1] <= p[3]) {
+                float[] b = {p[1] / (float) w, p[2] / (float) h, p[3] / (float) w, p[4] / (float) h};
+                boolean same = false;
+                for (float[] o : l) { // a box is drawn in more than one go
+                    float x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
+                    if (x >= o[0] && x <= o[2] && y >= o[1] && y <= o[3]) {
+                        o[0] = Math.min(o[0], b[0]);
+                        o[1] = Math.min(o[1], b[1]);
+                        o[2] = Math.max(o[2], b[2]);
+                        o[3] = Math.max(o[3], b[3]);
+                        same = true;
+                        break;
+                    }
+                }
+                if (!same) {
+                    l.add(b);
+                }
+            }
+        }
+        return l;
+    }
+
     // ---- the world -----------------------------------------------------------------
 
-    private static final int GRASS = 0x6F9A4E, STONE = 0x8A8A8A, WOOD = 0xA9834F, SIGN = 0xC8A468, SHIRT = 0x4F86B8, SKIN = 0xD9A982, LEGS = 0x4A4A78;
+    private static final int HAZE = 0xDCE7EE, HAIR = 0x5A4030, GRASS = 0x7DA35C, STONE = 0x8A8A8A, WOOD = 0xA9834F, SIGN = 0xC8A468, SHIRT = 0x4F86B8, SKIN = 0xD9A982, LEGS = 0x4A4A78;
     private static final double[] YOU = {0, 0, 6.5};
 
-    private Img make(Theme t, int w, int h, int f, Mark chosen, long ms) {
+    private Img make(Theme t, int w, int h, double f, Mark chosen, long ms) {
         this.w = w;
         this.h = h;
         out = new int[w * h];
         depth = new float[w * h];
         whose = new byte[w * h];
+        stand();
+        for (int y = 0; y < h; y++) {
+            Arrays.fill(out, y * w, y * w + w, air(Math.toDegrees(Math.atan((h / 2.0 - y - 0.5) * wide)) - pitch));
+        }
+        solids();
+        if (chosen == Mark.KILL) {
+            kill(t, ms);
+        }
+        marks(t, f, ms);
+        return new Img(w, h, out, false);
+    }
+
+    private void stand() {
         labels.clear();
         places.clear();
         place = null;
@@ -119,23 +218,31 @@ final class WorldView implements Strokes.Sink {
         ex = far * cp * sy;
         ey = 0.6 + far * sp;
         ez = 1.1 + far * cp * cy;
-        for (int y = 0; y < h; y++) {
-            Arrays.fill(out, y * w, y * w + w, Style.mix(0xFF9DBFE0, 0xFFD6E4EE, y / (float) h));
-        }
-        solids();
-        marks(t, f, ms);
-        if (chosen == Mark.KILL) {
-            kill(t, ms);
-        }
-        return new Img(w, h, out, false);
     }
 
     private void solids() {
-        for (int x = -14; x < 14; x++) {
-            for (int z = -10; z < 13; z++) {
-                int c = Style.mix(0xFF000000 | GRASS, 0xFF000000, ((x * 7 + z * 13) & 3) * 0.03f);
-                quad(new double[] {x, 0, z, x + 1, 0, z, x + 1, 0, z + 1, x, 0, z + 1}, c);
+        now = null;
+        for (int x = -EDGE; x < EDGE; x += 2) {
+            for (int z = -EDGE; z < EDGE; z += 2) {
+                if (x * x + z * z > (EDGE + 2) * (EDGE + 2)) {
+                    continue;
+                }
+                float dark = (x / 2 + z / 2 & 1) * 0.035f;
+                polygon(new double[] {x, 0, z, x + 2, 0, z, x + 2, 0, z + 2, x, 0, z + 2},
+                        new int[] {grass(x, z, dark), grass(x + 2, z, dark), grass(x + 2, z + 2, dark), grass(x, z + 2, dark)}, null, 1f, true);
             }
+        }
+        shade(3, -6, 8, -1);
+        shade(-9, -4.5, 0, -4);
+        shade(-10, 0, -6, 4);
+        shade(-2, 3, -1, 4);
+        shade(4.06, 7.06, 4.94, 7.94);
+        shade(6, 8, 7, 9);
+        shade(-7.3, 7.7, -6.7, 8.3);
+        shade(-4.9, 8.1, -3.8, 8.7);
+        shade(-2.1, 9.4, -1.9, 9.6);
+        for (double[] p : new double[][] {{YOU[0], YOU[2]}, {-2.5, 1.5}, {-5, -6.8}, {1.6, -3.2}, {2.4, 4.3}, {9, 7}}) {
+            shade(p[0] - 0.3, p[1] - 0.15, p[0] + 0.3, p[1] + 0.15);
         }
         solid(3, 0, -6, 8, 2, -1, STONE);
         for (int x = 3; x < 8; x++) {
@@ -173,6 +280,39 @@ final class WorldView implements Strokes.Sink {
         solid(-2.1, 0.15, 9.4, -1.9, 0.35, 9.6, 0x6FE0E0); // a diamond
     }
 
+    /** How far the grass goes. It is lost in the haze before that. */
+    private static final int EDGE = 44;
+
+    private static int grass(int x, int z, float dark) {
+        float k = Math.max(0f, Math.min(1f, ((float) Math.sqrt(x * x + z * z) - 17f) / (EDGE - 19f)));
+        return Style.mix(Style.mix(0xFF000000 | GRASS, 0xFF000000, dark), 0xFF000000 | HAZE, k * (2f - k));
+    }
+
+    /** The soft shadow on the grass under something that stands there. */
+    private void shade(double x0, double z0, double x1, double z1) {
+        double s = Math.min(0.7, 0.3 + Math.min(x1 - x0, z1 - z0) * 0.12), y = 0.012;
+        double[] x = {x0 - s, x0, x1, x1 + s}, z = {z0 - s, z0, z1, z1 + s};
+        shading = true;
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                int[] c = new int[4];
+                for (int k = 0; k < 4; k++) {
+                    int a = i + (k == 1 || k == 2 ? 1 : 0), b = j + (k > 1 ? 1 : 0);
+                    c[k] = a > 0 && a < 3 && b > 0 && b < 3 ? 0x4A000000 : 0;
+                }
+                double[] at = {x[i], y, z[j], x[i + 1], y, z[j], x[i + 1], y, z[j + 1], x[i], y, z[j + 1]};
+                if (i != j && i + j == 2) { // cut the other way, so all four corners are round
+                    at = new double[] {at[3], at[4], at[5], at[6], at[7], at[8], at[9], at[10], at[11], at[0], at[1], at[2]};
+                    c = new int[] {c[1], c[2], c[3], c[0]};
+                }
+                polygon(at, c, null, 1f, true);
+            }
+        }
+        shading = false;
+    }
+
+    private boolean shading;
+
     private static double celleX(int i) {
         return -8.8 + i * 1.45;
     }
@@ -180,6 +320,11 @@ final class WorldView implements Strokes.Sink {
     private void person(double x, double z, int shirt) {
         for (double[] b : body(x, z)) {
             solid(b[0], b[1], b[2], b[3], b[4], b[5], b[6] == 0 ? SKIN : b[6] == 1 ? shirt : LEGS);
+        }
+        solid(x - 0.265, 1.68, z - 0.265, x + 0.265, 1.815, z + 0.265, HAIR);
+        for (int i = -1; i < 2; i += 2) {
+            double at = x + i * 0.11;
+            quad(new double[] {at - 0.035, 1.53, z + 0.254, at + 0.035, 1.53, z + 0.254, at + 0.035, 1.61, z + 0.254, at - 0.035, 1.61, z + 0.254}, 0xFF33302E);
         }
     }
 
@@ -189,7 +334,7 @@ final class WorldView implements Strokes.Sink {
                 {x - 0.25, 0, z - 0.12, x + 0.25, 0.7, z + 0.12, 2}};
     }
 
-    private void marks(Theme t, int f, long ms) {
+    private void marks(Theme t, double f, long ms) {
         Marks m = t.marks;
         Strokes pen = new Strokes(this, m, ex, ey, ez, wide * f / SCREEN, ms);
         box(pen, t, Mark.MINE_AREA, 3, 0, -6, 8, 3, -1, 0.95, 2.5);
@@ -275,7 +420,7 @@ final class WorldView implements Strokes.Sink {
     }
 
     /** The line round somebody: what lies this near to them and is not them. */
-    private void aim(Theme t, int f) {
+    private void aim(Theme t, double f) {
         Marks m = t.marks;
         Img own = m.picture(Mark.AIM_MARK, Marks.Slot.PICTURE);
         next(Mark.AIM_MARK, Marks.THROUGH);
@@ -284,6 +429,16 @@ final class WorldView implements Strokes.Sink {
             double high = 0.5 * size, side = high * own.w / own.h / 2, x = 2.4, y = 2.55, z = 4.3;
             picture(own, new double[] {x - cy * side, y, z + sy * side, x + cy * side, y, z - sy * side, x + cy * side, y + high, z - sy * side,
                     x - cy * side, y + high, z + sy * side}, Style.fade(-1, clear));
+            return;
+        }
+        double thick = 2 * size * f / SCREEN;
+        int line = Style.fade(0xFF000000 | t.get(ThemeKey.AIM_MARK), clear);
+        if (card != null) {
+            for (double[] b : body(2.4, 4.3)) {
+                spot(new double[] {b[0], b[1], b[2], b[3], b[4], b[5]});
+                spot(new double[] {b[3], b[1], b[2], b[0], b[4], b[5]});
+            }
+            card.around(body(2.4, 4.3), thick, line);
             return;
         }
         int[] keep = out;
@@ -298,7 +453,7 @@ final class WorldView implements Strokes.Sink {
         out = keep;
         depth = deep;
         next(Mark.AIM_MARK, Marks.THROUGH);
-        int r = Math.max(1, (int) Math.round(2 * size * f / SCREEN)), c = Style.fade(0xFF000000 | t.get(ThemeKey.AIM_MARK), clear);
+        int r = Math.max(1, (int) Math.round(thick)), c = line;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 if (mask[y * w + x] == 0 && by(mask, x, y, r)) {
@@ -398,12 +553,32 @@ final class WorldView implements Strokes.Sink {
 
     private void solid(double x0, double y0, double z0, double x1, double y1, double z1, int rgb) {
         now = null;
-        int c = 0xFF000000 | rgb, front = Style.mix(c, 0xFF000000, 0.18f), side = Style.mix(c, 0xFF000000, 0.32f);
+        int c = 0xFF000000 | rgb, front = Style.mix(c, 0xFF000000, 0.14f), side = Style.mix(c, 0xFF000000, 0.27f);
         quad(new double[] {x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1}, c);
-        quad(new double[] {x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1}, front);
-        quad(new double[] {x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0}, front);
-        quad(new double[] {x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0}, side);
-        quad(new double[] {x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0}, side);
+        wall(new double[] {x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1}, front);
+        wall(new double[] {x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0}, front);
+        wall(new double[] {x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0}, side);
+        wall(new double[] {x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0}, side);
+    }
+
+    /** A little darker at the bottom than at the top. */
+    private void wall(double[] at, int c) {
+        int low = Style.mix(c, 0xFF000000, 0.16f);
+        polygon(at, new int[] {low, low, c, c}, null, 1f, true);
+    }
+
+    /** Makes the place of what is being drawn large enough for two corners. */
+    private void spot(double[] at) {
+        for (int k = 0; k + 2 < at.length && place != null; k += 3) {
+            double[] p = seen(at[k], at[k + 1], at[k + 2]);
+            if (p[2] >= NEAR) {
+                double x = p[0] / p[2] / wide + w / 2.0, y = h / 2.0 - p[1] / p[2] / wide;
+                place[1] = Math.min(place[1], (int) x);
+                place[2] = Math.min(place[2], (int) y);
+                place[3] = Math.max(place[3], (int) x);
+                place[4] = Math.max(place[4], (int) y);
+            }
+        }
     }
 
     /** To the right, up and ahead of the eye. */
@@ -416,6 +591,15 @@ final class WorldView implements Strokes.Sink {
     }
 
     private void polygon(double[] at, int[] argb, Img i, float part, boolean tested) {
+        if (card != null) {
+            if (now != null) {
+                spot(at);
+            }
+            if (part == 1f) { // it draws the faint ones twice itself
+                card.put(now != null ? Card.MARK : shading ? Card.SHADE : Card.SOLID, walls, at, argb, i);
+            }
+            return;
+        }
         List<double[]> in = new ArrayList<double[]>(6), cut = new ArrayList<double[]>(6);
         for (int k = 0; k < 4; k++) {
             double[] p = seen(at[k * 3], at[k * 3 + 1], at[k * 3 + 2]);
@@ -496,7 +680,9 @@ final class WorldView implements Strokes.Sink {
                 if (img != null) {
                     argb = Img.times(argb, img.at((float) ((a[7] * u + b[7] * v + c[7] * s) / q * img.w), (float) ((a[8] * u + b[8] * v + c[8] * s) / q * img.h)));
                 }
-                if (now == null) {
+                if (shading) {
+                    out[n] = 0xFF000000 | Style.mix(out[n], 0xFF000000, (argb >>> 24) / 255f);
+                } else if (now == null) {
                     depth[n] = (float) q;
                     out[n] = argb;
                 } else {

@@ -194,7 +194,7 @@ final class SkyTest {
         press("Himmel");
         need(StudioTest.ui.surface == Surface.SKY && ThemeStore.current().equals(ThemeStore.STANDARD), "looking changes nothing");
         drag(300, 300, 60, 40, false);
-        need(StudioTest.ui.sky.yaw != 0 && ThemeStore.current().equals(ThemeStore.STANDARD), "neither does looking around");
+        need(StudioTest.ui.sky.turn.yaw != 0 && ThemeStore.current().equals(ThemeStore.STANDARD), "neither does looking around");
         StudioTest.chosen = save(photo(4000, 2000), "stor.png");
         press("Vælg et foto");
         fetched();

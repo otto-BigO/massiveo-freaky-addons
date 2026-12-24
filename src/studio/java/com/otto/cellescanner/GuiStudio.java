@@ -22,10 +22,17 @@ public class GuiStudio extends GuiScreen {
     private static final int[] USED = {10, 60, 80, 95};
     private static final HubGl CANVAS = new HubGl();
 
+    private static final SceneGl SCENE = new SceneGl();
+
     private static final StudioUi UI = new StudioUi(new StudioUi.Host() {
         @Override
         public void close() {
             Minecraft.getMinecraft().displayGuiScreen(new GuiHub());
+        }
+
+        @Override
+        public StudioUi.Scene scene() {
+            return SCENE;
         }
 
         @Override
@@ -42,6 +49,11 @@ public class GuiStudio extends GuiScreen {
         @Override
         public List<StudioUi.Thing> textures(String search) {
             return GameThings.textures(search);
+        }
+
+        @Override
+        public void point() {
+            PointMode.open();
         }
 
         @Override
@@ -91,6 +103,21 @@ public class GuiStudio extends GuiScreen {
 
     static void open() {
         UI.opened();
+        if (ThemeStore.ids().size() == 1) {
+            UI.start(); // the first time: something to choose from, and not an empty page
+        }
+        Minecraft.getMinecraft().displayGuiScreen(new GuiStudio());
+    }
+
+    /** On what has been clicked in the game. */
+    static void open(PointMode.Target t) {
+        UI.opened();
+        int own = -1;
+        Layout.Own[] put = Layout.live.own[t.on.ordinal()];
+        for (int i = 0; i < put.length; i++) {
+            own = put[i] == t.own ? i : own;
+        }
+        UI.at(t.on, t.part, own, t.key);
         Minecraft.getMinecraft().displayGuiScreen(new GuiStudio());
     }
 
@@ -133,6 +160,7 @@ public class GuiStudio extends GuiScreen {
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         UI.closed();
+        SCENE.free();
     }
 
     @Override
@@ -142,6 +170,10 @@ public class GuiStudio extends GuiScreen {
         GlStateManager.pushMatrix();
         GlStateManager.scale(k, k, 1f);
         CANVAS.begin(this.fontRendererObj, px);
+        SCENE.px = px;
+        if (Mouse.isButtonDown(0)) {
+            UI.follow(Mouse.getX() / px, (this.mc.displayHeight - Mouse.getY() - 1) / px, isAltKeyDown());
+        }
         try {
             UI.draw(CANVAS, (this.mc.displayWidth + px - 1) / px, (this.mc.displayHeight + px - 1) / px, Mouse.getX() / px,
                     (this.mc.displayHeight - Mouse.getY() - 1) / px, Minecraft.getSystemTime(), px);

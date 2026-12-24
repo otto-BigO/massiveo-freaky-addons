@@ -69,6 +69,20 @@ flytter det der står på skærmen.
 Mod-id'et hedder stadig `cellescanner` internt, så gammel config og gamle
 gemte filer bliver ved med at virke.
 
+## Theme Studio
+
+Et lille addon, hvor du laver dit eget udseende: menuen, boblerne, himlen,
+blokkene, linjerne i verden, ikoner, skrift og lyde.
+
+1. Tryk **B**, tandhjulet, **Udseende**, og hent **Theme Studio**. Genstart spillet.
+2. Åbn det, og vælg et af de seks færdige temaer.
+3. Tryk **Peg**, og klik i spillet på det, du vil rette.
+4. Træk i det, eller ret farver og mål til højre. Ctrl+Z fortryder.
+5. Tryk **Del** for at få en `.freaky`-fil. En ven åbner den under **Udseende**.
+
+Gik det galt: hold Shift nede, mens du trykker **B**, eller skriv
+`/celler tema nulstil`. Dit tema bliver liggende.
+
 ## Byg selv
 
 ```

@@ -973,3 +973,6 @@ Skarpe blokke => Sharp blocks
 Spillet står stille i 3 sekunder. => The game stops for 3 seconds.
 ting i Minecraft => things in Minecraft
 Anvend => Apply
+Peg på noget => Point at something
+Peg => Point
+Klik på noget i spillet, og ret det. => Click something in the game to change it.

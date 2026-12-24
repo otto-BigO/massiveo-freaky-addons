@@ -235,7 +235,7 @@ final class GameTest {
         check(!before.equals(now().get("blocks/grass_side").image) && is.w == 64 && is.argb[5 * 64 + 3] == RED, "one square drawn on it with the pencil");
         press("Størrelse");
         frame(0, 0);
-        press("Færdig");
+        press("Tilbage");
         need(ui.editor == null && ui.surface == Surface.BLOCKS, "back again");
         StudioTest.rough = 3;
         frame(0, 0);
@@ -244,7 +244,7 @@ final class GameTest {
         StudioTest.rough = 0;
         frame(0, 0);
         need(!StudioTest.look.words.contains("Anvend"), "and gone again");
-        press("Vis alle");
+        press("Tilbage");
         ui.game.choose("items/apple");
         frame(0, 0);
         press("Tegn det");
@@ -301,7 +301,7 @@ final class GameTest {
         ui.click(at[0], at[1], false);
         ui.release(at[0], at[1]);
         frame(0, 0);
-        press("Færdig");
+        press("Tilbage");
         check(now().ownCrosshair() && now().picture(Game.Slot.CROSSHAIR.key).argb[0] == RED, "a crosshair drawn by hand, and a picture on every part of the screen");
         press("Nulstil skærmen");
         need(now().isPlain(), "back");

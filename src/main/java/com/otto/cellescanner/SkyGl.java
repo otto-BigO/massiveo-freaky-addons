@@ -38,10 +38,12 @@ final class SkyGl {
 
     /** What was drawn last. */
     static SkyLook look;
-    private static int ball = -1, starList = -1, starCount, back = -1, backTone;
-    /** One for the photo of the day, and one for the night's. */
-    private static final int[] STRIP = {-1, -1};
-    private static final String[] STRIP_IS = {"", ""};
+    private static int ball = -1, starList = -1, starCount;
+    /** One for the world, and one for the Studio, where it may be another time of the day. */
+    private static final int[] BACK = {-1, -1}, BACK_TONE = new int[2];
+    /** One for the photo of the day, and one for the night's. The same two for the Studio. */
+    private static final int[] STRIP = {-1, -1, -1, -1};
+    private static final String[] STRIP_IS = {"", "", "", ""};
 
     SkyGl() {
         SkyView.game = SkyGl::read;
@@ -213,9 +215,14 @@ final class SkyGl {
 
     private static void sky(float pt, WorldClient w, Minecraft mc) {
         SkyLook l = look;
-        if (l == null) {
-            return; // the next frame has one
+        if (l != null) { // the next frame has one
+            paint(l, 1f - w.getRainStrength(pt), w.getMoonPhase(), mc, false);
         }
+    }
+
+    /** All of it round the viewer. @param aside whether it is for the Studio */
+    static void paint(SkyLook l, float dry, int phase, Minecraft mc, boolean aside) {
+        int set = aside ? 1 : 0;
         Sky s = l.sky;
         GlStateManager.disableFog();
         GlStateManager.disableAlpha();
@@ -228,7 +235,7 @@ final class SkyGl {
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
         if (!l.covered()) {
             GlStateManager.disableTexture2D();
-            gradient(l);
+            gradient(l, set);
             GlStateManager.enableTexture2D();
         }
         long now = Pictures.now();
@@ -242,10 +249,10 @@ final class SkyGl {
         } else if (s.kind == Sky.Kind.PHOTO || s.kind == Sky.Kind.AROUND) {
             boolean covered = l.dark != null && l.night >= 1f && s.kind == Sky.Kind.AROUND;
             if (l.day != null && !covered) {
-                picture(l, l.day.at(now, 0), l.dayTint, 1f, 0);
+                picture(l, l.day.at(now, 0), l.dayTint, 1f, set * 2);
             }
             if (l.dark != null && l.night > 0f) {
-                picture(l, l.dark.at(now, 0), l.nightTint, l.night, 1);
+                picture(l, l.dark.at(now, 0), l.nightTint, l.night, set * 2 + 1);
             }
         }
         GlStateManager.shadeModel(GL11.GL_FLAT);
@@ -253,9 +260,8 @@ final class SkyGl {
         if (l.starlight > 0f && s.get(Sky.N.STARS) > 0) {
             stars(l, s);
         }
-        float dry = 1f - w.getRainStrength(pt);
         body(l, false, s.film(Sky.Slot.SUN), now, dry, mc, 0);
-        body(l, true, s.film(Sky.Slot.MOON), now, dry, mc, w.getMoonPhase());
+        body(l, true, s.film(Sky.Slot.MOON), now, dry, mc, phase);
 
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
         GlStateManager.color(1f, 1f, 1f, 1f);
@@ -278,15 +284,15 @@ final class SkyGl {
     }
 
     /** Kept until the colours are others: by day and by night they are the same for many minutes. */
-    private static void gradient(SkyLook l) {
-        if (back < 0 || backTone != l.tone()) {
-            back = back < 0 ? GL11.glGenLists(1) : back;
-            backTone = l.tone();
-            GL11.glNewList(back, GL11.GL_COMPILE);
+    private static void gradient(SkyLook l, int set) {
+        if (BACK[set] < 0 || BACK_TONE[set] != l.tone()) {
+            BACK[set] = BACK[set] < 0 ? GL11.glGenLists(1) : BACK[set];
+            BACK_TONE[set] = l.tone();
+            GL11.glNewList(BACK[set], GL11.GL_COMPILE);
             around(l);
             GL11.glEndList();
         }
-        GL11.glCallList(back);
+        GL11.glCallList(BACK[set]);
         GlStateManager.resetColor(); // the list has changed it behind its back
     }
 
@@ -463,6 +469,28 @@ final class SkyGl {
 
     // ---- clouds ---------------------------------------------------------------------------------
 
+    /** Takes the picture of the clouds. How far it is across it in blocks, or 0 when there is none. */
+    static double cloth(Sky s) {
+        Film f = s.film(Sky.Slot.CLOUDS);
+        if (f == null && s.image(Sky.Slot.CLOUDS) != null) {
+            return 0;
+        }
+        if (f == null) {
+            Minecraft.getMinecraft().getTextureManager().bindTexture(CLOUDS);
+        } else {
+            HubGl.bind(f.at(Pictures.now(), 0));
+        }
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
+        return f == null ? SkyView.WIDE : SkyView.OWN_WIDE;
+    }
+
+    /** How far they have come now, in parts of the picture. The clock is taken round where they have come all the way round, so nothing jumps. */
+    static double gone(Sky s, double wide, long ms) {
+        long round = s.get(Sky.N.SPEED) == 0 ? 1 : Math.round(wide / 0.0006 * 100 / s.get(Sky.N.SPEED));
+        return (ms % round) / (double) round;
+    }
+
     /** Flat ones, at any height and in any colour. */
     private static void clouds(float pt, WorldClient w, Minecraft mc) {
         Sky s = Sky.live;
@@ -470,24 +498,15 @@ final class SkyGl {
         if (s.get(Sky.N.CLOUDS) == 0 || e == null) {
             return;
         }
-        Film f = s.film(Sky.Slot.CLOUDS);
-        if (f == null && s.image(Sky.Slot.CLOUDS) != null) {
+        double wide = cloth(s);
+        if (wide == 0) {
             return;
         }
         double x = e.lastTickPosX + (e.posX - e.lastTickPosX) * pt, y = e.lastTickPosY + (e.posY - e.lastTickPosY) * pt, z = e.lastTickPosZ + (e.posZ - e.lastTickPosZ) * pt;
-        double wide = f == null ? SkyView.WIDE : SkyView.OWN_WIDE, high = s.get(Sky.N.HEIGHT) - y + 0.33;
-        // The clock is taken round where the clouds have come all the way round, so nothing jumps.
-        long round = s.get(Sky.N.SPEED) == 0 ? 1 : Math.round(wide / 0.0006 * 100 / s.get(Sky.N.SPEED));
-        double u = x / wide + (System.currentTimeMillis() % round) / (double) round, v = z / wide;
+        double high = s.get(Sky.N.HEIGHT) - y + 0.33;
+        double u = x / wide + gone(s, wide, System.currentTimeMillis()), v = z / wide;
         u -= Math.floor(u);
         v -= Math.floor(v);
-        if (f == null) {
-            mc.getTextureManager().bindTexture(CLOUDS);
-        } else {
-            HubGl.bind(f.at(Pictures.now(), 0));
-        }
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
         Vec3 light = w.getCloudColour(pt);
         int c = Img.times(argb(light.xCoord, light.yCoord, light.zCoord), s.get(Sky.Colour.CLOUDS) == -1 ? -1 : 255 << 24 | s.get(Sky.Colour.CLOUDS));
         GlStateManager.disableCull();

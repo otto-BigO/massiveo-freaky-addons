@@ -56,6 +56,11 @@ public final class Toasts {
         chat(line.toString());
     }
 
+    /** Takes that one away again. */
+    static void drop(String title) {
+        UP.drop(Lang.t(title));
+    }
+
     /** The same, with a figure beside the text. */
     static void show(String title, Bubbles.Figure figure, String... texts) {
         if (!on()) {
@@ -164,7 +169,7 @@ public final class Toasts {
     /** A click on a bubble while the mouse is free opens it, and the menu under it does not get the click. */
     @SubscribeEvent
     public void onMouse(net.minecraftforge.client.event.GuiScreenEvent.MouseInputEvent.Pre event) {
-        if (UP.isEmpty() || !on() || org.lwjgl.input.Mouse.getEventButton() != 0
+        if (Sheet.watch != null || UP.isEmpty() || !on() || org.lwjgl.input.Mouse.getEventButton() != 0
                 || !org.lwjgl.input.Mouse.getEventButtonState()) {
             return;
         }

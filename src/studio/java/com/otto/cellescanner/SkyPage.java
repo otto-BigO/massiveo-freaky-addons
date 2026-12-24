@@ -12,7 +12,7 @@ final class SkyPage {
 
     private final StudioUi ui;
     private final SkyView view = new SkyView();
-    float yaw = 0f, pitch = 22f;
+    final Turn turn = new Turn(0f, 22f, 89f);
     private int time;
 
     SkyPage(StudioUi ui) {
@@ -31,20 +31,24 @@ final class SkyPage {
 
     // ---- what is seen
 
-    /** @param quick while something is being dragged */
-    void draw(HubCanvas c, Box v, boolean quick) {
-        int less = quick || sky().get(Sky.N.SPIN) > 0 ? 2 : 1;
-        Img i = view.get(sky(), Math.max(1, v.w / less), Math.max(1, v.h / less), yaw, pitch, AT[time]);
+    /** @param held while it is being turned */
+    void draw(HubCanvas c, Box v, boolean held) {
+        turn.step(ui.clock(), held, ui.soft());
+        int always = sky().get(Sky.N.TIME);
+        if (ui.scene() != null) {
+            ui.scene().sky(v, sky(), always > 0 ? Sky.HOURS[always] : AT[time], turn.atYaw, turn.atPitch);
+            return;
+        }
+        Img i = view.get(sky(), Math.max(1, v.w), Math.max(1, v.h), turn.atYaw, turn.atPitch, AT[time]);
         c.image(i, 0, 0, i.w, i.h, v.x, v.y, v.w, v.h, -1);
     }
 
     StudioUi.Hold around(int x, int y, int h) {
-        float yaw0 = yaw, pitch0 = pitch, each = 70f / Math.max(1, h);
+        float yaw0 = turn.atYaw, pitch0 = turn.atPitch, each = 70f / Math.max(1, h);
         return new StudioUi.Hold() {
             @Override
             void move(int mx, int my) {
-                yaw = ((yaw0 - (mx - x) * each) % 360f + 360f) % 360f;
-                pitch = Math.max(-89f, Math.min(89f, pitch0 + (my - y) * each));
+                turn.to(yaw0 - (mx - x) * each, pitch0 + (my - y) * each);
             }
         };
     }
@@ -73,8 +77,7 @@ final class SkyPage {
         int always = sky().get(Sky.N.TIME);
         double[] b = SkyView.look(sky(), always > 0 ? Sky.HOURS[always] : AT[time]).body(moon)[0];
         if (b[1] > -0.1) {
-            yaw = b[0] > 0 ? 90f : 270f;
-            pitch = (float) Math.max(-10, Math.toDegrees(Math.asin(Math.min(1, b[1]))));
+            turn.go(b[0] > 0 ? 90f : 270f, (float) Math.max(-10, Math.toDegrees(Math.asin(Math.min(1, b[1])))));
         }
     }
 
@@ -228,8 +231,8 @@ final class SkyPage {
         } else if (whole) {
             night(at == Sky.Slot.NIGHT);
         } else if (at.side()) {
-            yaw = at.ordinal() < Sky.Slot.UP.ordinal() ? (at.ordinal() - Sky.Slot.NORTH.ordinal()) * 90f : yaw;
-            pitch = at == Sky.Slot.UP ? 80f : at == Sky.Slot.DOWN ? -80f : 15f;
+            turn.go(at.ordinal() < Sky.Slot.UP.ordinal() ? (at.ordinal() - Sky.Slot.NORTH.ordinal()) * 90f : turn.yaw,
+                    at == Sky.Slot.UP ? 80f : at == Sky.Slot.DOWN ? -80f : 15f);
         }
     }
 

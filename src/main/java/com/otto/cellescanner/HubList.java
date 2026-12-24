@@ -599,6 +599,8 @@ final class HubList {
                         .hint("Spillet står stille i 3 sekunder.").when(() -> BlocksGl.coarse() > 0))
                 .with(new Hub.Button("Theme Studio", StudioAddon::text, StudioAddon::press, false)
                         .hint("Flyt og farv alting. Et lille addon, der hentes for sig."))
+                .with(button("Peg på noget", "Peg", () -> StudioAddon.point.run()).when(() -> StudioAddon.point != null)
+                        .hint("Klik på noget i spillet, og ret det."))
                 .with(new Hub.Button("Tema fra en ven", () -> ThemeOpen.busy() ? "Vent" : "Åbn", ThemeOpen::ask, false)
                         .hint("En .freaky-fil. Du ser den, før den bliver brugt."))
                 .with(new Hub.Items("", ThemeOpen::loose, s -> "", "Åbn", ThemeOpen::loose).when(() -> !ThemeOpen.loose().isEmpty()))

@@ -106,7 +106,7 @@ public class MineGuide {
     public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.type != RenderGameOverlayEvent.ElementType.ALL || !on() || mc.thePlayer == null
-                || mc.currentScreen != null) {
+                || mc.currentScreen != null && Sheet.watch == null) {
             return;
         }
         if (AutoMine.pickMode != MODES[at]) {

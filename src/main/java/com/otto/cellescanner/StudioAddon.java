@@ -28,6 +28,8 @@ final class StudioAddon {
 
     /** Opens the Studio. Set by the addon as the game starts, and only when it is for this version. */
     static volatile Runnable open;
+    /** The same, by way of a click on something in the game. */
+    static volatile Runnable point;
 
     private static volatile boolean getting, got;
 

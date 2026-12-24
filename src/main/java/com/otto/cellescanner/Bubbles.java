@@ -292,7 +292,7 @@ final class Bubbles {
         lastFrame = now;
         Iterator<Bubble> it = up.iterator();
         while (it.hasNext()) {
-            if (now > it.next().until + OUT_MS / quick) {
+            if (now - it.next().until > OUT_MS / quick) { // the clock itself is far too large a number for a float
                 it.remove();
             }
         }
@@ -315,6 +315,10 @@ final class Bubbles {
             y += down ? b.h + gap : -b.h - gap;
             draw(c, b, screenW, now, quick);
         }
+    }
+
+    synchronized void drop(String title) {
+        up.removeIf(b -> b.title.equals(title));
     }
 
     synchronized boolean isEmpty() {

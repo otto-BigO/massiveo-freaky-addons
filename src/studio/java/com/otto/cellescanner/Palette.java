@@ -79,6 +79,15 @@ final class Palette {
         return 95;
     }
 
+    /** The same colour, moved no further towards white or black than it takes to be read on this. */
+    static int readable(int rgb, int on, double least) {
+        int to = contrast(0xFFFFFF, on) > contrast(0, on) ? 0xFFFFFF : 0, out = rgb;
+        for (int i = 1; i <= 20 && contrast(out, on) < least; i++) {
+            out = Style.mix(0xFF000000 | rgb, 0xFF000000 | to, i / 20f) & 0xFFFFFF;
+        }
+        return out;
+    }
+
     /** How well one can be read on the other: 1 is not at all, 21 is black on white, and 4.5 is enough. */
     static double contrast(int a, int b) {
         double x = light(a), y = light(b);

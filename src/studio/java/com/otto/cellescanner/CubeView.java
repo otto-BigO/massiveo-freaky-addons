@@ -5,7 +5,9 @@ import java.util.Arrays;
 /** A block turning in the middle of nothing: worked out a pixel at a time, so it needs no game. */
 final class CubeView {
 
-    private static final float[] LIGHT = {1f, 0.55f, 0.82f, 0.82f, 0.64f, 0.64f};
+    static final float[] LIGHT = {1f, 0.55f, 0.82f, 0.82f, 0.64f, 0.64f};
+    /** Which picture each side has: 0 and 1 are along x, 2 and 3 along y, 4 and 5 along z. */
+    static final int[] IS = {4, 5, 1, 0, 2, 3};
     private Object madeOf;
     private Img made;
 
@@ -64,20 +66,23 @@ final class CubeView {
         return near >>> 24 == 255 ? near : GameLook.over(near, at(faces, b, from, way, last));
     }
 
-    /** @param face 0 and 1 along x, 2 and 3 along y, 4 and 5 along z */
-    private static int at(Img[] faces, int face, double[] from, double[] way, double t) {
-        double x = from[0] + way[0] * t, y = from[1] + way[1] * t, z = from[2] + way[2] * t, u, v;
-        int is;
+    /** Where on its picture a spot on a side is. */
+    static double[] on(int face, double x, double y, double z) {
         switch (face) {
-            case 0: is = 4; u = z; v = 1 - y; break;
-            case 1: is = 5; u = 1 - z; v = 1 - y; break;
-            case 2: is = 1; u = x; v = 1 - z; break;
-            case 3: is = 0; u = x; v = z; break;
-            case 4: is = 2; u = 1 - x; v = 1 - y; break;
-            default: is = 3; u = x; v = 1 - y;
+            case 0: return new double[] {z, 1 - y};
+            case 1: return new double[] {1 - z, 1 - y};
+            case 2: return new double[] {x, 1 - z};
+            case 3: return new double[] {x, z};
+            case 4: return new double[] {1 - x, 1 - y};
+            default: return new double[] {x, 1 - y};
         }
+    }
+
+    private static int at(Img[] faces, int face, double[] from, double[] way, double t) {
+        double[] uv = on(face, from[0] + way[0] * t, from[1] + way[1] * t, from[2] + way[2] * t);
+        int is = IS[face];
         Img i = faces[is];
-        int p = i.at((float) (u * i.w), (float) (v * i.h));
+        int p = i.at((float) (uv[0] * i.w), (float) (uv[1] * i.h));
         return p & 255 << 24 | GameLook.mix(p, 0, 1 - LIGHT[is]) & 0xFFFFFF;
     }
 }
