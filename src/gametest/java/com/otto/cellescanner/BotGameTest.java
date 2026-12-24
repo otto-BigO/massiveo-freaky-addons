@@ -129,6 +129,8 @@ public class BotGameTest {
         scenarios.add(new Iron(true));
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
+            scenarios.add(new AimFirstClick());
+            scenarios.add(new AimBlockHit());
             scenarios.add(new AimReach());
             scenarios.add(new FlyingWalk());
             scenarios.add(new FlyingMine());
@@ -2137,6 +2139,274 @@ public class BotGameTest {
      * Aim Assist with click assist and W-tap, against somebody out of reach,
      * behind a wall, and in front of you; and what it sends while it does it.
      */
+    /**
+     * The button held, and somebody turns up in reach, off to the side. Ten times over: how
+     * long from Aim Assist finding them to the first swing, and from the crosshair touching
+     * them to the first hit.
+     */
+    public static final class AimFirstClick extends Scenario {
+        private static final int ROUNDS = 10, EACH = 40;
+        private net.minecraft.client.entity.EntityOtherPlayerMP them;
+        private String saved;
+        private Minecraft mc;
+        private int t, found, touched, swung, struck, swings, slowSwing, slowHit, sumSwing, sumHit, missed, most;
+        private boolean started;
+
+        String name() {
+            return "full: aim first click";
+        }
+
+        int timeout() {
+            return ROUNDS * EACH + 100;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            place(mp, 5.5, 61, 3.5, false);
+        }
+
+        void begin(Minecraft mc) {
+            this.mc = mc;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
+                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistIgnoreFriends});
+            c.aimAssistEnabled = c.aimAssistClicks = true;
+            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
+                    java.util.UUID.nameUUIDFromBytes("Maal".getBytes()), "Maal"));
+            away();
+            mc.theWorld.addEntityToWorld(-4301, them);
+            MinecraftForge.EVENT_BUS.register(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().addBefore("packet_handler", "aimfirst",
+                    new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                        @Override
+                        public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
+                                          io.netty.channel.ChannelPromise promise) throws Exception {
+                            if (msg instanceof net.minecraft.network.play.client.C0APacketAnimation) {
+                                swung = swung < 0 && found >= 0 ? t : swung;
+                                swings++;
+                            } else if (msg instanceof net.minecraft.network.play.client.C02PacketUseEntity) {
+                                struck = struck < 0 ? t : struck;
+                                return; // the server has nobody by that number
+                            }
+                            super.write(ctx, msg, promise);
+                        }
+                    });
+            started = true;
+        }
+
+        private void away() {
+            them.setPositionAndRotation(5.5, 61, 60, 180f, 0f);
+            them.prevPosZ = them.lastTickPosZ = 60;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().remove("aimfirst");
+            mc.theWorld.removeEntityFromWorld(-4301);
+            net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean[] b = new com.google.gson.Gson().fromJson(saved, boolean[].class);
+            c.aimAssistEnabled = b[0];
+            c.aimAssistClicks = b[1];
+            c.aimAssistWTap = b[2];
+            c.aimAssistWeaponOnly = b[3];
+            c.aimAssistOnlyClicking = b[4];
+            c.aimAssistIgnoreFriends = b[5];
+        }
+
+        private boolean found() throws Exception {
+            return AimReach.field(AimAssist.class, "target").get(AimAssist.INSTANCE) == them;
+        }
+
+        /** A finger resting on the button, before Aim Assist has its turn. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void early(TickEvent.ClientTickEvent e) throws Exception {
+            if (e.phase == TickEvent.Phase.START && started && mc.thePlayer != null) {
+                mc.inGameHasFocus = true;
+                net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), true);
+                AimReach.field(AimAssist.class, "lastClick").setLong(AimAssist.INSTANCE, System.currentTimeMillis());
+            }
+        }
+
+        /** After Aim Assist, before the clicks are made. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+        public void late(TickEvent.ClientTickEvent e) throws Exception {
+            if (e.phase != TickEvent.Phase.START || !started || mc.thePlayer == null) {
+                return;
+            }
+            found = found < 0 && t % EACH >= 15 && found() ? t : found;
+            if (found >= 0 && touched < 0) {
+                mc.entityRenderer.getMouseOver(1f);
+                touched = mc.objectMouseOver != null && mc.objectMouseOver.entityHit == them ? t : -1;
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            if (t > 0 && t % EACH == EACH - 1) {
+                if (found < 0 || touched < 0 || swung < 0 || struck < 0) {
+                    missed++;
+                } else {
+                    sumSwing += swung - found;
+                    sumHit += struck - touched;
+                    slowSwing = Math.max(slowSwing, swung - found);
+                    slowHit = Math.max(slowHit, struck - touched);
+                }
+                most = Math.max(most, swings);
+            }
+            t++;
+            if (t >= ROUNDS * EACH) {
+                boolean ok = missed == 0 && slowSwing <= 1 && slowHit <= 1 && most <= 24;
+                return (ok ? "PASS" : "FAIL") + String.format("  found to first swing %.1f ticks (worst %d), touched to first hit %.1f (worst %d), "
+                        + "nothing at all %d of %d, at most %d swings in 1.25 s", sumSwing / (double) Math.max(1, ROUNDS - missed), slowSwing,
+                        sumHit / (double) Math.max(1, ROUNDS - missed), slowHit, missed, ROUNDS, most);
+            }
+            int in = t % EACH;
+            if (in == 0) {
+                away();
+                found = touched = swung = struck = -1;
+            } else if (in == 14) {
+                swings = 0;
+                mc.thePlayer.rotationYaw = mc.thePlayer.prevRotationYaw = (t / EACH % 2 == 0 ? 1 : -1) * 28f;
+                mc.thePlayer.rotationPitch = mc.thePlayer.prevRotationPitch = 0f;
+            } else if (in == 15) {
+                double z = mc.thePlayer.posZ + 2.5;
+                them.setPositionAndRotation(mc.thePlayer.posX, 61, z, 180f, 0f);
+                them.prevPosZ = them.lastTickPosZ = z;
+                them.prevPosX = them.lastTickPosX = them.posX;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Click assist with block-hit against somebody in front of you, on a server that answers
+     * each hit that counts: one short block for each, and no hit lost to it. A second half
+     * with an axe, which cannot block.
+     */
+    public static final class AimBlockHit extends Scenario {
+        private static final int HALF = 200;
+        private net.minecraft.client.entity.EntityOtherPlayerMP them;
+        private String saved;
+        private Minecraft mc;
+        private boolean started;
+        private volatile int t, hits, blocks, releases, since, longest, axeBlocks, stuck, hurt;
+        private volatile boolean answer, blocking;
+
+        String name() {
+            return "full: aim block-hit";
+        }
+
+        int timeout() {
+            return HALF * 2 + 100;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            place(mp, 5.5, 61, 3.5, false);
+            mp.inventory.mainInventory[0] = new net.minecraft.item.ItemStack(net.minecraft.init.Items.iron_sword);
+            mp.inventory.mainInventory[1] = new net.minecraft.item.ItemStack(net.minecraft.init.Items.iron_axe);
+        }
+
+        void begin(Minecraft mc) {
+            this.mc = mc;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
+                    c.aimAssistBlockHit, c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistIgnoreFriends});
+            c.aimAssistEnabled = c.aimAssistClicks = c.aimAssistBlockHit = true;
+            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            mc.thePlayer.inventory.currentItem = 0;
+            mc.thePlayer.rotationYaw = mc.thePlayer.rotationPitch = 0f;
+            them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
+                    java.util.UUID.nameUUIDFromBytes("Maal".getBytes()), "Maal"));
+            them.setPositionAndRotation(5.5, 61, 6.0, 180f, 0f);
+            mc.theWorld.addEntityToWorld(-4302, them);
+            MinecraftForge.EVENT_BUS.register(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().addBefore("packet_handler", "aimblock",
+                    new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                        @Override
+                        public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
+                                          io.netty.channel.ChannelPromise promise) throws Exception {
+                            if (msg instanceof net.minecraft.network.play.client.C02PacketUseEntity) {
+                                if (((net.minecraft.network.play.client.C02PacketUseEntity) msg).getAction()
+                                        == net.minecraft.network.play.client.C02PacketUseEntity.Action.ATTACK && hurt <= 0) {
+                                    hurt = 10;
+                                    hits++;
+                                    answer = true;
+                                }
+                                return; // the server has nobody by that number
+                            }
+                            if (msg instanceof net.minecraft.network.play.client.C08PacketPlayerBlockPlacement) {
+                                blocks++;
+                                blocking = true;
+                                since = t;
+                            } else if (msg instanceof net.minecraft.network.play.client.C07PacketPlayerDigging
+                                    && ((net.minecraft.network.play.client.C07PacketPlayerDigging) msg).getStatus()
+                                    == net.minecraft.network.play.client.C07PacketPlayerDigging.Action.RELEASE_USE_ITEM) {
+                                releases++;
+                                blocking = false;
+                                longest = Math.max(longest, t - since);
+                            }
+                            super.write(ctx, msg, promise);
+                        }
+                    });
+            started = true;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().remove("aimblock");
+            mc.theWorld.removeEntityFromWorld(-4302);
+            net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+            mc.thePlayer.inventory.currentItem = 0;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean[] b = new com.google.gson.Gson().fromJson(saved, boolean[].class);
+            c.aimAssistEnabled = b[0];
+            c.aimAssistClicks = b[1];
+            c.aimAssistWTap = b[2];
+            c.aimAssistBlockHit = b[3];
+            c.aimAssistWeaponOnly = b[4];
+            c.aimAssistOnlyClicking = b[5];
+            c.aimAssistIgnoreFriends = b[6];
+        }
+
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void early(TickEvent.ClientTickEvent e) throws Exception {
+            if (e.phase == TickEvent.Phase.START && started && mc.thePlayer != null) {
+                mc.inGameHasFocus = true;
+                hurt--;
+                if (answer) {
+                    answer = false;
+                    them.handleStatusUpdate((byte) 2);
+                }
+                net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindAttack.getKeyCode(), true);
+                AimReach.field(AimAssist.class, "lastClick").setLong(AimAssist.INSTANCE, System.currentTimeMillis());
+            }
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            t++;
+            if (t == HALF) {
+                mc.thePlayer.inventory.currentItem = 1;
+                axeBlocks = blocks;
+            }
+            if (t < HALF * 2) {
+                return null;
+            }
+            int withSword = axeBlocks, withAxe = blocks - axeBlocks;
+            stuck = blocking || mc.thePlayer.isUsingItem() ? 1 : 0;
+            boolean ok = hits >= 32 && withSword >= 14 && withSword <= 20 && withAxe <= 1 && releases == blocks
+                    && longest <= 3 && stuck == 0;
+            return (ok ? "PASS" : "FAIL") + String.format("  %d hits counted in 20 s, %d blocks with the sword, %d with the axe, "
+                    + "%d let go, longest %d ticks, %s", hits, withSword, withAxe, releases, longest,
+                    stuck == 0 ? "not stuck" : "still blocking");
+        }
+    }
+
     public static final class AimReach extends Scenario {
         private net.minecraft.client.entity.EntityOtherPlayerMP them;
         private String saved;

@@ -88,6 +88,11 @@ public class MinePractice {
             ticks = 0;
             MineRecorder.INSTANCE.start();
             if ("bot".equals(who)) {
+                mc.inGameHasFocus = true;
+                c.autoMineHumanized = !"standard".equalsIgnoreCase(System.getenv("CELLE_PRACTICE_MODEL"));
+                String seed = System.getenv("CELLE_PRACTICE_SEED");
+                HumanModel.seed(seed == null ? 20261220L : Long.parseLong(seed));
+                HumanModel.reset();
                 AutoMine.invalidatePlan();
                 c.autoMineEnabled = true;
             } else {

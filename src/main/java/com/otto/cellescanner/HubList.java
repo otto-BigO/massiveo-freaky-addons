@@ -101,6 +101,12 @@ final class HubList {
                 .with(new Hub.Choice("Rækkevidde", () -> one(c().autoMineReach),
                         d -> save(() -> c().autoMineReach = step(c().autoMineReach, d * 0.1, 3.0, 4.5))))
                 .with(flag("Grav op af huller", () -> c().autoMineSmartScaffold, v -> c().autoMineSmartScaffold = v))
+                .with(flag("Menneskelig bevægelse", () -> c().autoMineHumanized, v -> {
+                    c().autoMineHumanized = v;
+                    HumanModel.reset();
+                }).hint("Bevæger og sigter som optagelsen af Otto. Slå fra for den gamle model."))
+                .with(flag("Close mine", () -> c().autoMineClose, v -> c().autoMineClose = v)
+                        .hint("Helt op ad blokken med shift, så det hele samles op."))
                 .with(flag("Crazy mode", () -> c().autoMineCrazy, v -> c().autoMineCrazy = v)
                         .hint("Så hurtigt den kan. Ligner ikke et menneske."))
 
@@ -486,7 +492,9 @@ final class HubList {
                 .with(flag("Click assist", () -> c().aimAssistClicks, v -> c().aimAssistClicks = v))
                 .with(new Hub.Choice("Klik i sekundet", () -> String.valueOf(c().aimAssistCps),
                         d -> save(() -> c().aimAssistCps = between(c().aimAssistCps + d, 6, 16))))
-                .with(flag("W-tap efter et hit", () -> c().aimAssistWTap, v -> c().aimAssistWTap = v)));
+                .with(flag("W-tap efter et hit", () -> c().aimAssistWTap, v -> c().aimAssistWTap = v))
+                .with(flag("Block-hit", () -> c().aimAssistBlockHit, v -> c().aimAssistBlockHit = v)
+                        .hint("Blokerer kort med sværdet efter et hit.")));
 
         l.add(new Hub.Entry(SPILLERE, "Kill effekter", () -> c().killFxEnabled,
                 () -> save(() -> c().killFxEnabled = !c().killFxEnabled))

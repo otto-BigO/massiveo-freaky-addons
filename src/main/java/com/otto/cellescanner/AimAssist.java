@@ -44,15 +44,23 @@ public final class AimAssist {
     private EntityLivingBase followed;
     private float followedYaw, followedPitch;
     // Click assist
-    private int yourClicks, held, heldFor, wUp, sprintDown;
+    private int yourClicks, wUp, sprintDown;
     private double credit;
+    private EntityLivingBase clickedAt; // who it has begun to click at
+    private int sinceOn = 100;          // ticks since the crosshair was last on them
+    private static java.lang.reflect.Field missWait;
+    private static boolean noMissWait;
     private EntityPlayer struck;        // the last one hit at a run, how long ago, and how hurt they were
     private int sinceStruck, hurtBefore;
+    private int blockLeft;              // ticks the block of a block-hit is still held
+    private boolean ranAtHit;           // was sprinting when that hit was made
 
     /** How long to wait for the server to say that a hit counted. */
     private static final int ANSWER_TICKS = 10;
     /** How long sprint is held after a tap: past the next hit that counts. */
     private static final int SPRINT_TICKS = 12;
+    /** How long a block-hit blocks: well inside the half second where they cannot be hurt again. */
+    private static final int BLOCK_TICKS = 2;
 
     private AimAssist() {
     }
@@ -80,10 +88,10 @@ public final class AimAssist {
             target = null;
             if (me == null) {
                 struck = null;
-                held = heldFor = wUp = sprintDown = 0; // left the world: nothing carries over to the next
+                wUp = sprintDown = blockLeft = 0; // left the world: nothing carries over to the next
             }
             if (me != null && mc.theWorld != null && cfg() != null) {
-                clicks(mc, me); // held clicks go through, and a W-tap under way puts the keys back
+                clicks(mc, me); // a W-tap under way puts the keys back
             }
             return;
         }
@@ -127,11 +135,7 @@ public final class AimAssist {
                 && hit.entityHit == target;
     }
 
-    /**
-     * Your own clicks, as they come in from the mouse. One that comes a hair
-     * before the crosshair is on them is held back for up to two ticks and let
-     * through when it is, so it lands instead of swinging at the air.
-     */
+    /** Your own clicks, as they come in from the mouse. They count towards the clicks a second. */
     @SubscribeEvent
     public void onMouse(MouseEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -143,52 +147,79 @@ public final class AimAssist {
             return; // attack is not on the left button: leave it alone
         }
         yourClicks++;
-        EntityPlayerSP me = mc.thePlayer;
-        if (target != null && !onTarget(mc) && held < 3
-                && angle(me, target, me.getPositionEyes(1f), me.getLook(1f), 6f) >= 0f) {
-            held++;
-            e.setCanceled(true);
+        if (target != null) {
+            forgetMiss(mc);
         }
     }
 
-    /** Each tick, before the game reads the keys: let held clicks through, add its own, and the W-tap. */
+    /**
+     * After a swing at the air the game takes no click for half a second. Clicking from
+     * the moment somebody is found would then cost the first real hit.
+     */
+    private static void forgetMiss(Minecraft mc) {
+        if (noMissWait) {
+            return;
+        }
+        try {
+            if (missWait == null) {
+                missWait = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(Minecraft.class,
+                        "leftClickCounter", "field_71429_W");
+            }
+            int wait = missWait.getInt(mc);
+            if (wait > 0 && wait <= 10) { // far more after a menu: that one is not a miss
+                missWait.setInt(mc, 0);
+            }
+        } catch (Exception ex) {
+            noMissWait = true;
+            System.err.println("[CelleScanner] Aim Assist cannot clear the wait after a miss: " + ex);
+        }
+    }
+
+    /** Each tick, before the game reads the keys: add its own clicks, and the W-tap. */
     private void clicks(Minecraft mc, EntityPlayerSP me) {
         CelleConfig c = cfg();
         if (mc.currentScreen != null) {
-            // The game let go of every key when the screen opened. Pressing W now would
-            // leave it down, and a click kept back would go off when the screen closes.
+            // The game let go of every key when the screen opened. Pressing W now would leave it down.
             if (wUp > 0 || sprintDown > 0) {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
             }
-            held = heldFor = wUp = sprintDown = yourClicks = 0;
+            if (blockLeft > 0) {
+                KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
+            }
+            wUp = sprintDown = yourClicks = blockLeft = 0;
+            clickedAt = null;
             struck = null;
             credit = 0.0;
             return;
         }
         int attack = mc.gameSettings.keyBindAttack.getKeyCode();
-        boolean on = onTarget(mc);
-        if (held > 0) {
-            heldFor++;
-            if (on || heldFor > 2 || target == null) {
-                for (int i = 0; i < held; i++) {
-                    KeyBinding.onTick(attack);
-                }
-                credit -= held;
-                held = 0;
-                heldFor = 0;
-            }
-        }
         boolean clicking = System.currentTimeMillis() - lastClick < 250;
-        if (c.aimAssistEnabled && c.aimAssistClicks && target != null && clicking && on) {
-            // Yours count towards the clicks a second; it fills in the rest, one a tick at most.
-            credit = Math.max(-1.0, Math.min(1.5, credit + c.aimAssistCps / 20.0 - yourClicks));
-            if (credit >= 1.0) {
-                KeyBinding.onTick(attack);
-                credit -= 1.0;
+        if (c.aimAssistEnabled && c.aimAssistClicks && target != null && clicking) {
+            mc.entityRenderer.getMouseOver(1f); // where the camera is now, not a frame ago
+            boolean on = onTarget(mc);
+            // From the moment somebody is found, not first when the crosshair gets there. Not
+            // at one behind a wall, and not when you have just flicked away.
+            if (on || me.canEntityBeSeen(target) && System.currentTimeMillis() >= letGoUntil) {
+                // Yours count towards the clicks a second; it fills in the rest, one a tick at most.
+                credit = Math.max(-1.0, Math.min(1.5, credit + c.aimAssistCps / 20.0 - yourClicks));
+                if ((clickedAt != target || on && sinceOn > 10) && yourClicks == 0) {
+                    credit = Math.max(credit, 1.0); // just found, or just reached: now, not in two ticks
+                }
+                clickedAt = target;
+                forgetMiss(mc);
+                if (credit >= 1.0 && blockLeft == 0) { // the game drops a click made while blocking
+                    KeyBinding.onTick(attack);
+                    credit -= 1.0;
+                }
+            } else {
+                credit = 0.0;
             }
+            sinceOn = on ? 0 : sinceOn + 1;
         } else {
             credit = 0.0;
+            clickedAt = null;
+            sinceOn = 100;
         }
         yourClicks = 0;
 
@@ -201,13 +232,28 @@ public final class AimAssist {
             // later, and still well before they can be hit again.
             boolean counted = struck.hurtResistantTime > hurtBefore;
             hurtBefore = struck.hurtResistantTime;
-            if (counted && wUp == 0 && held(forward)) {
+            if (counted && c.aimAssistBlockHit && canBlock(mc, me)) {
+                // Blocking drops the sprint by itself, so it does the W-tap's job too.
+                int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+                KeyBinding.setKeyBindState(use, true);
+                KeyBinding.onTick(use);
+                blockLeft = BLOCK_TICKS + 1;
+                wUp = 0;
+                sprintDown = 0;
+            } else if (counted && c.aimAssistWTap && ranAtHit && wUp == 0 && held(forward)) {
                 wUp = 2;
                 sprintDown = 0;
                 KeyBinding.setKeyBindState(sprint, held(sprint));
             }
             if (counted || ++sinceStruck > ANSWER_TICKS || struck.isDead) {
                 struck = null;
+            }
+        }
+        if (blockLeft > 0 && --blockLeft == 0) {
+            int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+            KeyBinding.setKeyBindState(use, held(use));
+            if (ranAtHit && held(forward)) {
+                sprintDown = SPRINT_TICKS; // back into the run for the next hit
             }
         }
         if (wUp > 0) {
@@ -227,7 +273,19 @@ public final class AimAssist {
     }
 
     /**
-     * A hit of yours on a player while you run. The W-tap, which gives the next one sprint
+     * Only with a sword, not when you hold right click yourself, and not with a block under
+     * the crosshair: right click would open a chest or a door.
+     */
+    private static boolean canBlock(Minecraft mc, EntityPlayerSP me) {
+        ItemStack held = me.getHeldItem();
+        MovingObjectPosition at = mc.objectMouseOver;
+        return held != null && held.getItem() instanceof ItemSword && !me.isUsingItem()
+                && !held(mc.gameSettings.keyBindUseItem.getKeyCode())
+                && (at == null || at.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK);
+    }
+
+    /**
+     * A hit of yours on a player. The block-hit, or the W-tap while you run, which gives the next one sprint
      * knockback, waits until the server says this one counted: most clicks land in the half
      * second where they cannot be hurt, and a tap on one of those has W up at the wrong time.
      */
@@ -235,11 +293,15 @@ public final class AimAssist {
     public void onAttack(AttackEntityEvent e) {
         Minecraft mc = Minecraft.getMinecraft();
         CelleConfig c = cfg();
-        if (c == null || !c.aimAssistEnabled || !c.aimAssistWTap || e.entityPlayer != mc.thePlayer
-                || !(e.target instanceof EntityPlayer) || !mc.thePlayer.isSprinting()
-                || !held(mc.gameSettings.keyBindForward.getKeyCode()) || !allowed(mc, mc.thePlayer)) {
+        if (c == null || !c.aimAssistEnabled || e.entityPlayer != mc.thePlayer || !(e.target instanceof EntityPlayer)) {
             return;
         }
+        boolean running = mc.thePlayer.isSprinting() && held(mc.gameSettings.keyBindForward.getKeyCode());
+        if (!(c.aimAssistWTap && running || c.aimAssistBlockHit && canBlock(mc, mc.thePlayer))
+                || !allowed(mc, mc.thePlayer)) {
+            return;
+        }
+        ranAtHit = running;
         if (struck != e.target) {
             struck = (EntityPlayer) e.target;
             hurtBefore = struck.hurtResistantTime;

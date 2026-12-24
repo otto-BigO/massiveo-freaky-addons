@@ -761,6 +761,7 @@ Klikker med når du klikker og sigtet er på dem. Et klik lige før du rammer ve
 Click assist => Click assist
 Klik i sekundet => Clicks a second
 W-tap efter et hit => W-tap after a hit
+Blokerer kort med sværdet efter et hit. => Blocks briefly with the sword after a hit.
 Låser også på nogen bag en væg. => Also locks on to someone behind a wall.
 Vis hvem den er på => Show who it is on
 Reach-cirkel => Reach circle
@@ -913,3 +914,6 @@ Højreklik kisten eller stedet til jern. => Right-click the chest or the place f
 Backspace: stop => Backspace: stop
 Enter: spring over   Backspace: stop => Enter: skip   Backspace: stop
 Enter: behold det der er sat   Backspace: stop => Enter: keep what is set   Backspace: stop
+Du har ikke mere mad i hotbaren! Disconnecter fra serveren. => No food left in the hotbar! Disconnecting from the server.
+Du har ikke nok penge til en ny hakke! Disconnecter fra serveren. => Not enough money for a new pickaxe! Disconnecting from the server.
+Helt op ad blokken med shift, så det hele samles op. => Right up against the block while sneaking, so everything is picked up.

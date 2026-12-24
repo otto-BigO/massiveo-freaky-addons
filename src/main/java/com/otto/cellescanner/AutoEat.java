@@ -64,6 +64,11 @@ public final class AutoEat {
         return true;
     }
 
+    /** Hungry, and nothing in the hotbar to eat. */
+    static boolean outOfFood(Minecraft mc) {
+        return !eating && mc.thePlayer.getFoodStats().getFoodLevel() <= EAT_BELOW && findFoodSlot(mc) < 0;
+    }
+
     public static void stop(Minecraft mc) {
         if (!eating) {
             return; // not ours to let go of: the player may be holding it
