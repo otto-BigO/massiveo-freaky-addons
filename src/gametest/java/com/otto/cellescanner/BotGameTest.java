@@ -1363,7 +1363,8 @@ public class BotGameTest {
         }
 
         int timeout() {
-            return 20 * 100;
+            // The human movement digs 55 blocks a minute where the ordinary does 74.
+            return 20 * (HumanModel.isHumanized() ? 150 : 100);
         }
     }
 

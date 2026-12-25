@@ -448,6 +448,7 @@ public class AutoMine {
 
         if (buying) {
             doBuy(mc);
+            holdAttack(mc);
             return; // at the shop - hold off on mining
         }
         // Bought: a worn one picked up again on the way is thrown away too.
@@ -466,6 +467,7 @@ public class AutoMine {
             buying = true;
             newErrand();
             doBuy(mc);
+            holdAttack(mc);
             return;
         }
 
@@ -478,6 +480,7 @@ public class AutoMine {
         if (depositing) {
             if (hasJunk(mc)) {
                 doDeposit(mc);
+                holdAttack(mc);
                 return;
             }
             depositing = false;
@@ -487,6 +490,7 @@ public class AutoMine {
         if (storingIron) {
             if (ironInBag() > 0 && (ironChest(mc) != null || noRoomForIron(mc))) {
                 doStoreIron(mc);
+                holdAttack(mc);
                 return;
             }
             storingIron = false;
@@ -500,10 +504,12 @@ public class AutoMine {
             depositing = true;
             newErrand();
             doDeposit(mc);
+            holdAttack(mc);
         } else if (noRoomForIron(mc)) {
             storingIron = true;
             newErrand();
             doStoreIron(mc);
+            holdAttack(mc);
         } else {
             dropSince = 0;
             doMine(mc);
@@ -917,10 +923,13 @@ public class AutoMine {
         long now = System.currentTimeMillis();
         if (phase == Phase.MINING && target != null && !mc.theWorld.isAirBlock(target)) {
             long startTime = (target.equals(currentLeftover) && leftoverStart > 0) ? leftoverStart : planIndexSince;
-            if (startTime > 0 && now - startTime > 2800) {
-                Pathfinder.log("[AutoMine-Ghost] Mining target stalled >2.8s at " + target + ", blacklisting ghost block.");
+            // Turning like a person and sneaking up to the block both take longer, and
+            // they are not the block's fault: more time, and another go in half a minute.
+            boolean human = HumanModel.isHumanized();
+            if (startTime > 0 && now - startTime > (human ? 5000 : 2800)) {
+                Pathfinder.log("[AutoMine-Ghost] Mining target stalled >" + (human ? "5" : "2.8") + "s at " + target + ", blacklisting ghost block.");
                 unbreakableBlacklist.add(target);
-                unbreakableBlacklistTime.put(target, now);
+                unbreakableBlacklistTime.put(target, human ? now - 90000 : now);
                 if (target.equals(currentLeftover)) {
                     currentLeftover = null;
                     leftoverStart = 0;
@@ -1160,6 +1169,13 @@ public class AutoMine {
         double distToTarget = closestDist(mc, target);
         boolean verticalOff = (target.getY() > feet.getY() + 1) || (target.getY() < feet.getY() - 1);
         double reach = MassiveOsFreakyAddons.config.autoMineReach;
+        if (HumanModel.isHumanized()) {
+            // The real crosshair has to be on it, and from the eyes that is further
+            // than from the feet. At 4.4 blocks it never was, and the block was
+            // given up on. A person walks up to it anyway.
+            // Unless something the screen does not show is in the way (heldBack).
+            reach = Math.min(reach, tick >= closeOffUntil ? HUMAN_REACH : HUMAN_FAR);
+        }
         // Still hanging on a ladder is not arriving, however near the block is.
         // Arriving drops the route, and with it everything that knows about
         // ladders: the bot let go, slid past the layer to the bottom of the
@@ -1294,9 +1310,10 @@ public class AutoMine {
             tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             tPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
         }
-        if (human && needCloser && mining == null && !dugThisTick) {
+        if (human && needCloser && mining == null && !dugThisTick && gettingNearer(mc)) {
             // Still walking up to the block: look ahead like when walking, look
-            // down at the block once standing by it.
+            // down at the block once standing by it. Or once something is in the
+            // way: with the eyes up it was never dug, and the bot stood there.
             tPitch = clamp(tPitch, -20f, 22f);
         }
 
@@ -1883,6 +1900,7 @@ public class AutoMine {
                 mc.playerController.onPlayerDamageBlock(pos, side);
                 if (there && mc.theWorld.isAirBlock(pos)) {
                     echo.broke(pos, was);
+                    miningWas = null; // said once, recordBroken need not say it again
                 }
                 mc.thePlayer.swingItem();
             }
@@ -1936,8 +1954,11 @@ public class AutoMine {
 
         // W: hold in runs like his. While actually working a block he leans on W
         // (walking into the block, no hops) even though the path code stopped.
+        // Only into the side of a block. Over one that is dug from above, W walks
+        // past it, and then it has to turn round for it again and again.
         boolean humanW = inMine && !onLadder && !pathWalking && phase == Phase.MINING && atWorkLayer(mc);
-        boolean wantForward = BotKeys.holds(mc.gameSettings.keyBindForward) || humanW;
+        boolean lean = humanW && dugThisTick && target.getY() >= MathHelper.floor_double(p.posY + 0.01) && leaningOnTarget(mc);
+        boolean wantForward = BotKeys.holds(mc.gameSettings.keyBindForward) || lean;
         if (humanW) {
             BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), HumanModel.wTick(wantForward));
         } else {
@@ -1958,13 +1979,95 @@ public class AutoMine {
         BotKeys.set(mc.gameSettings.keyBindLeft.getKeyCode(), left);
         BotKeys.set(mc.gameSettings.keyBindRight.getKeyCode(), right);
 
-        // Real attack key, down while a valid block is being worked.
+        // Not into a block that may still be there for the server: its answer is a ping away.
+        if (path == null && BotKeys.holds(mc.gameSettings.keyBindForward)) {
+            double turn = Math.toRadians(p.rotationYaw);
+            double sx = -Math.sin(turn) * 0.3, sz = Math.cos(turn) * 0.3;
+            if (echo.unsure(p.getEntityBoundingBox().offset(sx, 0.05, sz))
+                    && !echo.unsure(p.getEntityBoundingBox().offset(0, 0.05, 0))) {
+                BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+                BotKeys.set(mc.gameSettings.keyBindLeft.getKeyCode(), false);
+                BotKeys.set(mc.gameSettings.keyBindRight.getKeyCode(), false);
+            }
+        }
+        if (heldBack(mc, edge)) {
+            BotKeys.set(mc.gameSettings.keyBindForward.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindLeft.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindRight.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindJump.getKeyCode(), false);
+            BotKeys.set(mc.gameSettings.keyBindBack.getKeyCode(), true);
+        }
+        holdAttack(mc);
+    }
+
+    private int heldTicks, heldForward, backUntil;
+    private double heldX, heldY, heldZ;
+
+    /**
+     * W down for a second, nothing in the way on the screen, and no nearer: the
+     * server still has a block there and keeps moving us out of it. BlockEcho can
+     * only put it back on the screen when nobody stands in it, so a step back.
+     * Also in the middle of a block: to the server we are in the air meanwhile and
+     * dig five times slower, so it put back whatever was dug from there.
+     */
+    private boolean heldBack(Minecraft mc, boolean edge) {
+        if (tick < backUntil) {
+            return true;
+        }
+        EntityPlayer p = mc.thePlayer;
+        // Not onGround: being moved by the server clears that for a tick, every time.
+        if (heldTicks == 0 || p.isCollidedHorizontally || edge || Math.abs(p.posY - heldY) > 0.1 || p.isOnLadder()) {
+            heldTicks = 1;
+            heldForward = 0;
+            heldX = p.posX;
+            heldY = p.posY;
+            heldZ = p.posZ;
+            return false;
+        }
+        if (BotKeys.holds(mc.gameSettings.keyBindForward)) {
+            heldForward++;
+        }
+        if (++heldTicks <= 20) {
+            return false;
+        }
+        heldTicks = 0;
+        double dx = p.posX - heldX, dz = p.posZ - heldZ;
+        if (heldForward < 14 || dx * dx + dz * dz > 0.3 * 0.3) {
+            return false;
+        }
+        closeOffUntil = tick + CLOSE_REST;
+        backUntil = tick + 6;
+        Pathfinder.log("[AutoMine-Close] held back by something not on the screen, a step back.");
+        return true;
+    }
+
+    /**
+     * The real attack key, down while a valid block is being worked. After the
+     * errands too: a way dug out of a pit is dug with the same key.
+     */
+    private void holdAttack(Minecraft mc) {
+        if (!HumanModel.isHumanized()) {
+            return;
+        }
         boolean attack = dugThisTick || (humanAttackBridge && target != null
-                && !isPlayerOccupying(mc, target) && !onLadder);
+                && !isPlayerOccupying(mc, target) && !mc.thePlayer.isOnLadder());
         if (attack || humanAttackHeld) {
             BotKeys.set(mc.gameSettings.keyBindAttack.getKeyCode(), attack);
             humanAttackHeld = attack;
         }
+    }
+
+    /** Blocks from the feet: further off than this it walks nearer before it digs. */
+    private static final double HUMAN_REACH = 3.0;
+    /** As far as the crosshair is sure to get, for when it cannot walk nearer. */
+    private static final double HUMAN_FAR = 3.8;
+
+    /** Walking and more than an arm's length from the block, so there is no digging yet. */
+    private boolean gettingNearer(Minecraft mc) {
+        double dx = target.getX() + 0.5 - mc.thePlayer.posX, dz = target.getZ() + 0.5 - mc.thePlayer.posZ;
+        double mx = mc.thePlayer.motionX, mz = mc.thePlayer.motionZ;
+        return dx * dx + dz * dz > 2.2 * 2.2 && BotKeys.holds(mc.gameSettings.keyBindForward)
+                && mx * mx + mz * mz > 0.02 * 0.02;
     }
 
     /** At the level of the block being worked, not still on the way down to it. */
@@ -3634,7 +3737,13 @@ public class AutoMine {
         tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
         tPitch = (float) (-Math.toDegrees(Math.atan2(dy, dh)));
         if (HumanModel.isHumanized()) {
-            tPitch = clamp(tPitch - 4.0f, -90f, 90f);
+            // A little over the middle, as long as that is still the same block.
+            float up = clamp(tPitch - 4.0f, -90f, 90f);
+            double rise = -Math.tan(Math.toRadians(up)) * dh;
+            Vec3 eyes = mc.thePlayer.getPositionEyes(1f);
+            if (pos.equals(firstHit(mc, eyes, eyes.addVector(dx, rise, dz)))) {
+                tPitch = up;
+            }
         }
     }
 
@@ -3772,14 +3881,9 @@ public class AutoMine {
             humanYawMoved = 0f;
             float dyaw = MathHelper.wrapAngleTo180_float(tYaw - mc.thePlayer.rotationYaw);
             float stepY = HumanModel.yawStep(mc.thePlayer.rotationYaw, tYaw);
-            // Moving about without digging: look where you are going, look down at
-            // the block when working it.
-            boolean walking = !humanAttackLast && (BotKeys.holds(mc.gameSettings.keyBindForward)
-                    || BotKeys.holds(mc.gameSettings.keyBindBack)
-                    || BotKeys.holds(mc.gameSettings.keyBindLeft)
-                    || BotKeys.holds(mc.gameSettings.keyBindRight));
-            float aimPitch = walking ? clamp(tPitch, -20f, 22f) : tPitch;
-            float dp = aimPitch - mc.thePlayer.rotationPitch;
+            // Looking ahead while walking is up to whoever set tPitch. Held to it here
+            // as well, W kept the eyes off the block, and no block let go of W.
+            float dp = tPitch - mc.thePlayer.rotationPitch;
             float stepP = dp * (0.28f + rng.nextFloat() * 0.12f);
             float capP = 11f + rng.nextFloat() * 5f;
             stepP = clamp(stepP, -capP, capP);
@@ -3865,7 +3969,7 @@ public class AutoMine {
         boolean onLadder = Pathfinder.isLadder(mc.theWorld, feet) || Pathfinder.isLadder(mc.theWorld, feet.up())
                 || Pathfinder.isLadder(mc.theWorld, feet.down());
         // Humanized: while mining, walking into the block is a lean, not a bump to hop.
-        boolean jump = !onLadder && !((HumanModel.isHumanized() || closeMine() && leaningOnTarget(mc)) && phase == Phase.MINING)
+        boolean jump = !onLadder && !((HumanModel.isHumanized() || closeMine()) && leaningOnTarget(mc) && phase == Phase.MINING)
                 && mc.thePlayer.isCollidedHorizontally && mc.thePlayer.onGround;
         // Rule 13: swimming - hold space to float up/out of water (Baritone-style).
         jump = jump || Pathfinder.shouldSwimUp(mc.thePlayer);
