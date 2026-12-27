@@ -29,6 +29,8 @@ public final class HumanModel {
     private static final float TURN_SPEED = 1.43f;
     /** Yaw error smaller than this is left alone (no jittering on a settled aim). */
     private static final float TURN_DEADBAND = 0.9f;
+    /** With the block in hand still in the crosshair he lets it drift this far, then turns once. */
+    private static final float DIG_DEADBAND = 6f;
 
     private static final Random rng = new Random();
 
@@ -105,7 +107,7 @@ public final class HumanModel {
             wGaps = d.wGaps;
             aRuns = d.aRuns;
             dRuns = d.dRuns;
-            wRhythm = new Rhythm(wRuns, wGaps, 60, 0, 0);
+            wRhythm = new Rhythm(wRuns, wGaps, 12, 0, 0);
             aRhythm = new Rhythm(aRuns, null, 0, 2, 7);
             dRhythm = new Rhythm(dRuns, null, 0, 2, 7);
             // Long sneak runs with short gaps: sneak while digging about 88% of the time.
@@ -145,14 +147,16 @@ public final class HumanModel {
      * Yaw change for this tick toward targetYaw (signed degrees to add to the
      * player's rotationYaw). Sampled turn episodes, clamped so it never overshoots
      * and never steps more than MAX_STEP in one tick.
+     *
+     * @param digging the crosshair is on the block being dug, so there is no hurry
      */
-    public static float yawStep(float currentYaw, float targetYaw) {
+    public static float yawStep(float currentYaw, float targetYaw, boolean digging) {
         if (!ensureLoaded()) {
             return 0f;
         }
         float diff = MathHelper.wrapAngleTo180_float(targetYaw - currentYaw);
         float remaining = Math.abs(diff);
-        if (remaining <= TURN_DEADBAND) {
+        if (remaining <= (digging && activeEpisode == null ? DIG_DEADBAND : TURN_DEADBAND)) {
             activeEpisode = null;
             splitUsed = false;
             splitThis = false;
@@ -220,7 +224,7 @@ public final class HumanModel {
     private static void startEpisodeFor(float remaining, float sign) {
         float segment = remaining;
         splitThis = false;
-        if (!splitUsed && remaining > 15f && rng.nextFloat() < 0.45f) {
+        if (!splitUsed && remaining > 15f && rng.nextFloat() < 0.2f) {
             // A long turn gets a short first part and then a one tick breath; the
             // rest follows as his usual turn. Split episodes look like his, and it
             // keeps the first part from swallowing every small correction.
