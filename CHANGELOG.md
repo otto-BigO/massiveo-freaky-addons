@@ -2,6 +2,39 @@
 
 Older releases are on the GitHub releases page.
 
+## 5.1.0
+
+### Nyt
+
+- **Auto Armour er tilbage.** Én tast tager rustningen på, samme tast tager den af.
+  Ingen tast er valgt fra start. Brug den på eget ansvar, og spam den ikke.
+- **Venner.** Én liste til Aim Assist, ESP og navneskilte, og et vindue hvor du ser
+  dem i 3D. Du kan også tilføje en ven med ikonet i Spiller Info.
+- **Big Items.** Hoveder, diamantblokke, enchanted rustning og sværd på jorden bliver
+  tegnet større. Du kan selv vælge flere ting.
+- **Spiller Logger:** figuren viser livet, da spilleren loggede af. Shift + højreklik
+  åbner Spiller Info, Aim Assist kan låse på den, og der er en lyd når de er tilbage.
+- **Spiller Info:** cellens blok og et hoved ved hvert medlem.
+- **Mine celler:** en kant om døren på din egen celle.
+- **Private beskeder i bobler**, med afsenderens hoved. Klik for at svare.
+- **Theme Studio**, et addon for sig selv: byg dit eget udseende til mod'et og spillet.
+  Hent det under Udseende, hvis du vil have det.
+
+### Ændret
+
+- **Auto Mine** bevæger sig mere som et menneske, og ser når minen bliver nulstillet.
+- **Auto Mine** smider gamle hakker ud ved købsskiltet. Det samme gælder skrald, når
+  minen ingen Skraldespand har.
+- **Auto Crate** henter selv flere af samme disc eller legend key fra tasken, og stopper
+  når der ikke er flere.
+- **Farm Bot** kan passe flere celler.
+- **Aim Assist** har block-hit og ujævne klik, og rammer aldrig dine venner.
+
+### Rettet
+
+- **Kill effekter** kommer ikke længere, når en spiller går gennem en portal.
+- **Rustnings-ikonerne** virker: alle 58 bliver vist, før var det kun 2.
+
 ## 5.0.3
 
 ### Nyt

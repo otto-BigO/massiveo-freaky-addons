@@ -26,8 +26,19 @@ public class HubPreview {
 
         Picture(int w, int h) throws Exception {
             img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            dots = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
+            wide = w;
             letters = new LitePreview.Picture(400, 8);
             unclip();
+        }
+
+        /** The picture itself. Going through BufferedImage for every dot is most of the time a test takes. */
+        private final int[] dots;
+        private final int wide;
+
+        private void mix(int i, int j, int rgb, float a) {
+            int at = j * wide + i;
+            dots[at] = Style.mix(dots[at] | 0xFF000000, rgb, a) & 0xFFFFFF;
         }
 
         public void rect(int x, int y, int w, int h, int argb) {
@@ -41,7 +52,7 @@ public class HubPreview {
             float a = (argb >>> 24) / 255f * fade;
             for (int j = Math.max(y, cy0); j < Math.min(y + h, cy1); j++) {
                 for (int i = Math.max(x, cx0); i < Math.min(x + w, cx1); i++) {
-                    img.setRGB(i, j, Style.mix(img.getRGB(i, j), argb | 0xFF000000, a));
+                    mix(i, j, argb | 0xFF000000, a);
                 }
             }
         }
@@ -55,7 +66,7 @@ public class HubPreview {
             for (int j = Math.max(y, cy0); j < Math.min(y + h, cy1); j++) {
                 for (int i = Math.max(x, cx0); i < Math.min(x + w, cx1); i++) {
                     int p = Img.times(im.at(fromX + fromW * (i - x + 0.5f) / w, fromY + fromH * (j - y + 0.5f) / h), argb);
-                    img.setRGB(i, j, Style.mix(img.getRGB(i, j), p | 0xFF000000, (p >>> 24) / 255f * fade));
+                    mix(i, j, p | 0xFF000000, (p >>> 24) / 255f * fade);
                 }
             }
         }
@@ -78,7 +89,7 @@ public class HubPreview {
                     for (int n = 0; p != null && n < p.w * p.h; n++) {
                         int i = left + n % p.w, j = top + n / p.w;
                         if (i >= cx0 && i < cx1 && j >= cy0 && j < cy1) {
-                            img.setRGB(i, j, Style.mix(img.getRGB(i, j), 0xFF000000 | rgb, (p.much[n] & 255) / 255f * (argb >>> 24) / 255f * fade));
+                            mix(i, j, 0xFF000000 | rgb, (p.much[n] & 255) / 255f * (argb >>> 24) / 255f * fade);
                         }
                     }
                 }
