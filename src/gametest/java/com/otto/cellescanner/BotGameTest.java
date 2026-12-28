@@ -2949,7 +2949,8 @@ public class BotGameTest {
         }
         private boolean opened;
         private Minecraft mc;
-        private volatile int now;
+        private volatile int now, clickAt;
+        private final int[] gaps = new int[6], each = new int[40]; // ticks between clicks, and clicks in each second
         private final java.util.concurrent.atomic.AtomicInteger uses = new java.util.concurrent.atomic.AtomicInteger(),
                 others = new java.util.concurrent.atomic.AtomicInteger();
 
@@ -3003,6 +3004,11 @@ public class BotGameTest {
                                     return;
                                 }
                                 uses.incrementAndGet();
+                                if (running) {
+                                    gaps[Math.min(5, now - clickAt)]++;
+                                    each[Math.min(39, (now - 180) / 20)]++;
+                                }
+                                clickAt = now;
                                 send('H');
                             } else if (msg instanceof net.minecraft.network.play.client.C0BPacketEntityAction) {
                                 net.minecraft.network.play.client.C0BPacketEntityAction.Action a =
@@ -3151,11 +3157,18 @@ public class BotGameTest {
                     taps += " " + PINGS[i] + "ms " + sprints[i] + "/" + strong[i];
                     tapped &= strong[i] >= 10 && sprints[i] >= strong[i] * 0.75; // a hand misses one now and then, on purpose
                 }
-                boolean ok = locked > 30 && far == 0 && wall == 0 && near >= 20 && near <= 40 && strayed == 0
+                java.util.Set<Integer> speeds = new java.util.TreeSet<Integer>();
+                int all = 0;
+                for (int i = 0; i < 40; i++) {
+                    speeds.add(each[i]);
+                    all += each[i];
+                }
+                boolean ok = gaps[1] > 0 && gaps[2] > 0 && gaps[3] > 10 && speeds.size() >= 4 && all >= 440 && all <= 520 && locked > 30 && far == 0 && wall == 0 && near >= 20 && near <= 40 && strayed == 0
                         && uses.get() == hits && tapped && opened && stuck == 0;
                 return (ok ? "PASS" : "FAIL") + "  locked " + locked + ", hits out of reach " + far + ", through wall " + wall
                         + ", in reach " + near + ", strayed " + strayed + ", packets " + uses.get() + " for " + hits
-                        + " hits, right clicks " + others.get() + ", sprint hits" + taps + ", W stuck " + stuck;
+                        + " hits, right clicks " + others.get() + ", sprint hits" + taps + ", W stuck " + stuck
+                        + ". Clicks " + all + " in 40 s, in a second " + speeds + ", ticks apart " + java.util.Arrays.toString(gaps);
             }
             return null;
         }

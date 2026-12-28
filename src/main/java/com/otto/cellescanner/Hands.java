@@ -15,7 +15,7 @@ final class Hands {
 
     private final Random random;
     private final Map<String, int[]> last = new HashMap<String, int[]>();
-    private double tempo = 1.0;
+    private double tempo = 1.0, clicking = 1.0;
 
     Hands(Random random) {
         this.random = random;
@@ -39,6 +39,17 @@ final class Hands {
         was[1] = was[0];
         was[0] = n;
         return n;
+    }
+
+    /**
+     * How long until the next click, where 1 is the even beat. A finger is
+     * never on it: each one is a little off, the speed wanders over a few
+     * seconds, and now and then it catches. Over time it comes to 1.
+     */
+    double click() {
+        clicking = Math.max(0.75, Math.min(1.3, 1.0 + (clicking - 1.0) * 0.96 + random.nextGaussian() * 0.035));
+        double gap = clicking * Math.exp(random.nextGaussian() * 0.27) * 0.95;
+        return Math.max(0.4, slips(0.025) ? gap + 1.0 : gap);
     }
 
     /** Now and then: a hand misses one. */

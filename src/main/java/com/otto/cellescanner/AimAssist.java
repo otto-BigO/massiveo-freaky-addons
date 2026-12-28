@@ -45,7 +45,7 @@ public final class AimAssist {
     private float followedYaw, followedPitch;
     // Click assist
     private int yourClicks, wUp, sprintDown;
-    private double credit;
+    private double credit, need = 1.0;  // time saved up for the next click, and how much it takes
     private EntityLivingBase clickedAt; // who it has begun to click at
     private int sinceOn = 100;          // ticks since the crosshair was last on them
     private static java.lang.reflect.Field missWait;
@@ -226,15 +226,16 @@ public final class AimAssist {
                 // Yours count towards the clicks a second; it fills in the rest. Over twenty a second
                 // that is more than one in a tick.
                 double each = c.aimAssistCps / 20.0;
-                credit = Math.max(-1.0, Math.min(each + 1.0, credit + each - yourClicks));
+                credit = Math.max(-1.0, Math.min(each + need, credit + each - yourClicks));
                 if ((clickedAt != target || on && sinceOn > 10) && yourClicks == 0) {
-                    credit = Math.max(credit, 1.0); // just found, or just reached: now, not in two ticks
+                    credit = Math.max(credit, need); // just found, or just reached: now, not in two ticks
                 }
                 clickedAt = target;
                 forgetMiss(mc);
-                while (credit >= 1.0 && blockLeft == 0) { // the game drops a click made while blocking
+                while (credit >= need && blockLeft == 0) { // the game drops a click made while blocking
                     KeyBinding.onTick(attack);
-                    credit -= 1.0;
+                    credit -= need;
+                    need = hands.click();
                     hit = true;
                 }
             } else {
