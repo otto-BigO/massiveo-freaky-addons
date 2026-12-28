@@ -1,13 +1,21 @@
 package com.otto.cellescanner;
 
+import net.minecraft.block.BlockDoor;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.BlockPos;
+import net.minecraft.world.World;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
+
+import java.util.HashMap;
+import java.util.Map;
 
 
 /**
@@ -74,6 +82,16 @@ public class MineCeller {
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 
+        GlStateManager.disableTexture2D();
+        for (String id : cfg.myCelleIds) {
+            CellePositions.Entry p = CellePositions.get(id);
+            AxisAlignedBB door = p == null || !p.placed() || p.dimension != dim ? null : door(mc.theWorld, id, p);
+            if (door != null) {
+                PlayerLogger.drawOutlinedBox(door.minX, door.minY, door.minZ, door.maxX, door.maxY, door.maxZ, ThemeKey.CELLE_OWN.get(), 0.95f);
+            }
+        }
+        GlStateManager.enableTexture2D();
+
         FontRenderer fr = FontGl.now();
         RenderManager rm = mc.getRenderManager();
         for (String id : cfg.myCelleIds) {
@@ -91,6 +109,52 @@ public class MineCeller {
         GlStateManager.disableBlend();
         GlStateManager.enableLighting();
         GlStateManager.popMatrix();
+    }
+
+    /** The door of each of them, looked for again once a second: when, and what was found or null. */
+    private final Map<String, Object[]> doors = new HashMap<String, Object[]>();
+
+    private AxisAlignedBB door(World w, String id, CellePositions.Entry sign) {
+        Object[] known = doors.get(id);
+        long now = System.currentTimeMillis();
+        if (known == null || now - (Long) known[0] > 1000L) {
+            known = new Object[] {now, findDoor(w, new BlockPos(sign.x, sign.y, sign.z))};
+            doors.put(id, known);
+        }
+        return (AxisAlignedBB) known[1];
+    }
+
+    /**
+     * The door a celle's sign belongs to: the one straight under it, or else the
+     * nearest. Both halves, as it stands now, open or closed. Null when there is none.
+     */
+    static AxisAlignedBB findDoor(World w, BlockPos sign) {
+        BlockPos best = null;
+        int least = Integer.MAX_VALUE;
+        for (BlockPos p : BlockPos.getAllInBox(sign.add(-2, -4, -2), sign.add(2, 1, 2))) {
+            if (!half(w, p, BlockDoor.EnumDoorHalf.LOWER)) {
+                continue;
+            }
+            int dx = p.getX() - sign.getX(), dy = p.getY() - sign.getY(), dz = p.getZ() - sign.getZ();
+            int far = (dx * dx + dz * dz) * 4 + dy * dy;
+            if (far < least) {
+                least = far;
+                best = p;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        AxisAlignedBB box = w.getBlockState(best).getBlock().getSelectedBoundingBox(w, best);
+        if (half(w, best.up(), BlockDoor.EnumDoorHalf.UPPER)) {
+            box = box.union(w.getBlockState(best.up()).getBlock().getSelectedBoundingBox(w, best.up()));
+        }
+        return box.expand(0.02, 0.02, 0.02);
+    }
+
+    private static boolean half(World w, BlockPos p, BlockDoor.EnumDoorHalf which) {
+        IBlockState s = w.isBlockLoaded(p, false) ? w.getBlockState(p) : null;
+        return s != null && s.getBlock() instanceof BlockDoor && s.getValue(BlockDoor.HALF) == which;
     }
 
     /** Billboarded id text over the sign - no box, just the id, for a calm look. */

@@ -493,7 +493,7 @@ public class HubPreview {
         ui.click(x0 + 200, y0 + 12);
         check("B-minen".equals(c.activeMineProfile().displayName()), "the name is kept when you click away");
         c.espAllPlayers = true; // no status line, so the field is where the click is
-        ui.open("ESP", "Venner");
+        ui.open("Venner", null);
         frame(ui, w, h, 0, 0);
         ui.click(right, y0 + 25 + 25 + 16 + 6);
         ui.key((char) 22, Keyboard.KEY_V, "Sofus");

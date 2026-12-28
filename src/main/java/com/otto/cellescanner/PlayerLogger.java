@@ -46,6 +46,8 @@ public class PlayerLogger {
         boolean goneFromTab;
         /** The player as last seen, kept still: skin, armour and what they held. Null when never seen. */
         EntityPlayer body;
+        /** Health as they left, golden hearts included, or -1 when it was never seen. */
+        float health = -1f;
 
         public LogoutMarker(String name, UUID uuid, double x, double y, double z, AxisAlignedBB boundingBox) {
             this.name = name;
@@ -104,6 +106,7 @@ public class PlayerLogger {
     static final class Gear {
         final ItemStack[] stacks = new ItemStack[5];
         long dressedAt;
+        float health = -1f, max = 20f;
         net.minecraft.util.ResourceLocation skin;
         boolean slim;
     }
@@ -118,6 +121,10 @@ public class PlayerLogger {
         if (g == null) {
             g = new Gear();
             gear.put(p.getUniqueID(), g);
+        }
+        if (p.getHealth() > 0f) {
+            g.health = p.getHealth() + p.getAbsorptionAmount();
+            g.max = p.getMaxHealth();
         }
         long now = System.currentTimeMillis();
         boolean any = false;
@@ -174,6 +181,10 @@ public class PlayerLogger {
             for (int i = 0; i < 5; i++) {
                 ItemStack on = g != null ? g.stacks[i] : body.getEquipmentInSlot(i);
                 copy.setCurrentItemOrArmor(i, ItemStack.copyItemStack(on));
+            }
+            if (g != null && g.health > 0f) {
+                copy.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.maxHealth).setBaseValue(Math.max(1f, g.max));
+                copy.setHealth(Math.min(g.health, g.max));
             }
             return copy;
         } catch (RuntimeException e) {
@@ -600,6 +611,8 @@ public class PlayerLogger {
             }
             LogoutMarker made = new LogoutMarker(name, uuid, x, y, z, box);
             synchronized (gear) {
+                Gear g = gear.get(uuid);
+                made.health = g == null ? -1f : g.health;
                 made.body = still(body, name, uuid, x, y, z);
             }
             markers.add(made);
@@ -621,6 +634,93 @@ public class PlayerLogger {
         if (cfg != null && cfg.loggerBack) {
             Toasts.show("Online igen", marker.name + "  væk i " + since(System.currentTimeMillis() - marker.timestamp));
         }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (cfg != null && cfg.loggerSound && mc.thePlayer != null && (mc.thePlayer.getDistance(marker.x, marker.y, marker.z) <= NEAR
+                || lookedAt(marker, SEEN) >= 0)) {
+            sounds++;
+            mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.create(
+                    new net.minecraft.util.ResourceLocation("random.levelup"), 1.3f));
+        }
+    }
+
+    /** Blocks from a figure that is near, and how far off one still counts as looked at. */
+    private static final double NEAR = 12, SEEN = 64;
+    private static final double REACH = 5;
+    static int sounds; // played since the game started
+
+    /** How far along your view this figure is, or -1 when you do not look at it. */
+    private static double lookedAt(LogoutMarker m, double range) {
+        Minecraft mc = Minecraft.getMinecraft();
+        net.minecraft.util.Vec3 eye = mc.thePlayer.getPositionEyes(1f), look = mc.thePlayer.getLook(1f);
+        AxisAlignedBB box = boxOf(m).expand(0.1, 0.1, 0.1);
+        if (box.isVecInside(eye)) {
+            return 0;
+        }
+        net.minecraft.util.MovingObjectPosition hit = box.calculateIntercept(eye,
+                eye.addVector(look.xCoord * range, look.yCoord * range, look.zCoord * range));
+        return hit == null ? -1 : hit.hitVec.distanceTo(eye);
+    }
+
+    /** Where they stood. One the size of a player when that was never seen. */
+    private static AxisAlignedBB boxOf(LogoutMarker m) {
+        return m.boundingBox != null ? m.boundingBox
+                : new AxisAlignedBB(m.x - 0.3, m.y, m.z - 0.3, m.x + 0.3, m.y + 1.8, m.z + 0.3);
+    }
+
+    /** The figures there are to aim at. */
+    static List<EntityPlayer> figures() {
+        List<EntityPlayer> out = new ArrayList<EntityPlayer>();
+        if (MassiveOsFreakyAddons.config.playerLoggerEnabled) {
+            synchronized (INSTANCE.markers) {
+                for (LogoutMarker m : INSTANCE.markers) {
+                    if (m.body != null) {
+                        out.add(m.body);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    static boolean isFigure(Entity e) {
+        return e != null && figures().contains(e);
+    }
+
+    /** Shift + right-click on a figure is Spiller Info, as it is on somebody who is there. */
+    @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+    public void onUse(net.minecraftforge.event.entity.player.PlayerInteractEvent e) {
+        Minecraft mc = Minecraft.getMinecraft();
+        CelleConfig cfg = MassiveOsFreakyAddons.config;
+        if (e.action == net.minecraftforge.event.entity.player.PlayerInteractEvent.Action.LEFT_CLICK_BLOCK || e.entityPlayer != mc.thePlayer
+                || !cfg.playerLoggerEnabled || !Boolean.TRUE.equals(cfg.playerInfoEnabled) || !mc.thePlayer.isSneaking()) {
+            return;
+        }
+        net.minecraft.util.MovingObjectPosition at = mc.objectMouseOver;
+        if (at != null && at.typeOfHit == net.minecraft.util.MovingObjectPosition.MovingObjectType.ENTITY) {
+            return;
+        }
+        // Not through a wall: what stands in front is what is clicked.
+        double best = at == null || at.typeOfHit != net.minecraft.util.MovingObjectPosition.MovingObjectType.BLOCK ? REACH
+                : Math.min(REACH, at.hitVec.distanceTo(mc.thePlayer.getPositionEyes(1f)));
+        LogoutMarker who = null;
+        synchronized (markers) {
+            for (LogoutMarker m : markers) {
+                double far = lookedAt(m, REACH);
+                if (far >= 0 && far <= best) {
+                    best = far;
+                    who = m;
+                }
+            }
+        }
+        if (who != null) {
+            e.setCanceled(true);
+            PlayerInfo.openGone(who);
+        }
+    }
+
+    /** "8.5❤", or nothing when it was never seen. */
+    static String hearts(LogoutMarker m) {
+        return m.health <= 0f ? "" : Hearts.amount(m.health);
     }
 
     /** "4m", "1t 20m". */
@@ -646,7 +746,7 @@ public class PlayerLogger {
             for (LogoutMarker m : INSTANCE.markers) {
                 if (m.name.equals(name)) {
                     String far = mc.thePlayer == null ? "" : ", " + Math.round(mc.thePlayer.getDistance(m.x, m.y, m.z)) + " m";
-                    return since(System.currentTimeMillis() - m.timestamp) + " siden" + far;
+                    return since(System.currentTimeMillis() - m.timestamp) + " siden" + far + (m.health <= 0f ? "" : ", " + hearts(m));
                 }
             }
         }
@@ -857,11 +957,7 @@ public class PlayerLogger {
                is the wrong way round: the whole point of the marker is to show
                the spot. One the size of a player is built around the position
                instead. */
-            AxisAlignedBB box = marker.boundingBox;
-            if (box == null) {
-                box = new AxisAlignedBB(marker.x - 0.3, marker.y, marker.z - 0.3,
-                        marker.x + 0.3, marker.y + 1.8, marker.z + 0.3);
-            }
+            AxisAlignedBB box = boxOf(marker);
 
             // The player as they stood, like the figure ESP: skin, armour and what
             // they held, seen through walls. A box only when they were never seen.
@@ -879,7 +975,7 @@ public class PlayerLogger {
 
             long elapsedMin = (now - marker.timestamp) / 60000;
             String elapsedStr = elapsedMin == 0 ? Lang.t("lige nu") : Lang.t(since(now - marker.timestamp) + " siden");
-            String label = marker.name + " (" + elapsedStr + ")";
+            String label = marker.name + " (" + elapsedStr + ")" + (marker.health <= 0f ? "" : "  " + hearts(marker));
 
             drawLabel(fr, rm, label, marker.x, box.maxY + 0.4, marker.z, ThemeKey.LOGOUT.get());
         }
@@ -917,7 +1013,7 @@ public class PlayerLogger {
         GL11.glEnd();
     }
 
-    private void drawOutlinedBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int rgb, float a) {
+    static void drawOutlinedBox(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int rgb, float a) {
         GL11.glLineWidth(2.5F);
         Style.gl(rgb, a);
 

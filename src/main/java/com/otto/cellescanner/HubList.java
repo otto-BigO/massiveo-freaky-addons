@@ -171,12 +171,31 @@ final class HubList {
                 .with(flag("Stop når tasken er fuld", () -> c().autoFishStopFull, v -> c().autoFishStopFull = v)));
         l.add(new Hub.Entry(AUTO, "Auto Crate", () -> c().autoCrateEnabled,
                 () -> save(() -> c().autoCrateEnabled = !c().autoCrateEnabled))
-                .also("kasser nøgler")
+                .also("kasser nøgler legend keys musik disc")
                 .status(() -> BotHud.live("Auto Crate"))
                 .with(new Hub.Choice("Pause mellem kasser", () -> seconds(c().autoCratePauseTicks),
                         d -> save(() -> c().autoCratePauseTicks = between(c().autoCratePauseTicks + d * 10, 0, 200))))
                 .with(amount("Stop ved kasser", () -> c().autoCrateStopCount, v -> c().autoCrateStopCount = v))
-                .with(flag("Stop når tasken er fuld", () -> c().autoCrateStopFull, v -> c().autoCrateStopFull = v)));
+                .with(flag("Stop når tasken er fuld", () -> c().autoCrateStopFull, v -> c().autoCrateStopFull = v))
+                .with(new Hub.Note(() -> "Hold nøglen. Den henter selv flere af samme slags fra tasken.")));
+        l.add(new Hub.Entry(AUTO, "Auto Armour", null, null)
+                .also("armor rustning tag af på")
+                .with(key(() -> MassiveOsFreakyAddons.autoArmourKey))
+                .with(new Hub.Choice("Fart", () -> AutoArmour.SPEEDS[c().autoArmourSpeed],
+                        d -> save(() -> c().autoArmourSpeed = between(c().autoArmourSpeed + d, 0, AutoArmour.SPEEDS.length - 1))))
+                .with(new Hub.Choice("Tag på", () -> c().autoArmourOnOne ? "Én del" : "Alt",
+                        d -> save(() -> c().autoArmourOnOne = !c().autoArmourOnOne)))
+                .with(new Hub.Choice("Tag af", () -> c().autoArmourOffOne ? "Én del" : "Alt",
+                        d -> save(() -> c().autoArmourOffOne = !c().autoArmourOffOne))
+                        .hint("Én del: tryk igen for den næste."))
+                .with(new Hub.Choice("Start med", () -> AutoArmour.ORDERS[c().autoArmourOrder],
+                        d -> save(() -> c().autoArmourOrder = wrap(c().autoArmourOrder + d, AutoArmour.ORDERS.length))))
+                .with(new Hub.Choice("Læg den i", () -> c().autoArmourToBag ? "Inventory" : "Hotbar",
+                        d -> save(() -> c().autoArmourToBag = !c().autoArmourToBag))
+                        .hint("Er hotbaren fuld, ryger den i inventory."))
+                .with(flag("Tilbage til det du holdt", () -> c().autoArmourBack, v -> c().autoArmourBack = v))
+                .with(flag("Vis besked", () -> c().autoArmourTell, v -> c().autoArmourTell = v))
+                .with(new Hub.Note(() -> "Samme tast tager den på og af.")));
         l.add(new Hub.Entry(AUTO, "Farm Bot", () -> c().farmBotEnabled,
                 () -> save(() -> c().farmBotEnabled = !c().farmBotEnabled))
                 .also("høst hvede marker")
@@ -392,13 +411,17 @@ final class HubList {
                 .with(flag("Navne", () -> c().espOtherNames, v -> c().espOtherNames = v).when(HubList::others))
                 .with(new Hub.Choice("Afstand", () -> c().espOtherRange + " m",
                         d -> save(() -> c().espOtherRange = between(c().espOtherRange + d * 8, 8, 128)))
-                        .when(HubList::others))
+                        .when(HubList::others)));
 
-                .tab("Venner")
+        l.add(new Hub.Entry(SPILLERE, "Venner", null, null)
+                .also("friends ven esp aim assist 3d skin")
+                .status(() -> c().bandeMembers.size() + " på listen")
                 .with(new Hub.Field("Tilføj ven", 32, null, CelleActions::addBandeMember))
-                .with(sure("venner", "Ryd listen", "Ryd", CelleActions::clearBandeMembers).when(() -> !c().bandeMembers.isEmpty()))
+                .with(new Hub.Button("Se dem i 3D", () -> "Åbn", () -> show(new GuiFriends()), false))
                 .with(new Hub.Items("Ingen på listen.", () -> c().bandeMembers, n -> "", "Fjern",
-                        CelleActions::removeBandeMember)));
+                        CelleActions::removeBandeMember))
+                .with(sure("venner", "Ryd listen", "Ryd", CelleActions::clearBandeMembers).when(() -> !c().bandeMembers.isEmpty()))
+                .with(new Hub.Note(() -> "Aim Assist rammer dem aldrig, og ESP giver dem deres egen farve.")));
 
         l.add(new Hub.Entry(SPILLERE, "Spiller Info", () -> on(c().playerInfoEnabled), CelleActions::togglePlayerInfo)
                 .with(new Hub.Field("Spillernavn", 16, null, HubList::playerInfo))
@@ -431,6 +454,8 @@ final class HubList {
                 .with(new Hub.Choice("Vis i", () -> keep(), d -> save(() -> c().loggerKeepMinutes = KEEP[wrap(keepIndex() + d, KEEP.length)])))
                 .with(flag("Når de kommer igen", () -> c().loggerBack, v -> c().loggerBack = v)
                         .hint("En boble, og hvor længe de var væk."))
+                .with(flag("Lyd når de kommer igen", () -> c().loggerSound, v -> c().loggerSound = v)
+                        .hint("Når du står tæt på figuren eller kigger på den."))
                 .with(flag("Når nogen logger af", () -> c().loggerLeft, v -> c().loggerLeft = v)
                         .hint("En boble med navn og afstand."))
                 .with(new Hub.Items("Ingen har logget af.", PlayerLogger::names, PlayerLogger::note, "Fjern", PlayerLogger::forget))
@@ -484,8 +509,7 @@ final class HubList {
                 .with(flag("Kun sværd og økse", () -> c().aimAssistWeaponOnly, v -> c().aimAssistWeaponOnly = v))
                 .with(flag("Spillere", () -> c().aimAssistPlayers, v -> c().aimAssistPlayers = v))
                 .with(flag("Monstre", () -> c().aimAssistMobs, v -> c().aimAssistMobs = v))
-                .with(flag("Aldrig venner", () -> c().aimAssistIgnoreFriends, v -> c().aimAssistIgnoreFriends = v)
-                        .hint("Listen står under ESP, Venner."))
+                .with(new Hub.Note(() -> "Låser aldrig på dine venner. Listen er under Venner."))
                 .tab("Klik")
                 .with(flag("Click assist", () -> c().aimAssistClicks, v -> c().aimAssistClicks = v)
                         .hint("Klikker med, når du klikker og sigtet er på dem."))
@@ -498,25 +522,6 @@ final class HubList {
                         .hint("Blokerer kort med sværdet efter et hit."))
                 .with(flag("Block når de slår", () -> c().aimAssistBlockWhenHit, v -> c().aimAssistBlockWhenHit = v)
                         .when(() -> c().aimAssistBlockHit)));
-
-        l.add(new Hub.Entry(SPILLERE, "Auto Armour", null, null)
-                .also("armor rustning tag af på")
-                .with(key(() -> MassiveOsFreakyAddons.autoArmourKey))
-                .with(new Hub.Choice("Fart", () -> AutoArmour.SPEEDS[c().autoArmourSpeed],
-                        d -> save(() -> c().autoArmourSpeed = between(c().autoArmourSpeed + d, 0, AutoArmour.SPEEDS.length - 1))))
-                .with(new Hub.Choice("Tag på", () -> c().autoArmourOnOne ? "Én del" : "Alt",
-                        d -> save(() -> c().autoArmourOnOne = !c().autoArmourOnOne)))
-                .with(new Hub.Choice("Tag af", () -> c().autoArmourOffOne ? "Én del" : "Alt",
-                        d -> save(() -> c().autoArmourOffOne = !c().autoArmourOffOne))
-                        .hint("Én del: tryk igen for den næste."))
-                .with(new Hub.Choice("Start med", () -> AutoArmour.ORDERS[c().autoArmourOrder],
-                        d -> save(() -> c().autoArmourOrder = wrap(c().autoArmourOrder + d, AutoArmour.ORDERS.length))))
-                .with(new Hub.Choice("Læg den i", () -> c().autoArmourToBag ? "Inventory" : "Hotbar",
-                        d -> save(() -> c().autoArmourToBag = !c().autoArmourToBag))
-                        .hint("Er hotbaren fuld, ryger den i inventory."))
-                .with(flag("Tilbage til det du holdt", () -> c().autoArmourBack, v -> c().autoArmourBack = v))
-                .with(flag("Vis besked", () -> c().autoArmourTell, v -> c().autoArmourTell = v))
-                .with(new Hub.Note(() -> "Samme tast tager den på og af.")));
 
         l.add(new Hub.Entry(SPILLERE, "Kill effekter", () -> c().killFxEnabled,
                 () -> save(() -> c().killFxEnabled = !c().killFxEnabled))
@@ -585,6 +590,7 @@ final class HubList {
                 .with(flag("Spillerhoveder", () -> c().bigItemsHeads, v -> c().bigItemsHeads = v))
                 .with(flag("Diamantblokke", () -> c().bigItemsDiamond, v -> c().bigItemsDiamond = v))
                 .with(flag("Enchanted rustning", () -> c().bigItemsArmour, v -> c().bigItemsArmour = v))
+                .with(flag("Enchanted sværd", () -> c().bigItemsSwords, v -> c().bigItemsSwords = v))
                 .with(new Hub.Button("Dine egne", () -> c().bigItemsList.isEmpty() ? "Vælg" : c().bigItemsList.size() + " ting",
                         () -> show(new GuiBigItems()), false)
                         .hint("Alle items i spillet, også med bestemte enchants.")));

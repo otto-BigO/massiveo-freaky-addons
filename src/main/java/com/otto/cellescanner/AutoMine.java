@@ -451,7 +451,10 @@ public class AutoMine {
             holdAttack(mc);
             return; // at the shop - hold off on mining
         }
-        // Bought: a worn one picked up again on the way is thrown away too.
+        // Bought: a worn one picked up again there is thrown away too. Never down in the mine, where it is only picked up again.
+        if (dropWorn && eyeDist(mc, shopSign()) > SHOP_NEAR) {
+            dropWorn = false;
+        }
         if (dropWorn && hasPickaxe(mc) && dropWornPickaxe(mc)) {
             stopMining(mc);
             stopWalk(mc);
@@ -497,8 +500,14 @@ public class AutoMine {
             target = null;
             clearPath();
         }
-        if (inventoryFull(mc) && hasJunk(mc) && noBin(mc)) {
+        if (dumping || inventoryFull(mc) && hasJunk(mc) && noBin(mc)) {
+            if (!dumping) {
+                dumping = true;
+                dropSince = 0;
+                newErrand();
+            }
             dropJunk(mc);
+            holdAttack(mc);
         } else if (inventoryFull(mc) && hasJunk(mc)) {
             dropSince = 0;
             depositing = true;
@@ -522,8 +531,8 @@ public class AutoMine {
 
     /**
      * Not every mine has a Skraldespand. With none picked for this mine (and the
-     * built-in one far away) the bot does not walk off to look for one: it stands
-     * still and throws the junk on the ground, the same way Auto Drop does.
+     * built-in one far away) the junk is thrown on the ground, over at the sign
+     * where pickaxes are bought. In the mine it would only be picked up again.
      */
     private boolean noBin(Minecraft mc) {
         MineProfile p = profile();
@@ -533,21 +542,56 @@ public class AutoMine {
         return p != null && p.noDeposit || eyeDist(mc, DEFAULT_DEPOSIT_SIGN) > 64;
     }
 
+    private static final double SHOP_NEAR = 7;
+    private boolean dumping = false; // on the way to the pickaxe sign with junk, or throwing it there
+
+    /** Is there a pickaxe sign to go to in this mine? */
+    private boolean shopKnown(Minecraft mc) {
+        MineProfile p = profile();
+        return p != null && p.shopSet || eyeDist(mc, DEFAULT_SHOP_SIGN) <= 64;
+    }
+
+    /** Turned to the sign? What is thrown lands the way you look: there, and not where you walk back. */
+    private boolean facesSign(Minecraft mc) {
+        double dx = seen.xCoord - mc.thePlayer.posX, dz = seen.zCoord - mc.thePlayer.posZ;
+        tYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        tPitch = 0f;
+        return System.currentTimeMillis() - readySince > 1500
+                || Math.abs(MathHelper.wrapAngleTo180_float(tYaw - mc.thePlayer.rotationYaw)) < 15f;
+    }
+
     private void dropJunk(Minecraft mc) {
+        leftTheFace();
         stopMining(mc);
-        stopWalk(mc);
         long now = System.currentTimeMillis();
         if (dropSince == 0) {
+            // No sign, or no way to it: here is better than standing still for ever.
+            if (shopKnown(mc) && now - errandSince < ERRAND_GIVE_UP) {
+                if (!walkToClick(mc, shopSign(), SignFinder.SHOP)) {
+                    return;
+                }
+                if (!facesSign(mc)) {
+                    return;
+                }
+            }
             dropSince = now;
-            Pathfinder.log("[AutoMine] no Skraldespand here, dropping the junk instead.");
+            Pathfinder.log("[AutoMine] no Skraldespand here, dropping the junk at " + feetOf(mc) + ".");
         }
-        if (!AutoTrash.INSTANCE.makeRoom(mc) || now - dropSince > 20000) {
+        stopWalk(mc);
+        boolean more = AutoTrash.INSTANCE.makeRoom(mc);
+        if (!more && !inventoryFull(mc) || more && now - dropSince > 20000 && !inventoryFull(mc)) {
+            dumping = false;
+            dropSince = 0;
+            target = null;
+            clearPath();
+        } else if (!more || now - dropSince > 20000) {
+            dumping = false;
             dropSince = 0;
             switchOff(mc);
             Toasts.say("§cAuto Mine: tasken er fuld, og skraldet kan ikke smides ud - slukket.");
             if (!SoundGl.play(Feel.Use.ALARM, 1f, 1f)) {
-            mc.thePlayer.playSound("random.orb", 1f, 1f);
-        }
+                mc.thePlayer.playSound("random.orb", 1f, 1f);
+            }
         }
     }
 
@@ -2372,6 +2416,15 @@ public class AutoMine {
         return false;
     }
 
+    private boolean hasWorn(Minecraft mc) {
+        for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
+            if (isWornPickaxe(s)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean hasPickaxe(Minecraft mc) {
         for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
             if (isUsablePickaxe(s)) {
@@ -2409,10 +2462,6 @@ public class AutoMine {
             stopWalk(mc);
             return;
         }
-        if (dropWornPickaxe(mc)) {
-            stopWalk(mc);
-            return; // the old one is thrown away before a new one is bought
-        }
         if (System.currentTimeMillis() - errandSince > ERRAND_GIVE_UP) {
             buying = false;
             giveUp(mc, "kunne ikke købe en ny hakke", shopSign());
@@ -2420,6 +2469,13 @@ public class AutoMine {
         }
         if (!walkToClick(mc, shopSign(), SignFinder.SHOP)) {
             return;
+        }
+        if (clicks == 0 && hasWorn(mc)) {
+            if (facesSign(mc)) {
+                dropWornPickaxe(mc);
+                readySince = System.currentTimeMillis(); // throwing is not waiting for an answer
+            }
+            return; // the old one is thrown away here, before a new one is bought
         }
 
         // The new pickaxe needs somewhere to go. This used to throw away whatever
@@ -3469,7 +3525,7 @@ public class AutoMine {
         if (a.buying) {
             return "henter ny hakke";
         }
-        if (a.depositing) {
+        if (a.depositing || a.dumping) {
             return "går ud med skrald";
         }
         if (a.storingIron) {
@@ -4140,6 +4196,7 @@ public class AutoMine {
         fetching = null;
         depositing = false;
         storingIron = false;
+        dumping = false;
         buying = false;
         dropWorn = false;
         lastPosSet = false; // don't treat the next re-enable as a teleport

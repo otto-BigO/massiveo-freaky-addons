@@ -468,13 +468,6 @@ public class PlayerEsp {
         if (cfg.isBandeMember(name)) {
             return REL_BANDE;
         }
-        if (cfg.friendsList != null) {
-            for (String f : cfg.friendsList) {
-                if (f != null && f.equalsIgnoreCase(name)) {
-                    return REL_BANDE;
-                }
-            }
-        }
         if (StaffList.INSTANCE.contains(name)) {
             return REL_VAGT;
         }

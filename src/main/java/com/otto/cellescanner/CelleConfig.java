@@ -99,9 +99,8 @@ public class CelleConfig {
     public Boolean bandeAutoTeam;
     public List<String> bandeMembers = new ArrayList<String>();
 
-    // Venne Telefon / Friend ESP fields
-    public boolean friendEspEnabled = true;
-    public Set<String> friendsList = new HashSet<String>();
+    /** An older list of friends. Read once, into the one above. */
+    public Set<String> friendsList;
 
     // Chest Alarm addon: watches chat for a keyword (the server's chest-alarm
     // line) and, when it appears, flashes a small on-screen notification and
@@ -137,6 +136,8 @@ public class CelleConfig {
     public boolean loggerBack = true;
     /** A bubble when somebody logs out near you. */
     public boolean loggerLeft = false;
+    /** A sound when somebody whose figure is near, or looked at, is on again. */
+    public boolean loggerSound = true;
 
     // Gange screen: quietly run "/ce info <id>" for scanned celler we don't yet
     // know the gang (corridor) of, learn it from the reply, and group every
@@ -380,7 +381,6 @@ public class CelleConfig {
     public boolean aimAssistWeaponOnly = true;
     public boolean aimAssistPlayers = true;
     public boolean aimAssistMobs = false;
-    public boolean aimAssistIgnoreFriends = true;
     /** Click assist: clicks along with you while the crosshair is on them. */
     public boolean aimAssistClicks = false;
     /** Clicks a second, yours and its own together. As many as you like. */
@@ -438,8 +438,8 @@ public class CelleConfig {
     public boolean hubFocus = true;
     /** A bubble for a private message, which can be clicked to answer. */
     public boolean privateMessages = true;
-    /** Player heads, diamond blocks, enchanted armour and the list are drawn this many times as large on the ground. */
-    public boolean bigItemsEnabled = false, bigItemsHeads = true, bigItemsDiamond = true, bigItemsArmour = true;
+    /** Player heads, diamond blocks, enchanted armour and swords, and the list are drawn this many times as large on the ground. */
+    public boolean bigItemsEnabled = false, bigItemsHeads = true, bigItemsDiamond = true, bigItemsArmour = true, bigItemsSwords = true;
     /** See {@link BigList}. */
     public List<String> bigItemsList = new ArrayList<String>();
     public int bigItemsSize = 3;
@@ -669,7 +669,7 @@ public class CelleConfig {
         }
         String trimmed = playerName.trim();
         for (String name : bandeMembers) {
-            if (name != null && name.equalsIgnoreCase(trimmed)) {
+            if (name != null && name.trim().equalsIgnoreCase(trimmed)) {
                 return true;
             }
         }
@@ -819,6 +819,7 @@ public class CelleConfig {
                 this.loggerKeepMinutes = Math.max(5, Math.min(24 * 60, loaded.loggerKeepMinutes));
                 this.loggerBack = loaded.loggerBack;
                 this.loggerLeft = loaded.loggerLeft;
+                this.loggerSound = loaded.loggerSound;
                 this.gangAutoQuery = loaded.gangAutoQuery == null ? Boolean.TRUE : loaded.gangAutoQuery;
                 this.playerInfoEnabled = loaded.playerInfoEnabled == null ? Boolean.TRUE : loaded.playerInfoEnabled;
                 this.itemPickupEnabled = loaded.itemPickupEnabled == null ? Boolean.TRUE : loaded.itemPickupEnabled;
@@ -972,7 +973,6 @@ public class CelleConfig {
                 this.aimAssistWeaponOnly = loaded.aimAssistWeaponOnly;
                 this.aimAssistPlayers = loaded.aimAssistPlayers;
                 this.aimAssistMobs = loaded.aimAssistMobs;
-                this.aimAssistIgnoreFriends = loaded.aimAssistIgnoreFriends;
                 this.aimAssistClicks = loaded.aimAssistClicks;
                 this.aimAssistCps = loaded.aimAssistCps <= 0 ? 12 : loaded.aimAssistCps;
                 this.aimAssistWTap = loaded.aimAssistWTap;
@@ -1019,6 +1019,7 @@ public class CelleConfig {
                 this.bigItemsHeads = loaded.bigItemsHeads;
                 this.bigItemsDiamond = loaded.bigItemsDiamond;
                 this.bigItemsArmour = loaded.bigItemsArmour;
+                this.bigItemsSwords = loaded.bigItemsSwords;
                 this.bigItemsList = loaded.bigItemsList != null ? loaded.bigItemsList : new ArrayList<String>();
                 this.bigItemsList.removeAll(java.util.Collections.singleton(null));
                 this.bigItemsSize = Math.max(BigItems.LEAST, Math.min(BigItems.MOST, loaded.bigItemsSize));
@@ -1117,8 +1118,13 @@ public class CelleConfig {
                 this.farmStopCount = Math.max(0, loaded.farmStopCount);
                 this.farmStopFull = loaded.farmStopFull;
                 this.fastMineEnabled = loaded.fastMineEnabled;
-                this.friendEspEnabled = loaded.friendEspEnabled;
-                this.friendsList = loaded.friendsList != null ? loaded.friendsList : new HashSet<String>();
+                if (loaded.friendsList != null) { // the list before this one: there is one for all of it now
+                    for (String old : loaded.friendsList) {
+                        if (old != null && !isBandeMember(old)) {
+                            this.bandeMembers.add(old.trim());
+                        }
+                    }
+                }
                 this.dropList = loaded.dropList != null ? loaded.dropList
                         : DropList.migrate(loaded.trashItems, loaded.trashBlocks);
             }

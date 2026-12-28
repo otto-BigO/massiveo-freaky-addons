@@ -23,8 +23,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * What else Big Items makes large. On the left every item in the game, with
- * those in the bag first, and a line to search them. On the right the player's
+ * What else Big Items makes large. On the left what is large from the start,
+ * then the bag, then every item in the game, and a line to search them. On the right the player's
  * own list, or, once an item is clicked, what it has to have on it: a
  * Sharpness of at least 5, any enchantment at all, a certain name.
  */
@@ -37,19 +37,27 @@ public class GuiBigItems extends FitScreen {
     private static final class Thing {
         final ItemStack stack;
         final String words;
-        final boolean bag;
+        /** Which part of the grid it is in. */
+        final int part;
 
-        Thing(ItemStack stack, boolean bag) {
+        Thing(ItemStack stack, int part) {
             this.stack = stack;
-            this.bag = bag;
+            this.part = part;
+            StringBuilder on = new StringBuilder();
+            for (Map.Entry<String, Integer> e : BigList.enchants(stack).entrySet()) { // "protection 4" and "p4"
+                on.append(' ').append(e.getKey().replace('_', ' ')).append(' ').append(e.getValue())
+                        .append(' ').append(e.getKey().charAt(0)).append(e.getValue());
+            }
             this.words = (EnumChatFormatting.getTextWithoutFormattingCodes(stack.getDisplayName()) + " "
-                    + String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())).replace('_', ' ')).toLowerCase(Locale.ROOT);
+                    + String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())).replace('_', ' ') + on + (stack.isItemEnchanted() ? " enchanted" : "")).toLowerCase(Locale.ROOT);
         }
     }
 
+    private static final int USUAL = 0, BAG = 1, REST = 2;
+
     private final ScreenIntro intro = new ScreenIntro();
     private final List<Thing> all = new ArrayList<Thing>();
-    /** What the search leaves; null fills up the last row of the bag. */
+    /** What the search leaves; null fills up the last row of a part. */
     private final List<Thing> found = new ArrayList<Thing>();
     private GuiTextField search;
     private int scroll, sideScroll;
@@ -114,11 +122,14 @@ public class GuiBigItems extends FitScreen {
     }
 
     private void gather() {
+        for (ItemStack s : BigItems.usual()) {
+            all.add(new Thing(s, USUAL));
+        }
         Set<String> seen = new HashSet<String>();
         for (ItemStack s : this.mc.thePlayer.inventory.mainInventory) {
             String e = BigList.exact(s);
             if (e != null && seen.add(e)) {
-                all.add(new Thing(s.copy(), true));
+                all.add(new Thing(s.copy(), BAG));
             }
         }
         seen.clear();
@@ -130,7 +141,7 @@ public class GuiBigItems extends FitScreen {
                 for (ItemStack s : kinds) {
                     String k = BigList.kind(s);
                     if (k != null && this.itemRender.getItemModelMesher().getItemModel(s) != missing && seen.add(k)) {
-                        all.add(new Thing(s, false));
+                        all.add(new Thing(s, REST));
                     }
                 }
             } catch (RuntimeException e) {
@@ -142,7 +153,7 @@ public class GuiBigItems extends FitScreen {
     private void look() {
         String[] words = search.getText().trim().toLowerCase(Locale.ROOT).replace('_', ' ').split("\\s+");
         found.clear();
-        boolean bag = true;
+        int part = USUAL;
         for (Thing t : all) {
             boolean fits = true;
             for (String w : words) {
@@ -151,8 +162,8 @@ public class GuiBigItems extends FitScreen {
             if (!fits) {
                 continue;
             }
-            if (bag && !t.bag) {
-                bag = false;
+            if (part != t.part) {
+                part = t.part;
                 while (found.size() % COLS != 0) {
                     found.add(null);
                 }
@@ -379,7 +390,8 @@ public class GuiBigItems extends FitScreen {
             int n = i + scroll * COLS;
             Thing t = n < found.size() ? found.get(n) : null;
             if (t != null) {
-                cell(t.stack, x + i % COLS * CELL, y + i / COLS * CELL, t == over, item != null && item == t.stack, BigList.has(list(), t.stack));
+                cell(t.stack, x + i % COLS * CELL, y + i / COLS * CELL, t == over, item != null && item == t.stack,
+                        BigItems.always(MassiveOsFreakyAddons.config, t.stack) || BigList.has(list(), t.stack));
             }
         }
         if (found.isEmpty()) {
@@ -516,7 +528,7 @@ public class GuiBigItems extends FitScreen {
         for (Map.Entry<String, Integer> e : BigList.enchants(t.stack).entrySet()) {
             l.add(EnumChatFormatting.GRAY + Enchantment.getEnchantmentByLocation(e.getKey()).getTranslatedName(e.getValue()));
         }
-        if (t.bag) {
+        if (t.part == BAG) {
             l.add(EnumChatFormatting.DARK_GRAY + Lang.t("I din taske"));
         }
         if (BigItems.always(MassiveOsFreakyAddons.config, t.stack) || BigList.has(list(), t.stack)) {

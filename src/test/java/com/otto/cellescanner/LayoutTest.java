@@ -175,7 +175,7 @@ public class LayoutTest {
         java.util.function.Supplier<Float> part = mine.progress;
         mine.status = () -> "graver"; // as when it runs
         mine.progress = () -> 0.4f;
-        for (String[] page : new String[][] {{"Auto Mine", "Mine"}, {"Auto Mine", "Gravning"}, {"ESP", "Venner"}, {"Udseende", null}}) {
+        for (String[] page : new String[][] {{"Auto Mine", "Mine"}, {"Auto Mine", "Gravning"}, {"Venner", null}, {"Udseende", null}}) {
             ui.open(page[0], page[1]);
             frames(ui, c, w, h, w / 2 + 60, h / 2);
             all.addAll(Sheet.watch);

@@ -117,6 +117,23 @@ public class PlayerInfo {
         return new ArrayList<String>(celleIds);
     }
 
+    /** The block of each celle that has been looked up, for as long as the game runs. */
+    private static final java.util.Map<String, String> BLOCKS = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
+    /** What there is to say about where a celle is: its block, else its corridor. */
+    static String whereIs(String id) {
+        String block = BLOCKS.get(id.toUpperCase(Locale.ROOT));
+        if (block != null && !block.isEmpty()) {
+            return Lang.t("Blok") + " " + block;
+        }
+        for (FindReply.Found f : reply.found) {
+            if (f.id.equalsIgnoreCase(id)) {
+                return f.gang;
+            }
+        }
+        return "";
+    }
+
     public static Celle getSelectedCelle() {
         return selected;
     }
@@ -147,6 +164,16 @@ public class PlayerInfo {
         clickedAt = now;
         if (!held) {
             open(new GuiPlayerInfo((EntityPlayer) event.target));
+        }
+    }
+
+    /** The same for the figure of somebody who logged out. */
+    static void openGone(PlayerLogger.LogoutMarker who) {
+        long now = System.currentTimeMillis();
+        boolean held = now - clickedAt < HELD_MS;
+        clickedAt = now;
+        if (!held) {
+            open(GuiPlayerInfo.of(who));
         }
     }
 
@@ -193,7 +220,7 @@ public class PlayerInfo {
         }
         if (findMine) {
             Toasts.show("Mine celler", reply.lines(findName));
-        } else {
+        } else if (!(Minecraft.getMinecraft().currentScreen instanceof GuiPlayerInfo)) { // the window shows it itself
             final GuiPlayerInfo who = last;
             if (who == null) {
                 Toasts.show("Spiller Info", figure, reply.lines(findName), reply.allLines(findName));
@@ -262,7 +289,8 @@ public class PlayerInfo {
                     return;
                 }
                 if (lo.startsWith("blok:")) {
-                    selected.block = value(tr);
+                    selected.block = value(tr).toUpperCase(Locale.ROOT);
+                    BLOCKS.put(selected.id.toUpperCase(Locale.ROOT), selected.block);
                     event.setCanceled(true);
                     return;
                 }

@@ -152,6 +152,10 @@ public class BotGameTest {
             scenarios.add(new AimBlockHit());
             scenarios.add(new AimReach());
             scenarios.add(new Armour());
+            scenarios.add(new AtTheSign(false));
+            scenarios.add(new AtTheSign(true));
+            scenarios.add(new FriendsAndFigures());
+            scenarios.add(new Crates());
             scenarios.add(new FlyingWalk());
             scenarios.add(new FlyingMine());
             scenarios.add(new FigureEsp());
@@ -2311,9 +2315,9 @@ public class BotGameTest {
             this.mc = mc;
             CelleConfig c = MassiveOsFreakyAddons.config;
             saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
-                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistIgnoreFriends});
+                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking});
             c.aimAssistEnabled = c.aimAssistClicks = true;
-            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = false;
             them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
                     java.util.UUID.nameUUIDFromBytes("Maal".getBytes()), "Maal"));
             away();
@@ -2355,7 +2359,6 @@ public class BotGameTest {
             c.aimAssistWTap = b[2];
             c.aimAssistWeaponOnly = b[3];
             c.aimAssistOnlyClicking = b[4];
-            c.aimAssistIgnoreFriends = b[5];
         }
 
         private boolean found() throws Exception {
@@ -2465,11 +2468,11 @@ public class BotGameTest {
             this.mc = mc;
             CelleConfig c = MassiveOsFreakyAddons.config;
             saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
-                    c.aimAssistBlockHit, c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistIgnoreFriends});
+                    c.aimAssistBlockHit, c.aimAssistWeaponOnly, c.aimAssistOnlyClicking});
             cps = c.aimAssistCps;
             c.aimAssistCps = 12;
             c.aimAssistEnabled = c.aimAssistClicks = c.aimAssistBlockHit = true;
-            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = false;
             mc.thePlayer.inventory.currentItem = 0;
             mc.thePlayer.rotationYaw = mc.thePlayer.rotationPitch = 0f;
             them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
@@ -2530,7 +2533,6 @@ public class BotGameTest {
             c.aimAssistBlockHit = b[3];
             c.aimAssistWeaponOnly = b[4];
             c.aimAssistOnlyClicking = b[5];
-            c.aimAssistIgnoreFriends = b[6];
         }
 
         @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
@@ -2983,9 +2985,9 @@ public class BotGameTest {
             this.mc = mc;
             CelleConfig c = MassiveOsFreakyAddons.config;
             saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
-                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistThroughWalls, c.aimAssistIgnoreFriends});
+                    c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistThroughWalls});
             c.aimAssistEnabled = c.aimAssistClicks = c.aimAssistWTap = c.aimAssistThroughWalls = true;
-            c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
+            c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = false;
             them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
                     java.util.UUID.nameUUIDFromBytes("Maal".getBytes()), "Maal"));
             them.setPositionAndRotation(5.5, 61, 20, 180f, 0f);
@@ -3041,7 +3043,6 @@ public class BotGameTest {
             c.aimAssistWeaponOnly = b[3];
             c.aimAssistOnlyClicking = b[4];
             c.aimAssistThroughWalls = b[5];
-            c.aimAssistIgnoreFriends = b[6];
         }
 
         private void stand(double z) {
@@ -5488,10 +5489,13 @@ public class BotGameTest {
             CelleConfig c = MassiveOsFreakyAddons.config;
             boolean on = c.bigItemsEnabled;
             c.bigItemsEnabled = true;
-            need(BigItems.big(armour(Items.diamond_chestplate, 1)) && !BigItems.big(armour(Items.diamond_chestplate, 0)) && !BigItems.big(good), "which are large");
+            need(BigItems.big(armour(Items.diamond_chestplate, 1)) && !BigItems.big(armour(Items.diamond_chestplate, 0)) && BigItems.big(good) && BigItems.big(poor)
+                    && BigItems.big(lore) && !BigItems.big(plain), "which are large");
+            c.bigItemsSwords = false;
             c.bigItemsList.add(e);
             need(BigItems.big(good) && !BigItems.big(poor), "the list makes the wrong ones large");
             c.bigItemsList.clear();
+            c.bigItemsSwords = true;
             c.bigItemsEnabled = on;
         }
 
@@ -5655,12 +5659,12 @@ public class BotGameTest {
                     System.out.println("[Big Items] " + items + " items");
                     need(items > 500, "only " + items + " items in the window");
                     type(mc, "diamond sword");
-                    need(count(mc, "found") == 10, "a search for diamond sword finds " + count(mc, "found"));
-                    cell(mc, 0); // the one in the bag, as it is
+                    need(count(mc, "found") == 19, "a search for diamond sword finds " + count(mc, "found"));
+                    cell(mc, 9); // the one in the bag, as it is
                     press(mc, 0);
                     String own = BigList.exact(mc.thePlayer.inventory.mainInventory[5]);
                     need(c.bigItemsList.toString().equals("[" + own + "]"), "from the bag: " + c.bigItemsList);
-                    cell(mc, 9); // a plain one, which is to have Sharpness 5
+                    cell(mc, 18); // a plain one, which is to have Sharpness 5
                     line(mc, 1, true);
                     for (int i = 0; i < 4; i++) {
                         line(mc, 1, true);
@@ -5670,7 +5674,7 @@ public class BotGameTest {
                     line(mc, 0, false); // the first of the list, and away with it
                     press(mc, 1);
                     need(c.bigItemsList.toString().equals("[minecraft:diamond_sword|sharpness=5]"), "after removing: " + c.bigItemsList);
-                    need(BigItems.big(sword(5, 2, "Dragen")) && !BigItems.big(sword(1, 0, null)), "Sharpness 5 makes the wrong ones large");
+                    need(BigList.has(c.bigItemsList, sword(5, 2, "Dragen")) && !BigList.has(c.bigItemsList, sword(1, 0, null)), "Sharpness 5 makes the wrong ones large");
                 } catch (Exception e) {
                     need(false, "using the window: " + (e.getCause() == null ? e : e.getCause()));
                 }
@@ -5724,6 +5728,508 @@ public class BotGameTest {
             } else if (t == 205) {
                 need(answered != null, "the server never got the answer");
                 return wrong == null ? "PASS  58 icons, 6 pictures in run/screenshots" : "FAIL  " + wrong;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * A mine with no Skraldespand: the junk, or the worn pickaxe, is to end up over by the
+     * sign where pickaxes are sold, and the bot is to get back to mining without it.
+     */
+    private static final class AtTheSign extends Scenario {
+        private final boolean worn;
+        private WorldServer world;
+        private EntityPlayerMP player;
+        private String saved;
+        private Integer least;
+        private volatile int sold, lying, astray, left;
+        private volatile String where = "";
+
+        AtTheSign(boolean worn) {
+            this.worn = worn;
+        }
+
+        String name() {
+            return worn ? "mine: old pickaxe at the sign" : "mine: junk at the sign";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            world = ws;
+            player = mp;
+            mine(ws, 57);
+            for (Object o : new ArrayList<Object>(ws.loadedEntityList)) {
+                if (o instanceof net.minecraft.entity.item.EntityItem) {
+                    ((net.minecraft.entity.item.EntityItem) o).setDead();
+                }
+            }
+            place(mp, 45.5, 58, -683.5, !worn);
+            if (worn) {
+                mp.inventory.mainInventory[0] = new ItemStack(Items.iron_pickaxe, 1, 245);
+                mp.inventory.mainInventory[20] = new ItemStack(Items.iron_pickaxe, 1, 244);
+                mp.sendContainerToPlayer(mp.inventoryContainer);
+            }
+        }
+
+        void begin(Minecraft mc) {
+            MineProfile p = MassiveOsFreakyAddons.config.activeMineProfile();
+            saved = new com.google.gson.Gson().toJson(p);
+            p.setShop(DEPOSIT, 0);
+            p.clearDeposit();
+            least = MassiveOsFreakyAddons.config.autoMinePickaxeMinPercent;
+            MassiveOsFreakyAddons.config.autoMinePickaxeMinPercent = 10;
+            MinecraftForge.EVENT_BUS.register(this);
+            MassiveOsFreakyAddons.config.autoMineEnabled = true;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            MineProfile was = new com.google.gson.Gson().fromJson(saved, MineProfile.class), p = MassiveOsFreakyAddons.config.activeMineProfile();
+            p.shopSet = was.shopSet;
+            p.shopX = was.shopX;
+            p.shopY = was.shopY;
+            p.shopZ = was.shopZ;
+            p.depositSet = was.depositSet;
+            p.noDeposit = was.noDeposit;
+            p.dimension = was.dimension;
+            MassiveOsFreakyAddons.config.autoMinePickaxeMinPercent = least;
+        }
+
+        /** The shop. */
+        @SubscribeEvent
+        public void onSign(net.minecraftforge.event.entity.player.PlayerInteractEvent e) {
+            if (!e.world.isRemote && DEPOSIT.equals(e.pos) && e.entityPlayer instanceof EntityPlayerMP) {
+                sold++;
+                e.entityPlayer.inventory.addItemStackToInventory(new ItemStack(Items.iron_pickaxe));
+                ((EntityPlayerMP) e.entityPlayer).sendContainerToPlayer(e.entityPlayer.inventoryContainer);
+            }
+        }
+
+        private void count() {
+            int n = 0, off = 0, bag = 0;
+            StringBuilder b = new StringBuilder();
+            for (Object o : world.loadedEntityList) {
+                if (o instanceof net.minecraft.entity.item.EntityItem && !((net.minecraft.entity.item.EntityItem) o).isDead) {
+                    net.minecraft.entity.item.EntityItem i = (net.minecraft.entity.item.EntityItem) o;
+                    boolean pick = i.getEntityItem().getItem() == Items.iron_pickaxe;
+                    if (pick != worn || !worn && i.getEntityItem().stackSize < 32) {
+                        continue; // what the bot has only just mined
+                    }
+                    double d = i.getDistance(55.5, 61, -690.5);
+                    n += i.getEntityItem().stackSize;
+                    off += d > 6 ? 1 : 0;
+                    b.append(String.format(" %.1f", d));
+                }
+            }
+            for (ItemStack s : player.inventory.mainInventory) {
+                bag += s != null && (worn ? s.getItem() == Items.iron_pickaxe && s.getItemDamage() > 225 : s.stackSize == 64) ? 1 : 0;
+            }
+            lying = n;
+            astray = off;
+            left = bag;
+            where = b.toString();
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watch(mc);
+            if (mc.thePlayer.getHealth() <= 0f) {
+                return "FAIL  died. " + where(mc);
+            }
+            if (ticks % 5 == 0) {
+                mc.getIntegratedServer().addScheduledTask(new Runnable() {
+                    public void run() {
+                        count();
+                    }
+                });
+            }
+            if (ticks > 40 && lying > 0 && left == 0 && (!worn || sold > 0) && mc.thePlayer.posY < 58.6
+                    && air(mc, 34, 57, -685, 55, 57, -683) > 2) {
+                String how = String.format("%.0fs, %d lying, blocks from the sign:%s, sold %d", ticks / 20.0, lying, where, sold);
+                return (astray == 0 && (!worn || sold == 1) ? "PASS  " : "FAIL  ") + how;
+            }
+            return null;
+        }
+
+        String where(Minecraft mc) {
+            return lying + " lying (" + where + "), " + left + " still in the bag, sold " + sold + ", " + super.where(mc);
+        }
+
+        int timeout() {
+            return 20 * 110;
+        }
+    }
+
+    /** Keys from the bag into the hotbar: only the kind in use, and then it stops. Discs first, then legend keys. */
+    private static final class Crates extends Scenario {
+        private final StringBuilder wrong = new StringBuilder();
+        private boolean hooks;
+        private int since;
+        private volatile int used, other;
+        private EntityPlayerMP player;
+
+        String name() {
+            return "full: auto crate keys";
+        }
+
+        private void pack(net.minecraft.item.Item key, net.minecraft.item.Item not) {
+            ItemStack[] bag = player.inventory.mainInventory;
+            player.inventory.clear();
+            bag[0] = new ItemStack(Items.diamond_sword);
+            bag[1] = new ItemStack(not);
+            bag[2] = new ItemStack(key);
+            bag[12] = new ItemStack(key);
+            bag[13] = new ItemStack(not);
+            bag[30] = new ItemStack(key);
+            player.inventory.currentItem = 2;
+            player.sendContainerToPlayer(player.inventoryContainer);
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            player = mp;
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            ws.setBlockState(new BlockPos(5, 62, 5), Blocks.ender_chest.getDefaultState(), 2);
+            place(mp, 5.5, 61, 3.5, false);
+            pack(Items.record_cat, Items.record_blocks);
+        }
+
+        void begin(Minecraft mc) {
+            mc.thePlayer.rotationYaw = 0f;
+            mc.thePlayer.rotationPitch = 0f;
+            mc.thePlayer.inventory.currentItem = 2;
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(this);
+            MassiveOsFreakyAddons.config.autoCrateEnabled = false;
+        }
+
+        /** The crate: takes the key in the hand. */
+        @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.HIGHEST)
+        public void onCrate(net.minecraftforge.event.entity.player.PlayerInteractEvent e) {
+            if (e.action != net.minecraftforge.event.entity.player.PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || e.world.isRemote) {
+                return;
+            }
+            e.setCanceled(true);
+            ItemStack held = e.entityPlayer.getHeldItem();
+            net.minecraft.item.Item right = hooks ? net.minecraft.item.Item.getItemFromBlock(Blocks.tripwire_hook) : Items.record_cat;
+            if (held != null && held.getItem() == right) {
+                used++;
+                e.entityPlayer.inventory.mainInventory[e.entityPlayer.inventory.currentItem] = null;
+            } else {
+                other++;
+            }
+            ((EntityPlayerMP) e.entityPlayer).sendContainerToPlayer(e.entityPlayer.inventoryContainer);
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            since++;
+            if (since == 20) {
+                c.autoCrateEnabled = true;
+            }
+            if (since < 25 || c.autoCrateEnabled) {
+                return null;
+            }
+            String what = hooks ? "hooks" : "discs";
+            if (used != 3 || other != 0) {
+                wrong.append(what).append(": ").append(used).append(" used, ").append(other).append(" wrong. ");
+            }
+            net.minecraft.item.Item not = hooks ? Items.record_cat : Items.record_blocks;
+            if (!mc.thePlayer.inventory.hasItem(not) || mc.thePlayer.inventory.mainInventory[0] == null) {
+                wrong.append(what).append(": the other things moved. ");
+            }
+            if (!hooks) {
+                hooks = true;
+                since = used = other = 0;
+                mc.getIntegratedServer().addScheduledTask(new Runnable() {
+                    public void run() {
+                        pack(net.minecraft.item.Item.getItemFromBlock(Blocks.tripwire_hook), Items.record_cat);
+                    }
+                });
+                mc.thePlayer.inventory.currentItem = 2;
+                return null;
+            }
+            return wrong.length() == 0 ? "PASS  3 discs and 3 hooks, none of another kind" : "FAIL  " + wrong;
+        }
+
+        int timeout() {
+            return 900;
+        }
+    }
+
+    /**
+     * Friends are left alone by Aim Assist whatever else is set, the figure of somebody who
+     * logged out can be aimed at and asked about and says so when they are back, a kill is
+     * only a kill when they die, and the door of your own celle has its outline.
+     */
+    private static final class FriendsAndFigures extends Scenario {
+        private final StringBuilder wrong = new StringBuilder();
+        private net.minecraft.client.entity.EntityOtherPlayerMP them;
+        private String saved;
+        private final List<String> friends = new ArrayList<String>(), mine = new ArrayList<String>();
+        private int sounds;
+
+        String name() {
+            return "full: friends and figures";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        int timeout() {
+            return 700;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, 76, 58, -664, 92, 60, -646, stone());
+            fill(ws, 76, 61, -664, 92, 66, -646, air());
+            fill(ws, 78, 61, -661, 90, 65, -661, stone());
+            for (int i = 0; i < 2; i++) { // two celler side by side, each with its door under its sign
+                BlockPos d = new BlockPos(83 + i * 3, 61, -661);
+                net.minecraft.item.ItemDoor.placeDoor(ws, d, EnumFacing.SOUTH, Blocks.iron_door);
+                BlockPos p = new BlockPos(83 + i * 3, 63, -660);
+                ws.setBlockState(p, Blocks.wall_sign.getDefaultState().withProperty(net.minecraft.block.BlockWallSign.FACING, EnumFacing.SOUTH), 2);
+                net.minecraft.tileentity.TileEntitySign t = (net.minecraft.tileentity.TileEntitySign) ws.getTileEntity(p);
+                String[] said = {"SOLGT", "Otto", i == 0 ? "C1513" : "C1514", "Tilbage: 1t 40m"};
+                for (int k = 0; k < 4; k++) {
+                    t.signText[k] = new ChatComponentText(said[k]);
+                }
+                t.markDirty();
+                ws.markBlockForUpdate(p);
+            }
+            place(mp, 84.5, 61, -654.5, false);
+            mp.inventory.mainInventory[0] = new ItemStack(Items.diamond_sword);
+            mp.sendContainerToPlayer(mp.inventoryContainer);
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            saved = new com.google.gson.Gson().toJson(new boolean[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWeaponOnly,
+                    c.aimAssistOnlyClicking, c.playerLoggerEnabled, c.loggerSound, c.killFxEnabled, c.mineCellerEspEnabled, c.enabled, c.playerInfoBubble,
+                    Boolean.TRUE.equals(c.playerInfoEnabled)});
+            friends.addAll(c.bandeMembers);
+            mine.addAll(c.myCelleIds);
+            c.bandeMembers.clear();
+            c.myCelleIds.clear();
+            c.myCelleIds.add("c1513");
+            c.aimAssistEnabled = c.playerLoggerEnabled = c.loggerSound = c.killFxEnabled = c.mineCellerEspEnabled = c.enabled = true;
+            c.playerInfoEnabled = true;
+            c.aimAssistClicks = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.playerInfoBubble = false;
+            arrive(mc);
+            mc.thePlayer.rotationYaw = 180f;
+            mc.thePlayer.rotationPitch = 10f;
+            sounds = PlayerLogger.sounds;
+        }
+
+        /** Somebody new each time, as the server does it: one who has died is only 0.2 high. */
+        private void arrive(Minecraft mc) {
+            them = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld, new com.mojang.authlib.GameProfile(
+                    java.util.UUID.nameUUIDFromBytes("Kammerat".getBytes()), "Kammerat"));
+            them.setPositionAndRotation(84.5, 61, -657.5, 0f, 0f);
+            them.setCurrentItemOrArmor(3, new ItemStack(Items.diamond_chestplate));
+            mc.theWorld.addEntityToWorld(-4400, them);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean[] b = new com.google.gson.Gson().fromJson(saved, boolean[].class);
+            c.aimAssistEnabled = b[0];
+            c.aimAssistClicks = b[1];
+            c.aimAssistWeaponOnly = b[2];
+            c.aimAssistOnlyClicking = b[3];
+            c.playerLoggerEnabled = b[4];
+            c.loggerSound = b[5];
+            c.killFxEnabled = b[6];
+            c.mineCellerEspEnabled = b[7];
+            c.enabled = b[8];
+            c.playerInfoBubble = b[9];
+            c.playerInfoEnabled = b[10];
+            c.bandeMembers.clear();
+            c.bandeMembers.addAll(friends);
+            c.myCelleIds.clear();
+            c.myCelleIds.addAll(mine);
+            c.save();
+            PlayerLogger.clearLogouts();
+            mc.theWorld.removeEntityFromWorld(-4400);
+            net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+            mc.displayGuiScreen(null);
+        }
+
+        private static Object get(Class<?> c, Object of, String name) throws Exception {
+            java.lang.reflect.Field f = c.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(of);
+        }
+
+        private void need(boolean ok, String what) {
+            if (!ok) {
+                wrong.append(what).append(". ");
+            }
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "venner-" + name + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private int kills() throws Exception {
+            return ((java.util.Map<?, ?>) get(KillEffects.class, KillEffects.INSTANCE, "killed")).size();
+        }
+
+        private void strike(Minecraft mc) {
+            MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.AttackEntityEvent(mc.thePlayer, them));
+        }
+
+        private static void says(String line) {
+            MinecraftForge.EVENT_BUS.post(new net.minecraftforge.client.event.ClientChatReceivedEvent((byte) 0, new ChatComponentText(line)));
+        }
+
+        private static Object figure() throws Exception {
+            List<?> l = (List<?>) get(PlayerLogger.class, PlayerLogger.INSTANCE, "markers");
+            return l.isEmpty() ? null : l.get(0);
+        }
+
+        String tick(Minecraft mc, int t) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            mc.inGameHasFocus = mc.currentScreen == null;
+            try {
+                Object target = get(AimAssist.class, AimAssist.INSTANCE, "target");
+                if (t == 20) {
+                    need(target == them, "it does not aim at a stranger");
+                    CelleActions.addBandeMember("\u00a7c[C] Kammerat");
+                    need(c.bandeMembers.toString().equals("[Kammerat]"), "added as " + c.bandeMembers);
+                } else if (t == 25) {
+                    need(target == null, "it aims at a friend");
+                    c.bandeMembers.clear();
+                    c.bandeMembers.add(" kammerat ");
+                } else if (t == 30) {
+                    need(target == null, "it aims at a friend written with spaces");
+                    c.bandeMembers.clear();
+                    shot(mc, "1-doer");
+                    net.minecraft.util.AxisAlignedBB door = MineCeller.findDoor(mc.theWorld, new BlockPos(83, 63, -660));
+                    need(door != null && door.minX > 82.9 && door.maxX < 84.1 && door.maxY > 62.9 && door.minY < 61, "the door is " + door);
+                    them.setHealth(5f);
+                    strike(mc); // low, and then through a portal
+                } else if (t == 34) {
+                    mc.theWorld.removeEntityFromWorld(-4400);
+                } else if (t == 40) {
+                    need(kills() == 0, "gone through a portal is a kill");
+                    them.isDead = false;
+                    mc.theWorld.addEntityToWorld(-4400, them);
+                } else if (t == 44) {
+                    strike(mc);
+                } else if (t == 46) {
+                    them.handleStatusUpdate((byte) 3); // dead, and taken away in the same moment
+                    mc.theWorld.removeEntityFromWorld(-4400);
+                } else if (t == 50) {
+                    need(kills() == 1, "a death is " + kills() + " kills");
+                } else if (t == 60) {
+                    arrive(mc);
+                    them.setHealth(7f);
+                } else if (t == 70) {
+                    says("Kammerat forlod spillet");
+                    mc.theWorld.removeEntityFromWorld(-4400);
+                } else if (t == 80) {
+                    PlayerLogger.LogoutMarker m = (PlayerLogger.LogoutMarker) figure();
+                    need(m != null && m.body != null && m.health == 7f && m.body.getHealth() == 7f, "the figure's health is " + (m == null ? "none" : m.health));
+                    need(m != null && target == m.body, "it does not aim at the figure");
+                    need(PlayerLogger.note("Kammerat").contains("3.5"), "the list says " + PlayerLogger.note("Kammerat"));
+                    shot(mc, "2-figur");
+                    c.bandeMembers.add("Kammerat");
+                } else if (t == 85) {
+                    need(target == null, "it aims at the figure of a friend");
+                    c.bandeMembers.clear();
+                } else if (t == 90) {
+                    them.isDead = false; // somebody else there goes before a figure
+                    net.minecraft.client.entity.EntityOtherPlayerMP other = new net.minecraft.client.entity.EntityOtherPlayerMP(mc.theWorld,
+                            new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("Levende".getBytes()), "Levende"));
+                    other.setPositionAndRotation(85.4, 61, -657.3, 0f, 0f);
+                    mc.theWorld.addEntityToWorld(-4401, other);
+                } else if (t == 95) {
+                    need(target != null && "Levende".equals(((net.minecraft.entity.Entity) target).getName()), "the figure goes before somebody alive");
+                    mc.theWorld.removeEntityFromWorld(-4401);
+                } else if (t == 100) {
+                    need(target == ((PlayerLogger.LogoutMarker) figure()).body, "not back to the figure");
+                    net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
+                } else if (t == 105) {
+                    net.minecraft.client.settings.KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
+                } else if (t == 110) {
+                    need(mc.currentScreen instanceof GuiPlayerInfo, "shift + right-click on the figure opens " + mc.currentScreen);
+                    says("[FVcells] Celler spilleren har add til");
+                    says("------------={ TCPRE10 }=------------");
+                    says("Lokation: Hvid cellegang");
+                    says("Ejer: KoldeNiels");
+                    says("------------={ C531 }=------------");
+                    says("Lokation: Pink cellegang");
+                    says("Ejer: Kammerat");
+                } else if (t == 125 && mc.currentScreen instanceof GuiPlayerInfo) {
+                    java.lang.reflect.Field f = GuiPlayerInfo.class.getDeclaredField("showCeller");
+                    f.setAccessible(true);
+                    f.setBoolean(mc.currentScreen, true);
+                } else if (t == 130 && mc.currentScreen instanceof GuiPlayerInfo) {
+                    shot(mc, "3-info");
+                    java.lang.reflect.Method icon = GuiPlayerInfo.class.getDeclaredMethod("friendIcon"), click = GuiPlayerInfo.class
+                            .getDeclaredMethod("mouseClicked", int.class, int.class, int.class);
+                    icon.setAccessible(true);
+                    click.setAccessible(true);
+                    Box b = (Box) icon.invoke(mc.currentScreen);
+                    click.invoke(mc.currentScreen, b.x + 5, b.y + 5, 0);
+                    need(c.isBandeMember("Kammerat"), "the icon does not add a friend");
+                    click.invoke(mc.currentScreen, b.x + 5, b.y + 5, 0);
+                    need(!c.isBandeMember("Kammerat"), "the icon does not take one off");
+                    click.invoke(mc.currentScreen, b.x + 5, b.y + 5, 0);
+                    java.lang.reflect.Field d = GuiPlayerInfo.class.getDeclaredField("panelDetailId");
+                    d.setAccessible(true);
+                    d.set(mc.currentScreen, "TCPRE10");
+                    PlayerInfo.selectCelle("TCPRE10");
+                    says("------------={ TCPRE10 }=------------");
+                    says("Lokation: Hvid cellegang");
+                    says("Ejer: KoldeNiels");
+                    says("Blok: b");
+                    says("Medlemmer: Papirsklip Midtomnatten FlumseFader jeb_ Notch Dinnerbone Grumm Steve Alex MHF_Pig MHF_Cow MHF_Chicken");
+                    says("Tid: 3 dage");
+                } else if (t == 200) {
+                    need("B".equals(PlayerInfo.getSelectedCelle().block) && PlayerInfo.whereIs("tcpre10").endsWith("B"), "the block is not known");
+                    shot(mc, "4-medlemmer");
+                    c.bandeMembers.addAll(java.util.Arrays.asList("jeb_", "Dinnerbone", "Notch", "Grumm", mc.thePlayer.getName()));
+                    mc.displayGuiScreen(new GuiFriends());
+                } else if (t == 270) {
+                    shot(mc, "5-venner");
+                    java.lang.reflect.Method key = GuiFriends.class.getDeclaredMethod("keyTyped", char.class, int.class);
+                    key.setAccessible(true);
+                    for (char ch : "Freja_01".toCharArray()) {
+                        key.invoke(mc.currentScreen, ch, 0);
+                    }
+                    key.invoke(mc.currentScreen, '\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                    need(c.isBandeMember("Freja_01"), "Enter does not add a friend");
+                    int n = c.bandeMembers.size();
+                    java.lang.reflect.Method left = GuiFriends.class.getDeclaredMethod("left"), top = GuiFriends.class.getDeclaredMethod("top"),
+                            click = GuiFriends.class.getDeclaredMethod("mouseClicked", int.class, int.class, int.class);
+                    left.setAccessible(true);
+                    top.setAccessible(true);
+                    click.setAccessible(true);
+                    click.invoke(mc.currentScreen, (Integer) left.invoke(mc.currentScreen) + 64, (Integer) top.invoke(mc.currentScreen) + 6, 0);
+                    need(c.bandeMembers.size() == n - 1 && !c.isBandeMember("Kammerat"), "the cross leaves " + c.bandeMembers);
+                    mc.displayGuiScreen(null);
+                    net.minecraft.client.settings.KeyBinding.unPressAllKeys();
+                } else if (t == 280) {
+                    need(PlayerLogger.sounds == sounds, "a sound before anybody is back");
+                    says("Kammerat kom ind i spillet");
+                } else if (t == 285) {
+                    need(PlayerLogger.sounds == sounds + 1 && figure() == null, "back: " + (PlayerLogger.sounds - sounds) + " sounds");
+                    return wrong.length() == 0 ? "PASS  5 pictures in run/screenshots" : "FAIL  " + wrong;
+                }
+            } catch (Exception e) {
+                java.io.StringWriter w = new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(w));
+                System.err.println(w);
+                return "FAIL  " + wrong + (e.getCause() == null ? e : e.getCause()) + " at " + t;
             }
             return null;
         }

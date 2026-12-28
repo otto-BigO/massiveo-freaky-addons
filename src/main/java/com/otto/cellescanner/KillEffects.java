@@ -138,10 +138,10 @@ public final class KillEffects {
                 h.z = h.p.posZ;
                 h.health = h.p.getHealth();
             }
-            boolean died = now - h.at < 4000 && here && (h.health <= 0f || h.p.deathTime > 0);
-            // Some servers take a dead player away at once, before their health says so.
-            boolean gone = !here && now - h.at < 1200 && h.health <= 8f;
-            if (died || gone) {
+            // The server says it when somebody dies, also when it takes them away in the same moment.
+            // Only being gone is no kill: they went through a portal, or too far off to be seen.
+            boolean died = now - h.at < 4000 && (h.p.getHealth() <= 0f || h.p.deathTime > 0);
+            if (died) {
                 it.remove();
                 kill(en.getKey(), h);
             } else if (now - h.at > 10000) {

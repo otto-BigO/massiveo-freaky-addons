@@ -132,25 +132,13 @@ public class Esp {
 
     /** What somebody is to you, or null for someone who is not being drawn. */
     static Mark markOf(CelleConfig cfg, EntityPlayer p) {
-        if (isFriend(cfg, p) || cfg.isBandeMember(p.getName())) {
+        if (cfg.isBandeMember(p.getName())) {
             return Mark.FRIEND;
         }
         if (isVagt(p)) {
             return Mark.STAFF;
         }
         return cfg.espAllPlayers ? Mark.OTHER : null;
-    }
-
-    private static boolean isFriend(CelleConfig cfg, EntityPlayer p) {
-        if (!cfg.friendEspEnabled || p.getName() == null) {
-            return false;
-        }
-        for (String friend : cfg.friendsList) {
-            if (friend != null && friend.equalsIgnoreCase(p.getName())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // ------------------------------------------------------------- the world

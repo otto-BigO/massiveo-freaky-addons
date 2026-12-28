@@ -116,6 +116,21 @@ public class GuiPlayerInfo extends GuiScreen {
         this.slim = false;
     }
 
+    /** Somebody who logged out, as the Spiller Logger last saw them: skin, armour and health. */
+    static GuiPlayerInfo of(PlayerLogger.LogoutMarker m) {
+        GuiPlayerInfo g = m.body != null ? new GuiPlayerInfo(m.body) : new GuiPlayerInfo(m.name);
+        g.gone = m;
+        return g;
+    }
+
+    private PlayerLogger.LogoutMarker gone;
+    private static final HubGl PEN = new HubGl();
+
+    /** The small one beside the name: a friend or not. */
+    private Box friendIcon() {
+        return new Box(cardL() + 10 + FontGl.now().getStringWidth(playerName) + 5, cardT() + 5, 12, 12);
+    }
+
     private int cardL() {
         return this.width / 2 - CARD_W / 2;
     }
@@ -136,7 +151,7 @@ public class GuiPlayerInfo extends GuiScreen {
             followText = "Stop Følg";
         }
         GuiButton followBtn = new StyledButton(ID_FOLLOW, cardL() + CARD_W / 2 + 4, cardT() + CARD_H + 6, btnW, 20, followText);
-        followBtn.enabled = !offline;
+        followBtn.enabled = !offline && gone == null;
         this.buttonList.add(followBtn);
 
         if (asked) {
@@ -184,6 +199,15 @@ public class GuiPlayerInfo extends GuiScreen {
         if (mouseButton != 0 && mouseButton != 1) {
             return;
         }
+        if (mouseButton == 0 && friendIcon().has(mouseX, mouseY)) {
+            SoundGl.click();
+            if (MassiveOsFreakyAddons.config.isBandeMember(rawName)) {
+                CelleActions.removeBandeMember(rawName);
+            } else {
+                CelleActions.addBandeMember(rawName);
+            }
+            return;
+        }
         // Inline toggle button (left-click).
         if (mouseButton == 0 && mouseX >= cbX && mouseX <= cbX + cbW && mouseY >= cbY && mouseY <= cbY + cbH) {
             showCeller = !showCeller;
@@ -213,6 +237,7 @@ public class GuiPlayerInfo extends GuiScreen {
                 } else {
                     CelleActions.copyCelleId(id);
                     panelDetailId = id;
+                    cellerScroll = 0;
                     PlayerInfo.selectCelle(id);
                 }
             }
@@ -274,7 +299,18 @@ public class GuiPlayerInfo extends GuiScreen {
         Style.drawOutline(cardL, cardT, cardL + CARD_W, cardT + CARD_H, line);
         Gui.drawRect(cardL + 1, cardT + 1, cardL + 4, cardT + 20, 0xFF000000 | Style.getAccentColor());
         FontGl.now().drawString(playerName, cardL + 10, cardT + 7, ThemeKey.TEXT.get());
+        boolean friend = MassiveOsFreakyAddons.config.isBandeMember(rawName);
+        Box icon = friendIcon();
+        PEN.begin(FontGl.now(), 1f);
+        Icons.draw(PEN, "venner", icon, friend ? Icon.State.ON : icon.has(mouseX, mouseY) ? Icon.State.NORMAL : Icon.State.OFF, 1f);
         String what = Lang.t(offline ? "Spiller Info, offline" : "Spiller Info");
+        if (icon.has(mouseX, mouseY)) {
+            what = Lang.t(friend ? "Fjern ven" : "Tilføj ven");
+        } else if (gone != null) {
+            String hearts = PlayerLogger.hearts(gone);
+            what = Lang.t("Logget af") + " " + Lang.t(PlayerLogger.since(System.currentTimeMillis() - gone.timestamp) + " siden")
+                    + (hearts.isEmpty() ? "" : ", " + hearts);
+        }
         FontGl.now().drawString(what, cardL + CARD_W - 10 - FontGl.now().getStringWidth(what), cardT + 7,
                 ThemeKey.TEXT_FAINT.get());
         Gui.drawRect(cardL + 1, cardT + 20, cardL + CARD_W - 1, cardT + 21, line);
@@ -346,6 +382,9 @@ public class GuiPlayerInfo extends GuiScreen {
             for (String id : ids) {
                 if (y + lineH >= listTop && y <= listBottom) {
                     Style.cardText(fr, EnumChatFormatting.WHITE + id + EnumChatFormatting.GRAY + "  >", px + 8, y + 1, ThemeKey.CARD_TEXT.get());
+                    String where = PlayerInfo.whereIs(id);
+                    where = trimToWidth(where, pw - 30 - fr.getStringWidth(id));
+                    fr.drawString(where, px + pw - 8 - fr.getStringWidth(where), y + 1, ThemeKey.CARD_FAINT.get());
                 }
                 y += lineH;
             }
@@ -364,6 +403,10 @@ public class GuiPlayerInfo extends GuiScreen {
             Style.cardText(fr, Lang.t(EnumChatFormatting.GRAY + (PlayerInfo.isSelectedLoading() ? "henter..." : "ingen info")), px + 8, dy, ThemeKey.CARD_DIM.get());
             return;
         }
+        if (c.block != null && !c.block.isEmpty()) {
+            Style.cardText(fr, Lang.t(EnumChatFormatting.GRAY + "Blok: " + EnumChatFormatting.WHITE + c.block), px + 8, dy, ThemeKey.CARD_TEXT.get());
+            dy += 10;
+        }
         if (c.gang != null) {
             Style.cardText(fr, Lang.t(EnumChatFormatting.GRAY + "Gang: " + EnumChatFormatting.WHITE + trimToWidth(c.gang, pw - 40)), px + 8, dy, ThemeKey.CARD_TEXT.get());
             dy += 10;
@@ -379,12 +422,12 @@ public class GuiPlayerInfo extends GuiScreen {
         if (!c.members.isEmpty()) {
             Style.cardText(fr, Lang.t(EnumChatFormatting.GRAY + "Medlemmer:"), px + 8, dy, ThemeKey.CARD_DIM.get());
             dy += 10;
-            for (String m : c.members) {
-                if (dy > pbottom - 11) {
-                    break;
-                }
-                Style.cardText(fr, EnumChatFormatting.WHITE + trimToWidth(m, pw - 20), px + 12, dy, ThemeKey.CARD_TEXT.get());
-                dy += 9;
+            int room = Math.max(1, (pbottom - 4 - dy) / 11);
+            cellerScroll = Math.min(cellerScroll, 12 * Math.max(0, c.members.size() - room)); // one notch of the wheel is one name
+            for (int i = cellerScroll / 12; i < c.members.size() && room-- > 0; i++) {
+                Heads.draw(c.members.get(i), px + 10, dy, 9);
+                Style.cardText(fr, EnumChatFormatting.WHITE + trimToWidth(c.members.get(i), pw - 32), px + 23, dy + 1, ThemeKey.CARD_TEXT.get());
+                dy += 11;
             }
         }
     }

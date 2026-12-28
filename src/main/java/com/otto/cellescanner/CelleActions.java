@@ -488,7 +488,9 @@ public final class CelleActions {
 
 
     public static void addBandeMember(String name) {
-        String trimmed = name == null ? "" : name.trim();
+        // Pasted from the chat it may have a rank in front, and colours.
+        String trimmed = name == null ? "" : name.replaceAll("(?i)§[0-9a-fk-or]", "").trim()
+                .replaceAll("^.*\\s", "").replaceAll("[^A-Za-z0-9_]", "");
         if (trimmed.isEmpty()) {
             message("Ugyldigt spillernavn.");
             return;
@@ -499,7 +501,16 @@ public final class CelleActions {
         }
         MassiveOsFreakyAddons.config.bandeMembers.add(trimmed);
         MassiveOsFreakyAddons.config.save();
-        message(trimmed + " tilføjet til dine venner.");
+        friendSaid(trimmed + " tilføjet til dine venner.");
+    }
+
+    /** Not over a window that shows it itself. */
+    private static void friendSaid(String text) {
+        Minecraft mc = Minecraft.getMinecraft(); // null in the pictures of the menu
+        GuiScreen now = mc == null ? null : mc.currentScreen;
+        if (!(now instanceof GuiFriends || now instanceof GuiPlayerInfo)) {
+            message(text);
+        }
     }
 
     public static void removeBandeMember(String name) {
@@ -508,14 +519,14 @@ public final class CelleActions {
         Iterator<String> it = MassiveOsFreakyAddons.config.bandeMembers.iterator();
         while (it.hasNext()) {
             String existing = it.next();
-            if (existing != null && existing.equalsIgnoreCase(trimmed)) {
+            if (existing != null && existing.trim().equalsIgnoreCase(trimmed)) {
                 it.remove();
                 removed = true;
             }
         }
         if (removed) {
             MassiveOsFreakyAddons.config.save();
-            message(trimmed + " fjernet fra dine venner.");
+            friendSaid(trimmed + " fjernet fra dine venner.");
         } else {
             message(trimmed + " var ikke på vennelisten.");
         }

@@ -128,6 +128,12 @@ public final class AimAssist {
                 best = a * 0.6f;
             }
         }
+        if (PlayerLogger.isFigure(target)) {
+            best = Float.MAX_VALUE; // somebody who is really there goes first
+        } else if (target != null && target != mc.theWorld.getEntityByID(target.getEntityId())) {
+            target = null; // a figure that is gone, or somebody who left
+            best = Float.MAX_VALUE;
+        }
         for (Entity en : mc.theWorld.loadedEntityList) {
             if (en == me || en == target || !(en instanceof EntityLivingBase)) {
                 continue;
@@ -140,6 +146,15 @@ public final class AimAssist {
             if (a >= 0f && a < best) {
                 best = a;
                 target = le;
+            }
+        }
+        if (target == null) { // nobody there: the figure of somebody who logged out
+            for (EntityLivingBase le : PlayerLogger.figures()) {
+                float a = wanted(mc, me, le) ? angle(me, le, eye, look, cone) : -1f;
+                if (a >= 0f && a < best) {
+                    best = a;
+                    target = le;
+                }
             }
         }
         clicks(mc, me);
@@ -456,7 +471,7 @@ public final class AimAssist {
         if (!c.aimAssistPlayers || p.isSpectator()) {
             return false;
         }
-        return !c.aimAssistIgnoreFriends || PlayerEsp.relationOf(mc, p) != PlayerEsp.REL_BANDE;
+        return PlayerEsp.relationOf(mc, p) != PlayerEsp.REL_BANDE;
     }
 
     /** Degrees from the crosshair to the nearest part of them, or -1 if they do not count. */
