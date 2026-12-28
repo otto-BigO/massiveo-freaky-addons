@@ -11,7 +11,7 @@ import java.io.IOException;
  * On-join interactive update notification screen.
  * Displays when a newer release of Massiveo's Freaky Addons is available.
  */
-public class GuiUpdateNotifier extends GuiScreen {
+public class GuiUpdateNotifier extends FitScreen {
 
     private static final int ID_UPDATE_NOW = 0;
     private static final int ID_DISMISS = 1;
@@ -45,8 +45,8 @@ public class GuiUpdateNotifier extends GuiScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+    void drawFitted(int mouseX, int mouseY, float partialTicks) {
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
 
         float pVal = panelAnim.getValue();
         float offsetY = (1.0f - pVal) * 12.0f;
@@ -66,7 +66,7 @@ public class GuiUpdateNotifier extends GuiScreen {
 
         drawCenteredString(FontGl.now(), Lang.t("Du har " + MassiveOsFreakyAddons.VERSION + (latest == null ? "." : ". Den nye er " + latest + ".")), cx, titleY + 38, ThemeKey.TEXT_DIM.get());
 
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        buttons(mouseX, mouseY, partialTicks);
 
         GL11.glPopMatrix();
     }

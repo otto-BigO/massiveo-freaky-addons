@@ -76,13 +76,14 @@ public class MassiveOsFreakyAddons {
         return view != null ? view : mc.thePlayer;
     }
     public static KeyBinding aimAssistKey;
+    public static KeyBinding autoArmourKey;
     public static KeyBinding profileKey;
     public static KeyBinding debugOverlayKey;
 
     /** Every key of the mod that this edition has. */
     static java.util.List<KeyBinding> keys() {
         java.util.List<KeyBinding> out = new java.util.ArrayList<KeyBinding>();
-        for (KeyBinding k : new KeyBinding[] {openMenuKey, autoMineKey, freecamKey, aimAssistKey,
+        for (KeyBinding k : new KeyBinding[] {openMenuKey, autoMineKey, freecamKey, aimAssistKey, autoArmourKey,
                 debugOverlayKey, profileKey}) {
             if (k != null) {
                 out.add(k);
@@ -95,6 +96,7 @@ public class MassiveOsFreakyAddons {
     public void preInit(FMLPreInitializationEvent event) {
         config = new CelleConfig(event.getSuggestedConfigurationFile());
         config.load();
+        config.stopBotsUnlessKept();
         // Deletes the machine fingerprint an older build may have written into
         // the config, rather than waiting for some unrelated setting to change.
         config.purgeLicenceFields();
@@ -161,6 +163,9 @@ public class MassiveOsFreakyAddons {
         aimAssistKey = new KeyBinding("key.cellescanner.aimassist", Keyboard.KEY_NONE, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(aimAssistKey);
 
+        autoArmourKey = new KeyBinding("key.cellescanner.autoarmour", Keyboard.KEY_NONE, "key.categories.cellescanner");
+        ClientRegistry.registerKeyBinding(autoArmourKey);
+
         profileKey = new KeyBinding("key.cellescanner.profile", Keyboard.KEY_P, "key.categories.cellescanner");
         ClientRegistry.registerKeyBinding(profileKey);
 
@@ -181,6 +186,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(hud);
         MinecraftForge.EVENT_BUS.register(esp);
 
+        MinecraftForge.EVENT_BUS.register(new ChatClean.ChatCleanHandler());
         MinecraftForge.EVENT_BUS.register(new AutoMine());
         // Not in the list of seven, but one of Auto Mine's settings: without it
         // the bag fills with cobblestone and the bot walks to the bin instead.
@@ -209,6 +215,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(hud);
         MinecraftForge.EVENT_BUS.register(esp);
 
+        MinecraftForge.EVENT_BUS.register(new ChatClean.ChatCleanHandler());
         MinecraftForge.EVENT_BUS.register(new AntiAfk());
         MinecraftForge.EVENT_BUS.register(new Esp());
         MinecraftForge.EVENT_BUS.register(new EspCape());
@@ -236,7 +243,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(Freecam.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new CelleBuyer());
         MinecraftForge.EVENT_BUS.register(new AutoCrate());
-        MinecraftForge.EVENT_BUS.register(AutoArmor.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(AutoArmour.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new FastMine());
         MinecraftForge.EVENT_BUS.register(new ChestOrganizer());
         MinecraftForge.EVENT_BUS.register(PlayerLogger.INSTANCE);
@@ -250,6 +257,7 @@ public class MassiveOsFreakyAddons {
         MinecraftForge.EVENT_BUS.register(AimAssist.INSTANCE);
         MinecraftForge.EVENT_BUS.register(new Hearts());
         MinecraftForge.EVENT_BUS.register(new GuiHub.Focus());
+        MinecraftForge.EVENT_BUS.register(new BigItems());
         MinecraftForge.EVENT_BUS.register(new PrivateMessages());
         MinecraftForge.EVENT_BUS.register(KillEffects.INSTANCE);
     }

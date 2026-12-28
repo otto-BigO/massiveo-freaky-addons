@@ -25,10 +25,12 @@ public final class HumanModel {
 
     /** Max yaw change in one tick, just under the largest step in the recording. */
     private static final float MAX_STEP = 58.5f;
-    /** Turn episodes run a little quicker than the raw take, still inside his speeds. */
-    private static final float TURN_SPEED = 1.43f;
+    /** Turn episodes run quicker than the raw take: ours are shorter, and this lands on his speeds. */
+    private static final float TURN_SPEED = 2f;
     /** Yaw error smaller than this is left alone (no jittering on a settled aim). */
     private static final float TURN_DEADBAND = 0.9f;
+    /** With the block in hand still in the crosshair he lets it drift this far, then turns once. */
+    private static final float DIG_DEADBAND = 6f;
 
     private static final Random rng = new Random();
 
@@ -53,7 +55,10 @@ public final class HumanModel {
     private static Rhythm wRhythm;
     private static Rhythm aRhythm;
     private static Rhythm dRhythm;
-    private static Rhythm sneakRhythm;
+    /** Sneaking is a mood of his: minutes with, minutes without. Kept through trips and layers. */
+    private static int[] sneakRuns, sneakGaps;
+    private static boolean sneaking;
+    private static int sneakLeft;
 
     /** Shape of the JSON written by tools/humanize/episodes.py. */
     private static final class Data {
@@ -62,6 +67,8 @@ public final class HumanModel {
         int[] wGaps;
         int[] aRuns;
         int[] dRuns;
+        int[] sneakRuns;
+        int[] sneakGaps;
     }
 
     private HumanModel() {
@@ -105,11 +112,11 @@ public final class HumanModel {
             wGaps = d.wGaps;
             aRuns = d.aRuns;
             dRuns = d.dRuns;
-            wRhythm = new Rhythm(wRuns, wGaps, 60, 0, 0);
+            wRhythm = new Rhythm(wRuns, wGaps, 12, 0, 0);
             aRhythm = new Rhythm(aRuns, null, 0, 2, 7);
             dRhythm = new Rhythm(dRuns, null, 0, 2, 7);
-            // Long sneak runs with short gaps: sneak while digging about 88% of the time.
-            sneakRhythm = new Rhythm(new int[] {20, 30, 40, 60, 80, 120}, null, 0, 4, 12);
+            sneakRuns = d.sneakRuns;
+            sneakGaps = d.sneakGaps;
             loaded = true;
             return true;
         } catch (Exception e) {
@@ -137,7 +144,7 @@ public final class HumanModel {
             wRhythm.reset();
             aRhythm.reset();
             dRhythm.reset();
-            sneakRhythm.reset();
+            sneakLeft = 0;
         }
     }
 
@@ -145,14 +152,16 @@ public final class HumanModel {
      * Yaw change for this tick toward targetYaw (signed degrees to add to the
      * player's rotationYaw). Sampled turn episodes, clamped so it never overshoots
      * and never steps more than MAX_STEP in one tick.
+     *
+     * @param digging the crosshair is on the block being dug, so there is no hurry
      */
-    public static float yawStep(float currentYaw, float targetYaw) {
+    public static float yawStep(float currentYaw, float targetYaw, boolean digging) {
         if (!ensureLoaded()) {
             return 0f;
         }
         float diff = MathHelper.wrapAngleTo180_float(targetYaw - currentYaw);
         float remaining = Math.abs(diff);
-        if (remaining <= TURN_DEADBAND) {
+        if (remaining <= (digging && activeEpisode == null ? DIG_DEADBAND : TURN_DEADBAND)) {
             activeEpisode = null;
             splitUsed = false;
             splitThis = false;
@@ -170,7 +179,7 @@ public final class HumanModel {
         }
         if (activeEpisode == null || activePos >= activeEpisode.length || activeRemaining <= 0.01f) {
             activeEpisode = null;
-            startEpisodeFor(remaining, sign);
+            startEpisodeFor(remaining, sign, TURN_SPEED);
         }
         if (activeEpisode == null || activePos >= activeEpisode.length) {
             return 0f;
@@ -196,7 +205,7 @@ public final class HumanModel {
         return sign * step;
     }
 
-    private static void startEpisode(float remaining, float sign) {
+    private static void startEpisode(float remaining, float sign, float speed) {
         if (episodes == null || episodes.length == 0) {
             return;
         }
@@ -212,15 +221,15 @@ public final class HumanModel {
             }
         }
         activeEpisode = episodes[best];
-        activeScale = TURN_SPEED * remaining / episodeTotals[best];
+        activeScale = speed * remaining / episodeTotals[best];
         activeSign = sign;
         activePos = 0;
     }
 
-    private static void startEpisodeFor(float remaining, float sign) {
+    private static void startEpisodeFor(float remaining, float sign, float speed) {
         float segment = remaining;
         splitThis = false;
-        if (!splitUsed && remaining > 15f && rng.nextFloat() < 0.45f) {
+        if (!splitUsed && remaining > 15f && rng.nextFloat() < 0.1f) {
             // A long turn gets a short first part and then a one tick breath; the
             // rest follows as his usual turn. Split episodes look like his, and it
             // keeps the first part from swallowing every small correction.
@@ -228,7 +237,7 @@ public final class HumanModel {
             splitUsed = true;
             splitThis = true;
         }
-        startEpisode(segment, sign);
+        startEpisode(segment, sign, speed);
         activeRemaining = segment;
     }
 
@@ -260,12 +269,36 @@ public final class HumanModel {
         return wRhythm.tick(wanted);
     }
 
-    /** Sneak key for this tick: long runs with short gaps. */
+    /** Sneak key for this tick: as long at a time, and as seldom, as his. */
     public static boolean sneakTick(boolean wanted) {
         if (!ensureLoaded()) {
             return wanted;
         }
-        return sneakRhythm.tick(wanted);
+        if (!wanted || sneakRuns == null || sneakRuns.length == 0 || sneakGaps == null || sneakGaps.length == 0) {
+            return false;
+        }
+        if (sneakLeft <= 0) {
+            if (sneakLeft < 0) {
+                sneaking = !sneaking;
+            } else {
+                // The first one: as likely sneaking as he is at any moment.
+                long on = 0, all = 0;
+                for (int v : sneakRuns) {
+                    on += v;
+                    all += v;
+                }
+                for (int v : sneakGaps) {
+                    all += v;
+                }
+                sneaking = rng.nextInt((int) all) < on;
+            }
+            int[] from = sneaking ? sneakRuns : sneakGaps;
+            sneakLeft = Math.max(1, from[rng.nextInt(from.length)]);
+        }
+        if (--sneakLeft == 0) {
+            sneakLeft = -1;
+        }
+        return sneaking;
     }
 
     /**
@@ -345,8 +378,7 @@ public final class HumanModel {
 
         boolean tick(boolean wanted) {
             if (!wanted) {
-                reset();
-                return false;
+                return false; // the run goes on where it was: cut short every time, only the gaps were his
             }
             if (left <= 0) {
                 if (on) {

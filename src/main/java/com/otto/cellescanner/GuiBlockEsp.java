@@ -18,7 +18,7 @@ import java.util.List;
  * Choosing which blocks Blok ESP shows: click one to mark it. Any block can be
  * picked by having one in the bag when the window is opened.
  */
-public class GuiBlockEsp extends GuiScreen {
+public class GuiBlockEsp extends FitScreen {
 
     private static final int ID_BACK = 0;
     private static final int COLS = 9;
@@ -108,8 +108,8 @@ public class GuiBlockEsp extends GuiScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+    void drawFitted(int mouseX, int mouseY, float partialTicks) {
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         Style.card(this.width, this.height);
         int cx = this.width / 2, cy = this.height / 2;
@@ -145,7 +145,7 @@ public class GuiBlockEsp extends GuiScreen {
             GlStateManager.enableDepth();
             GlStateManager.color(1f, 1f, 1f, 1f);
         }
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        buttons(mouseX, mouseY, partialTicks);
         screenIntro.end();
 
         ItemStack s = DropList.stackOf(at(mouseX, mouseY));

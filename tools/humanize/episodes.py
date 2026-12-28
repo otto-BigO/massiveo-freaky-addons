@@ -11,6 +11,8 @@ The JSON holds:
   wGaps        gaps between W runs
   aRuns        lengths of A key runs
   dRuns        lengths of D key runs
+  sneakRuns    lengths of sneak key runs
+  sneakGaps    gaps between them
 """
 
 import argparse
@@ -26,9 +28,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("csv")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--from-tick", type=int)
+    ap.add_argument("--to-tick", type=int)
     args = ap.parse_args()
 
-    rec = recording.parse(args.csv)
+    rec = recording.cut(recording.parse(args.csv), args.from_tick, args.to_tick)
     ticks = rec["ticks"]
     keys = recording.KEYS
 
@@ -74,6 +78,7 @@ def main():
         return runs, gaps
 
     w_runs, w_gaps = runs_and_gaps(keys["W"])
+    s_runs, s_gaps = runs_and_gaps(keys["sneak"])
 
     def runs(bit):
         out, cur_run = [], 0
@@ -94,6 +99,8 @@ def main():
         "wGaps": w_gaps,
         "aRuns": runs(keys["A"]),
         "dRuns": runs(keys["D"]),
+        "sneakRuns": s_runs,
+        "sneakGaps": s_gaps,
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:

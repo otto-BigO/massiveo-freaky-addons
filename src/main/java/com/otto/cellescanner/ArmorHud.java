@@ -42,7 +42,7 @@ public class ArmorHud {
     private void render(RenderGameOverlayEvent.Post event) {
         CelleConfig cfg = MassiveOsFreakyAddons.config;
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || mc.thePlayer.inventory == null) {
+        if (mc.thePlayer == null || mc.thePlayer.inventory == null || mc.gameSettings.showDebugInfo) {
             return;
         }
 

@@ -77,6 +77,10 @@ final class BlockEcho {
 
     private final ConcurrentLinkedQueue<Heard> heard = new ConcurrentLinkedQueue<Heard>();
     private final Map<BlockPos, Broken> waiting = new LinkedHashMap<BlockPos, Broken>();
+    /** Blocks the server took away that nobody had said were broken yet, and when. */
+    private final Map<BlockPos, Long> early = new LinkedHashMap<BlockPos, Long>();
+    /** The game digs with the real key held, and the bot sees it up to a tick or two later. */
+    private static final long EARLY = 250;
     private World world;
     private volatile long lastPacket;
     /** When the bot last asked. Nobody asking for this long: nothing is kept for them. */
@@ -125,11 +129,29 @@ final class BlockEcho {
 
     /** A block has just gone here. */
     void broke(BlockPos pos, IBlockState was) {
+        // The answer can be here first. Waiting for a second one, that never came,
+        // put a block back that was gone, and it was dug three times over.
+        if (early.remove(pos) != null) {
+            return;
+        }
         waiting.put(new BlockPos(pos), new Broken(was, System.currentTimeMillis()));
+    }
+
+    /** Is there a block in here the server has not answered yet? After this long it is not waited for. */
+    boolean unsure(AxisAlignedBB box) {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<BlockPos, Broken> e : waiting.entrySet()) {
+            BlockPos p = e.getKey();
+            if (now - e.getValue().at < LATE + 300 && box.intersectsWith(new AxisAlignedBB(p, p.add(1, 1, 1)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void forget() {
         waiting.clear();
+        early.clear();
     }
 
     /** Every tick: what turned out not to be broken after all. The ghosts are back in the world by then. */
@@ -141,10 +163,16 @@ final class BlockEcho {
             world = mc.theWorld;
             heard.clear();
             waiting.clear();
+            early.clear();
             chunkAt = 0;
         }
         listen(mc);
         List<Verdict> out = new ArrayList<Verdict>();
+        for (Iterator<Long> it = early.values().iterator(); it.hasNext();) {
+            if (asked - it.next() > EARLY) {
+                it.remove();
+            }
+        }
         long settled = 0; // everything broken before this has had its turn
         for (Heard h; (h = heard.poll()) != null;) {
             if (h.pos == null) {
@@ -153,12 +181,17 @@ final class BlockEcho {
             }
             Broken b = waiting.get(h.pos);
             if (b == null) {
+                if (h.air) {
+                    early.put(h.pos, h.at);
+                } else {
+                    early.remove(h.pos);
+                }
                 continue;
             }
             waiting.remove(h.pos);
             settled = Math.max(settled, b.at);
             if (h.air) {
-                double took = h.at - b.at;
+                double took = Math.max(0, h.at - b.at);
                 usual = usual == 0 ? Math.max(1, took) : usual * 0.8 + took * 0.2;
             } else {
                 out.add(new Verdict(h.pos, false));

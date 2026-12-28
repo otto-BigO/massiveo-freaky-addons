@@ -53,14 +53,30 @@ public final class AimAssist {
     private EntityPlayer struck;        // the last one hit at a run, how long ago, and how hurt they were
     private int sinceStruck, hurtBefore;
     private int blockLeft;              // ticks the block of a block-hit is still held
+    private int blockFor;               // how long the block that is coming is to be held
+    private int blockIn = -1;           // ticks until a block that is coming, -1 with none
+    private int blockRest;              // ticks before a swing of theirs can bring the next one
+    private int tapIn = -1;             // ticks until W goes up, -1 with no tap coming
+    private int tapFor;                 // how long it stays up
+    private boolean wBack;              // W goes down again this tick
+    private int incoming = UNKNOWN;     // ticks until it is time to block for their next hit, below 0 when it is late
+    private int braces;                 // flashes made for that hit
+    private int hurtWas;                // the player's own hurtTime a tick ago
+    private final Hands hands = new Hands(new java.util.Random());
     private boolean ranAtHit;           // was sprinting when that hit was made
 
     /** How long to wait for the server to say that a hit counted. */
     private static final int ANSWER_TICKS = 10;
-    /** How long sprint is held after a tap: past the next hit that counts. */
+    /** How long sprint is held after a tap at the least: past the next hit that counts. */
     private static final int SPRINT_TICKS = 12;
-    /** How long a block-hit blocks: well inside the half second where they cannot be hurt again. */
-    private static final int BLOCK_TICKS = 2;
+    /** Ticks after a hit before the same one can be hurt again. */
+    private static final int HURT_TICKS = 10;
+    /** No hit of theirs to count from. A hit more than LATE ticks late is not waited for. */
+    private static final int UNKNOWN = -100, LATE = 3;
+    /** How often a hand does not get the tap or the block done. */
+    private static final double TAP_SLIPS = 0.06, BLOCK_SLIPS = 0.1;
+    /** How near somebody has to swing for it to count as at you. */
+    private static final double SWING_REACH = 4.5;
 
     private AimAssist() {
     }
@@ -88,7 +104,10 @@ public final class AimAssist {
             target = null;
             if (me == null) {
                 struck = null;
-                wUp = sprintDown = blockLeft = 0; // left the world: nothing carries over to the next
+                wUp = sprintDown = blockLeft = blockRest = hurtWas = 0; // left the world: nothing carries over to the next
+                blockIn = tapIn = -1;
+                incoming = UNKNOWN;
+                wBack = false;
             }
             if (me != null && mc.theWorld != null && cfg() != null) {
                 clicks(mc, me); // a W-tap under way puts the keys back
@@ -180,37 +199,43 @@ public final class AimAssist {
         CelleConfig c = cfg();
         if (mc.currentScreen != null) {
             // The game let go of every key when the screen opened. Pressing W now would leave it down.
-            if (wUp > 0 || sprintDown > 0) {
+            if (wUp > 0 || wBack || sprintDown > 0) {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
             }
             if (blockLeft > 0) {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindUseItem.getKeyCode(), false);
             }
-            wUp = sprintDown = yourClicks = blockLeft = 0;
+            wUp = sprintDown = yourClicks = blockLeft = blockRest = 0;
+            blockIn = tapIn = -1;
+            incoming = UNKNOWN;
+            wBack = false;
             clickedAt = null;
             struck = null;
             credit = 0.0;
             return;
         }
         int attack = mc.gameSettings.keyBindAttack.getKeyCode();
-        boolean clicking = System.currentTimeMillis() - lastClick < 250;
+        boolean clicking = System.currentTimeMillis() - lastClick < 250, hit = yourClicks > 0;
         if (c.aimAssistEnabled && c.aimAssistClicks && target != null && clicking) {
             mc.entityRenderer.getMouseOver(1f); // where the camera is now, not a frame ago
             boolean on = onTarget(mc);
             // From the moment somebody is found, not first when the crosshair gets there. Not
             // at one behind a wall, and not when you have just flicked away.
             if (on || me.canEntityBeSeen(target) && System.currentTimeMillis() >= letGoUntil) {
-                // Yours count towards the clicks a second; it fills in the rest, one a tick at most.
-                credit = Math.max(-1.0, Math.min(1.5, credit + c.aimAssistCps / 20.0 - yourClicks));
+                // Yours count towards the clicks a second; it fills in the rest. Over twenty a second
+                // that is more than one in a tick.
+                double each = c.aimAssistCps / 20.0;
+                credit = Math.max(-1.0, Math.min(each + 1.0, credit + each - yourClicks));
                 if ((clickedAt != target || on && sinceOn > 10) && yourClicks == 0) {
                     credit = Math.max(credit, 1.0); // just found, or just reached: now, not in two ticks
                 }
                 clickedAt = target;
                 forgetMiss(mc);
-                if (credit >= 1.0 && blockLeft == 0) { // the game drops a click made while blocking
+                while (credit >= 1.0 && blockLeft == 0) { // the game drops a click made while blocking
                     KeyBinding.onTick(attack);
                     credit -= 1.0;
+                    hit = true;
                 }
             } else {
                 credit = 0.0;
@@ -223,7 +248,20 @@ public final class AimAssist {
         }
         yourClicks = 0;
 
-        // W-tap: W up for two ticks after a hit, then back as you hold it, with sprint held until
+        // When they hit you, the next one can land ten ticks later and usually does. That can be
+        // seen coming, unlike a swing, which has landed by the time it is seen. Their server hears of
+        // the block a ping late, so it starts that much sooner, and a little before like anybody bracing.
+        if (me.hurtTime > hurtWas) {
+            incoming = Math.max(1, HURT_TICKS - pingTicks(mc, me) - hands.pick("ahead", 0.5, 0, 1));
+            braces = 0;
+        } else if (incoming > -LATE) {
+            incoming--;
+        } else {
+            incoming = UNKNOWN;
+        }
+        hurtWas = me.hurtTime;
+
+        // W-tap: W up for a moment after a hit, then back as you hold it, with sprint held until
         // the next hit that counts. Every click on them stops the sprint, also those in between that
         // do nothing, so with sprint only touched the next real hit landed at a walk.
         int forward = mc.gameSettings.keyBindForward.getKeyCode(), sprint = mc.gameSettings.keyBindSprint.getKeyCode();
@@ -232,44 +270,121 @@ public final class AimAssist {
             // later, and still well before they can be hit again.
             boolean counted = struck.hurtResistantTime > hurtBefore;
             hurtBefore = struck.hurtResistantTime;
-            if (counted && c.aimAssistBlockHit && canBlock(mc, me)) {
+            if (counted && c.aimAssistBlockHit && canBlock(mc, me) && !hands.slips(BLOCK_SLIPS)) {
                 // Blocking drops the sprint by itself, so it does the W-tap's job too.
-                int use = mc.gameSettings.keyBindUseItem.getKeyCode();
-                KeyBinding.setKeyBindState(use, true);
-                KeyBinding.onTick(use);
-                blockLeft = BLOCK_TICKS + 1;
-                wUp = 0;
-                sprintDown = 0;
-            } else if (counted && c.aimAssistWTap && ranAtHit && wUp == 0 && held(forward)) {
-                wUp = 2;
+                if (blockIn < 0 && blockLeft == 0) {
+                    blockIn = hands.pick("after", 0.8, 0, 2);
+                    blockFor = flash();
+                }
+                wUp = sprintDown = 0;
+                tapIn = -1;
+                wBack = false;
+            } else if (counted && ranAtHit && wUp == 0 && tapIn < 0 && held(forward)
+                    && (c.aimAssistWTap || c.aimAssistBlockHit)) {
                 sprintDown = 0;
                 KeyBinding.setKeyBindState(sprint, held(sprint));
+                if (c.aimAssistWTap && !hands.slips(TAP_SLIPS)) {
+                    int room = 8 - pingTicks(mc, me) * 3 / 2; // W has to be down again, there too, before the next hit
+                    tapIn = hands.pick("tap", 0.8, 0, room < 4 ? 0 : room < 6 ? 1 : 2);
+                    tapFor = hands.pick("up", 2.1, 1, Math.max(1, Math.min(4, room - tapIn)));
+                } else {
+                    sprintDown = SPRINT_TICKS; // no tap this time, only back into the run
+                }
             }
             if (counted || ++sinceStruck > ANSWER_TICKS || struck.isDead) {
                 struck = null;
             }
         }
-        if (blockLeft > 0 && --blockLeft == 0) {
-            int use = mc.gameSettings.keyBindUseItem.getKeyCode();
-            KeyBinding.setKeyBindState(use, held(use));
-            if (ranAtHit && held(forward)) {
-                sprintDown = SPRINT_TICKS; // back into the run for the next hit
+        // Block for their next hit. Your own goes first when it can count. With a click made in this
+        // tick the block can come in the same one: the game does the hit before the block.
+        boolean yours = c.aimAssistClicks && clicking && target != null && target.hurtResistantTime <= 11
+                && !(hit && target.hurtResistantTime <= 10) && onTarget(mc);
+        if (c.aimAssistEnabled && c.aimAssistBlockHit && c.aimAssistBlockWhenHit && target != null) {
+            boolean due = incoming <= 0 && incoming != UNKNOWN && braces < 2 && blockLeft == 0 && !yours;
+            // Theirs may come a little late, so a second flash follows the first.
+            if (due && (braces == 0 || blockRest == 0) && canBlock(mc, me) && threat(mc, me, false)) {
+                blockIn = 0;
+                blockFor = flash();
+                ranAtHit = me.isSprinting();
+                braces++;
+            } else if (incoming == UNKNOWN && blockIn < 0 && blockLeft == 0 && blockRest == 0 && !yours
+                    && canBlock(mc, me) && threat(mc, me, true)) {
+                // They swing and have not hit you lately, so there is no rhythm to go by: as fast as one reacts.
+                blockIn = hands.pick("react", 1.8, 1, 4);
+                blockFor = flash();
+                ranAtHit = me.isSprinting();
             }
+        }
+        if (blockLeft > 0) {
+            if (--blockLeft == 0) {
+                int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+                KeyBinding.setKeyBindState(use, held(use));
+                blockRest = braces == 1 ? 1 : hands.pick("rest", 2.0, 1, 4);
+                if (ranAtHit && held(forward)) {
+                    sprintDown = SPRINT_TICKS; // back into the run for the next hit
+                }
+            }
+        } else if (blockRest > 0) {
+            blockRest--;
+        }
+        if (blockIn == 0 && canBlock(mc, me)) {
+            int use = mc.gameSettings.keyBindUseItem.getKeyCode();
+            KeyBinding.setKeyBindState(use, true);
+            KeyBinding.onTick(use);
+            blockLeft = blockFor;
+        }
+        if (blockIn >= 0) {
+            blockIn--;
+        }
+        if (tapIn == 0) {
+            wUp = held(forward) ? tapFor : 0;
+        }
+        if (tapIn >= 0) {
+            tapIn--;
         }
         if (wUp > 0) {
             KeyBinding.setKeyBindState(forward, false);
             if (--wUp == 0) {
-                sprintDown = SPRINT_TICKS;
+                wBack = true;
             }
+        } else if (wBack) {
+            wBack = false;
+            KeyBinding.setKeyBindState(forward, held(forward));
+            KeyBinding.setKeyBindState(sprint, true);
+            sprintDown = SPRINT_TICKS - 1 + hands.pick("sprint", 1.0, 0, 2);
         } else if (sprintDown > 0) {
-            if (sprintDown == SPRINT_TICKS) {
-                KeyBinding.setKeyBindState(forward, held(forward));
-            }
             KeyBinding.setKeyBindState(sprint, true);
             if (--sprintDown == 0) {
                 KeyBinding.setKeyBindState(sprint, held(sprint));
             }
         }
+    }
+
+    /** How long a block is up: only a flash, one tick or two. */
+    private int flash() {
+        return hands.pick("flash", 1.2, 1, 2);
+    }
+
+    /** The ping in ticks, as the tab list has it. */
+    private static int pingTicks(Minecraft mc, EntityPlayerSP me) {
+        net.minecraft.client.network.NetworkPlayerInfo i = mc.getNetHandler() == null ? null
+                : mc.getNetHandler().getPlayerInfo(me.getUniqueID());
+        return i == null ? 0 : Math.max(0, Math.min(6, Math.round(i.getResponseTime() / 50f)));
+    }
+
+    /** Is somebody near looking your way, and, if asked, just swinging their arm? */
+    private static boolean threat(Minecraft mc, EntityPlayerSP me, boolean swinging) {
+        for (EntityPlayer p : mc.theWorld.playerEntities) {
+            if (p == me || swinging && (!p.isSwingInProgress || p.swingProgressInt > 0) || !wanted(mc, me, p)
+                    || me.getDistanceToEntity(p) > SWING_REACH) {
+                continue;
+            }
+            float towards = (float) Math.toDegrees(Math.atan2(me.posZ - p.posZ, me.posX - p.posX)) - 90f;
+            if (Math.abs(MathHelper.wrapAngleTo180_float(towards - p.rotationYawHead)) < 60f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

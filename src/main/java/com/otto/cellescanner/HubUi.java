@@ -42,6 +42,9 @@ final class HubUi {
     private boolean searching;
     private Hub.Field typing;
     private String typed = "";
+    /** Where the next letter goes, and whether all of it is marked. */
+    private int caret;
+    private boolean marked;
 
     private int listScroll, listMax, pageScroll, pageMax;
     /** Where the list was last drawn, for the wheel. */
@@ -349,7 +352,7 @@ final class HubUi {
                     boolean beside = b.y < groups.y + groups.h && groups.y < b.y + b.h && room >= 30;
                     int bw = beside ? Math.min(b.w, room) : b.w;
                     box(c, "search", right - bw, b.y, bw, b.h, search, Lang.t("Søg"), searching);
-                    spot(right - bw, b.y, bw, b.h, () -> searching = true);
+                    spot(right - bw, b.y, bw, b.h, this::find);
                 })
                 .draw(head);
     }
@@ -699,6 +702,8 @@ final class HubUi {
                     if (typing != f) {
                         typing = f;
                         typed = f.value == null ? "" : f.value.get();
+                        caret = typed.length();
+                        marked = false;
                     }
                 }).field = f;
             });
@@ -884,18 +889,28 @@ final class HubUi {
         int ty = y + (h - 7) / 2;
         c.rect(x, y, w, h, ThemeKey.FIELD.get());
         Sheet.frame(c, x, y, w, h, Style.mix(0xFF000000 | ThemeKey.LINE.get(), ThemeKey.FIELD_EDGE.get(), motion.to(key, focused, 130f)));
-        boolean caret = focused && now / 500 % 2 == 0;
+        boolean blink = focused && now / 500 % 2 == 0;
         if (s.isEmpty() && !focused) {
             c.text(trim(c, empty, w - 10), x + 5, ty, ThemeKey.TEXT_FAINT.get());
             return;
         }
-        // The end is what is being written, so that is the part that stays in view.
-        while (c.textWidth(s) > w - 12 && s.length() > 1) {
-            s = s.substring(1);
+        // What is in view ends at the caret when the whole of it does not fit.
+        int at = focused ? Math.max(0, Math.min(caret, s.length())) : s.length();
+        int from = 0;
+        while (from < at && c.textWidth(s.substring(from, at)) > w - 12) {
+            from++;
         }
-        c.text(s, x + 5, ty, ThemeKey.TEXT.get());
-        if (caret) {
-            c.rect(x + 5 + c.textWidth(s), ty, 1, 8, ThemeKey.TEXT.get());
+        int to = s.length();
+        while (to > at && c.textWidth(s.substring(from, to)) > w - 12) {
+            to--;
+        }
+        String seen = s.substring(from, to);
+        if (focused && marked && !seen.isEmpty()) {
+            c.rect(x + 4, ty - 1, c.textWidth(seen) + 2, 10, Style.fade(Style.getAccentColor(), 0.45f));
+        }
+        c.text(seen, x + 5, ty, ThemeKey.TEXT.get());
+        if (blink && !marked) {
+            c.rect(x + 5 + c.textWidth(s.substring(from, at)), ty, 1, 8, ThemeKey.TEXT.get());
         }
     }
 
@@ -1010,6 +1025,33 @@ final class HubUi {
         }
     }
 
+    /** Into the search field, with the caret at the end of what is there. */
+    void find() {
+        if (!cfg().riskSeen) {
+            return;
+        }
+        blur();
+        searching = true;
+        caret = search.length();
+        marked = false;
+    }
+
+    /** A letter written with no field open goes to the search. */
+    boolean typeToFind(char ch, int key) {
+        if (writing() || !cfg().riskSeen || !Character.isLetter(ch)) {
+            return false;
+        }
+        search = "";
+        find();
+        write(ch, key, null);
+        return true;
+    }
+
+    /** Cmd or Ctrl + A: the next thing written takes the place of it all. */
+    void markAll() {
+        marked = writing();
+    }
+
     boolean writing() {
         return searching || typing != null;
     }
@@ -1090,16 +1132,39 @@ final class HubUi {
             } else if (!s.trim().isEmpty()) {
                 Hub.Field f = typing;
                 typed = "";
+                caret = 0;
                 f.enter.accept(s.trim());
             }
             return;
         }
-        if (key == Keyboard.KEY_BACK) {
-            s = s.isEmpty() ? s : s.substring(0, s.length() - 1);
-        } else {
+        caret = Math.max(0, Math.min(caret, s.length()));
+        if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT || key == Keyboard.KEY_HOME || key == Keyboard.KEY_END) {
+            caret = key == Keyboard.KEY_HOME ? 0 : key == Keyboard.KEY_END ? s.length()
+                    : marked ? (key == Keyboard.KEY_LEFT ? 0 : s.length())
+                    : Math.max(0, Math.min(s.length(), caret + (key == Keyboard.KEY_LEFT ? -1 : 1)));
+            marked = false;
+            return;
+        }
+        boolean erase = key == Keyboard.KEY_BACK || key == Keyboard.KEY_DELETE;
+        boolean some = paste != null || ch >= ' ' && ch != 127;
+        if (marked && (erase || some)) {
+            s = "";
+            caret = 0;
+            marked = false;
+            if (erase) {
+                some = false;
+            }
+        } else if (key == Keyboard.KEY_BACK && caret > 0) {
+            s = s.substring(0, caret - 1) + s.substring(caret);
+            caret--;
+        } else if (key == Keyboard.KEY_DELETE && caret < s.length()) {
+            s = s.substring(0, caret) + s.substring(caret + 1);
+        }
+        if (some && !erase) {
             for (char one : (paste != null ? paste : String.valueOf(ch)).toCharArray()) {
                 if (one >= ' ' && one != 127 && one != '§' && s.length() < max) {
-                    s += one;
+                    s = s.substring(0, caret) + one + s.substring(caret);
+                    caret++;
                 }
             }
         }

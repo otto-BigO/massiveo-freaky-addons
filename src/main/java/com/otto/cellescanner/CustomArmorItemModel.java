@@ -35,8 +35,11 @@ public class CustomArmorItemModel implements ISmartItemModel {
             return baseModel;
         }
 
+        // The same as on the head: any enchantment makes it the Divan helmet.
         if (item == Items.golden_helmet) {
-            return baseModel;
+            IBakedModel divan = CustomArmorLayer.read(stack)[2] == 1
+                    ? MODELS.get("cellescanner:" + activePack() + "_gold_helmet") : null;
+            return divan != null ? divan : baseModel;
         }
 
         String material = materialKey(item);
@@ -44,7 +47,7 @@ public class CustomArmorItemModel implements ISmartItemModel {
             return baseModel;
         }
 
-        int level = mappedLevel(material, ArmorProtection.level(stack));
+        int level = mappedLevel(material, (int) CustomArmorLayer.read(stack)[1]);
         if (level == 0) {
             return baseModel;
         }

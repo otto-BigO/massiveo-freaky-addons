@@ -530,7 +530,7 @@ final class PictureTest {
         for (Hub.Entry e : HubList.all()) {
             need(Icons.OURS.containsKey(Icons.slug(e.name)) && Icons.of(e.name).equals(Icons.slug(e.name)) && Icons.of(Lang.t(e.name)).equals(Icons.slug(e.name)), "no icon for " + e.name);
         }
-        check(Icons.OURS.size() == 34, "34 icons of our own, one for each feature");
+        check(Icons.OURS.size() == 36, "36 icons of our own, one for each feature");
     }
 
     private static void backgrounds() throws Exception {

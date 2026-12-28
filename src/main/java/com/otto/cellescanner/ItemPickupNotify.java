@@ -215,7 +215,8 @@ public class ItemPickupNotify {
     @SubscribeEvent
     public void onRender(RenderGameOverlayEvent.Post event) {
         if (event.type != RenderGameOverlayEvent.ElementType.ALL
-                || !MassiveOsFreakyAddons.config.itemPickupEnabled || entries.isEmpty()) {
+                || !MassiveOsFreakyAddons.config.itemPickupEnabled || entries.isEmpty()
+                || Minecraft.getMinecraft().gameSettings.showDebugInfo) {
             return;
         }
         try {

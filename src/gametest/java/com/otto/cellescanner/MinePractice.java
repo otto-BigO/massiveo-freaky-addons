@@ -33,6 +33,10 @@ import java.util.Random;
  *     CELLE_PRACTICE=me ./gradlew gameTest
  *     CELLE_PRACTICE=bot CELLE_PRACTICE_SECONDS=60 ./gradlew gameTest
  *
+ * CELLE_MINE=c or CELLE_MINE=b gives the server's own C and B mine instead, both
+ * in the same world: /mine c and /mine b go from one to the other, and
+ * /mine fyld fills the one you are at.
+ *
  * The second puts Auto Mine in the very same mine and closes the game after,
  * so the two can be laid side by side.
  */
@@ -45,6 +49,7 @@ public class MinePractice {
     private static final int TOP = 54;
 
     private final String who = System.getenv("CELLE_PRACTICE");
+    private final RealMine real = RealMine.of(String.valueOf(System.getenv("CELLE_MINE")));
     private int stage, ticks;
     private volatile boolean built;
 
@@ -53,6 +58,13 @@ public class MinePractice {
         if (who != null) {
             MinecraftForge.EVENT_BUS.register(this);
             MinecraftForge.EVENT_BUS.register(MineRecorder.INSTANCE);
+        }
+    }
+
+    @Mod.EventHandler
+    public void starting(net.minecraftforge.fml.common.event.FMLServerStartingEvent e) {
+        if (who != null && real != null) {
+            e.registerServerCommand(new RealMine.Command());
         }
     }
 
@@ -77,7 +89,7 @@ public class MinePractice {
             final String name = mc.thePlayer.getName();
             server.addScheduledTask(new Runnable() {
                 public void run() {
-                    build(server.worldServerForDimension(0), server.getConfigurationManager().getPlayerByUsername(name), server);
+                    build(real, server.worldServerForDimension(0), server.getConfigurationManager().getPlayerByUsername(name), server);
                     built = true;
                 }
             });
@@ -86,6 +98,10 @@ public class MinePractice {
         } else if (stage == 2 && built && ++ticks > 80 && mc.thePlayer != null && mc.thePlayer.onGround) {
             stage = 3;
             ticks = 0;
+            if (real != null) {
+                real.profile(c.activeMineProfile());
+                AutoMine.invalidatePlan();
+            }
             MineRecorder.INSTANCE.start();
             if ("bot".equals(who)) {
                 mc.inGameHasFocus = true;
@@ -101,7 +117,10 @@ public class MinePractice {
                 say(mc, "\u00a77Luk bare spillet, n\u00e5r du er f\u00e6rdig. Alt bliver gemt.");
             }
         } else if (stage == 3) {
-            String s = System.getenv("CELLE_PRACTICE_SECONDS");
+            String s = System.getenv("CELLE_PRACTICE_SECONDS"), first = System.getenv("CELLE_PRACTICE_SAY");
+            if (first != null && ticks == 300) { // fifteen seconds in, for trying a command without hands
+                mc.thePlayer.sendChatMessage(first);
+            }
             if (s != null && ++ticks > Integer.parseInt(s) * 20) {
                 stage = 4;
                 c.autoMineEnabled = false;
@@ -115,17 +134,24 @@ public class MinePractice {
         mc.thePlayer.addChatMessage(new ChatComponentText(s));
     }
 
-    private static void build(WorldServer ws, EntityPlayerMP mp, MinecraftServer server) {
+    private static void build(RealMine real, WorldServer ws, EntityPlayerMP mp, MinecraftServer server) {
         server.setDifficultyForAllWorlds(EnumDifficulty.PEACEFUL);
         ws.getGameRules().setOrCreateGameRule("doMobSpawning", "false");
         ws.getGameRules().setOrCreateGameRule("doDaylightCycle", "false");
         ws.setWorldTime(6000);
-        BotGameTest.mine(ws, TOP);
-        ore(ws);
-        TileEntitySign sign = (TileEntitySign) ws.getTileEntity(BIN);
-        sign.signText[1] = new ChatComponentText("Skraldespand");
-        sign.markDirty();
-        ws.markBlockForUpdate(BIN);
+        if (real != null) {
+            for (RealMine m : RealMine.values()) {
+                m.build(ws);
+                m.fill(ws, m.top - 6); // so there is a ladder to climb from the first trip
+            }
+        } else {
+            BotGameTest.mine(ws, TOP);
+            ore(ws);
+            TileEntitySign sign = (TileEntitySign) ws.getTileEntity(BIN);
+            sign.signText[1] = new ChatComponentText("Skraldespand");
+            sign.markDirty();
+            ws.markBlockForUpdate(BIN);
+        }
         mp.setGameType(WorldSettings.GameType.SURVIVAL);
         mp.inventory.clear();
         ItemStack pick = new ItemStack(Items.iron_pickaxe);
@@ -141,6 +167,10 @@ public class MinePractice {
         mp.inventoryContainer.detectAndSendChanges();
         mp.setHealth(20f);
         mp.getFoodStats().addStats(20, 20f);
+        if (real != null) {
+            real.rim(mp);
+            return;
+        }
         mp.playerNetServerHandler.setPlayerLocation(45.5, 61, -686.5, 0f, 20f);
     }
 
@@ -160,6 +190,12 @@ public class MinePractice {
     /** The bin: a chest that forgets what is put in it, as on the server. */
     @SubscribeEvent
     public void onClick(PlayerInteractEvent e) {
+        if (real != null) {
+            if (RealMine.clicked(e)) {
+                e.setCanceled(true);
+            }
+            return;
+        }
         if (e.world.isRemote || e.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !BIN.equals(e.pos)) {
             return;
         }
@@ -176,6 +212,15 @@ public class MinePractice {
         EntityPlayer p = e.player;
         p.getFoodStats().addStats(20, 1f);
         WorldServer ws = (WorldServer) p.worldObj;
+        if (real != null) {
+            for (RealMine m : RealMine.values()) {
+                if (m.empty(ws)) {
+                    m.rim((EntityPlayerMP) p);
+                    m.fill(ws, m.top);
+                }
+            }
+            return;
+        }
         for (int x = 34; x <= 55; x++) {
             for (int z = -685; z <= -683; z++) {
                 if (!ws.isAirBlock(new BlockPos(x, 42, z))) {

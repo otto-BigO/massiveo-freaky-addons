@@ -99,6 +99,13 @@ public class AutoFollow {
     }
 
     @SubscribeEvent
+    public void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        active = false;
+        targetName = null;
+        path = null;
+    }
+
+    @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !active) {
             return;

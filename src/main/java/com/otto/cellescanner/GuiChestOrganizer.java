@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * GUI for searching and assigning an item icon to a chest.
  */
-public class GuiChestOrganizer extends GuiScreen {
+public class GuiChestOrganizer extends FitScreen {
 
     private static final String[] PLACEMENTS = {"FRONT", "BACK", "LEFT", "RIGHT", "TOP", "BOTTOM"};
     private static final String[] PLACEMENT_LABELS = {"Foran", "Bagved", "Venstre side", "Højre side", "Top", "Bund"};
@@ -31,6 +31,8 @@ public class GuiChestOrganizer extends GuiScreen {
     private final List<ItemStack> searchResults = new ArrayList<ItemStack>();
     private ItemStack selectedStack = null;
     private int selectedPlacementIdx = 0;
+    private boolean loaded;
+    private int scroll;
 
     private int guiWidth = 220;
     private int guiHeight = 210;
@@ -56,10 +58,16 @@ public class GuiChestOrganizer extends GuiScreen {
         this.startX = (this.width - this.guiWidth) / 2;
         this.startY = (this.height - this.guiHeight) / 2;
 
+        if (!loaded) {
+            loaded = true;
+            loadSaved();
+        }
+        String typed = searchField == null ? "" : searchField.getText();
+
         this.searchField = new GuiTextField(0, FontGl.now(), startX + 15, startY + 35, 190, 20);
         this.searchField.setMaxStringLength(32);
         this.searchField.setFocused(true);
-        this.searchField.setText("");
+        this.searchField.setText(typed);
 
         this.buttonList.clear();
         this.saveButton = new StyledButton(1, startX + 15, startY + 175, 60, 20, "Gem");
@@ -73,6 +81,11 @@ public class GuiChestOrganizer extends GuiScreen {
         this.buttonList.add(cancelButton);
         this.buttonList.add(placementButton);
 
+        updateSearch();
+    }
+
+    /** What the chest has already, read once, before the buttons are made. */
+    private void loadSaved() {
         Minecraft mc = Minecraft.getMinecraft();
         int dimension = mc.thePlayer != null ? mc.thePlayer.dimension : 0;
         String currentIcon = ChestOrganizerPositions.getIcon(targetPos, dimension);
@@ -95,8 +108,6 @@ public class GuiChestOrganizer extends GuiScreen {
                 }
             }
         }
-
-        updateSearch();
     }
 
     @Override
@@ -108,11 +119,7 @@ public class GuiChestOrganizer extends GuiScreen {
         this.searchResults.clear();
         String query = this.searchField.getText().trim().toLowerCase();
 
-        int limit = 18;
         for (Object obj : Item.itemRegistry) {
-            if (this.searchResults.size() >= limit) {
-                break;
-            }
             Item item = (Item) obj;
             if (item == null) continue;
             
@@ -145,12 +152,23 @@ public class GuiChestOrganizer extends GuiScreen {
     @Override
     protected void keyTyped(char typedChar, int keyCode) throws IOException {
         if (this.searchField.textboxKeyTyped(typedChar, keyCode)) {
+            scroll = 0;
             updateSearch();
             return;
         }
 
         if (keyCode == Keyboard.KEY_ESCAPE) {
             this.mc.displayGuiScreen(null);
+        }
+    }
+
+    @Override
+    public void handleMouseInput() throws IOException {
+        super.handleMouseInput();
+        int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+        if (wheel != 0) {
+            int last = Math.max(0, (searchResults.size() + 8) / 9 - 2);
+            scroll = Math.max(0, Math.min(last, scroll + (wheel > 0 ? -1 : 1)));
         }
     }
 
@@ -162,8 +180,8 @@ public class GuiChestOrganizer extends GuiScreen {
         int gridX = startX + 15;
         int gridY = startY + 65;
 
-        for (int i = 0; i < this.searchResults.size(); i++) {
-            int row = i / 9;
+        for (int i = scroll * 9; i < Math.min(this.searchResults.size(), scroll * 9 + 18); i++) {
+            int row = i / 9 - scroll;
             int col = i % 9;
             int slotX = gridX + col * 21;
             int slotY = gridY + row * 21;
@@ -202,8 +220,8 @@ public class GuiChestOrganizer extends GuiScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+    void drawFitted(int mouseX, int mouseY, float partialTicks) {
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
 
         float pVal = panelAnim.getValue();
         float offsetY = (1.0f - pVal) * 12.0f;
@@ -224,8 +242,8 @@ public class GuiChestOrganizer extends GuiScreen {
         RenderHelper.enableGUIStandardItemLighting();
         ItemStack hoveredStack = null;
 
-        for (int i = 0; i < this.searchResults.size(); i++) {
-            int row = i / 9;
+        for (int i = scroll * 9; i < Math.min(this.searchResults.size(), scroll * 9 + 18); i++) {
+            int row = i / 9 - scroll;
             int col = i % 9;
             int slotX = gridX + col * 21;
             int slotY = gridY + row * 21;
@@ -257,7 +275,7 @@ public class GuiChestOrganizer extends GuiScreen {
 
         RenderHelper.disableStandardItemLighting();
 
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        buttons(mouseX, mouseY, partialTicks);
 
         if (hoveredStack != null) {
             renderToolTip(hoveredStack, mouseX, mouseY);

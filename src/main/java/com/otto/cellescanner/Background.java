@@ -64,6 +64,13 @@ public class Background {
     }
 
     @SubscribeEvent
+    public void onDisconnect(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        if (MassiveOsFreakyAddons.config != null) {
+            MassiveOsFreakyAddons.config.stopBotsUnlessKept();
+        }
+    }
+
+    @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent event) {
         if (event.gui instanceof GuiIngameMenu && !Display.isActive() && botRunning()) {
             event.setCanceled(true);

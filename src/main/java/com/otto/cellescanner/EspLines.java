@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.IdentityHashMap;
@@ -60,6 +61,8 @@ final class EspLines {
     }
 
     private static final Map<Long, Group> GROUPS = new LinkedHashMap<Long, Group>();
+    /** The same memory twice: written as numbers, handed to GL as bytes. */
+    private static ByteBuffer bytes;
     private static FloatBuffer corners;
     private static IntBuffer sides, edges;
 
@@ -136,7 +139,9 @@ final class EspLines {
         if (OpenGlHelper.useVbo()) {
             OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
         }
-        GL11.glVertexPointer(4, 16, corners);
+        // With the kind of number named and the memory as bytes: the shorter call is
+        // not there in LabyMod, which runs on LWJGL 3.
+        GL11.glVertexPointer(4, GL11.GL_FLOAT, 16, bytes);
         GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         try {
             boolean paint = outline && fill;
@@ -209,7 +214,8 @@ final class EspLines {
     private static void upload(int boxes) {
         if (corners == null || corners.capacity() < boxes * 32) {
             int room = boxes * 3 / 2 + 16;
-            corners = BufferUtils.createFloatBuffer(room * 32);
+            bytes = BufferUtils.createByteBuffer(room * 32 * 4);
+            corners = bytes.asFloatBuffer();
             sides = BufferUtils.createIntBuffer(room * 24);
             edges = BufferUtils.createIntBuffer(room * 24);
             // Corner number: 1 for the far side in x, 2 in y, 4 in z.

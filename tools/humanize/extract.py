@@ -72,9 +72,11 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("--label", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--from-tick", type=int)
+    ap.add_argument("--to-tick", type=int)
     args = ap.parse_args()
 
-    rec = recording.parse(args.csv)
+    rec = recording.cut(recording.parse(args.csv), args.from_tick, args.to_tick)
     m = recording.compute(rec)
     label = args.label or os.path.basename(args.csv)
     profile = {

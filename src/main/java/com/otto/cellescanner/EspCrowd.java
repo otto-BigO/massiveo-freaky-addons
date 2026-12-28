@@ -106,7 +106,6 @@ final class EspCrowd {
 
     private static ByteBuffer bytes;
     private static IntBuffer ints;
-    private static FloatBuffer corners, pictures;
 
     private static final float[] EYE = new float[16], BODY = new float[16], PART = new float[16], HAND = new float[16];
 
@@ -302,9 +301,6 @@ final class EspCrowd {
         if (ints == null || ints.capacity() < need) {
             bytes = BufferUtils.createByteBuffer(need * 4 * 3 / 2);
             ints = bytes.asIntBuffer();
-            corners = bytes.asFloatBuffer();
-            pictures = bytes.asFloatBuffer();
-            pictures.position(4);
         }
         ints.clear();
         for (Batch b : CROWD.values()) {
@@ -320,10 +316,14 @@ final class EspCrowd {
             OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
         }
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glVertexPointer(4, SIZE * 4, corners);
-        GL11.glTexCoordPointer(2, SIZE * 4, pictures);
+        // With the kind of number named and the memory as bytes: the shorter calls are
+        // not there in LabyMod, which runs on LWJGL 3.
+        bytes.position(0);
+        GL11.glVertexPointer(4, GL11.GL_FLOAT, SIZE * 4, bytes);
+        bytes.position(16);
+        GL11.glTexCoordPointer(2, GL11.GL_FLOAT, SIZE * 4, bytes);
         bytes.position(24);
-        GL11.glColorPointer(4, true, SIZE * 4, bytes);
+        GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, SIZE * 4, bytes);
         bytes.position(0);
         GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);

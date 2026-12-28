@@ -41,6 +41,13 @@ public class ChestOrganizer {
             return;
         }
 
+        // How the icon is picked: 0 shift + click, 1 any click, 2 not at all. Every
+        // other left click goes to the game, so a chest can be looked into as usual.
+        int pick = MassiveOsFreakyAddons.config.chestPick;
+        if (pick == 2 || pick == 0 && !mc.thePlayer.isSneaking()) {
+            return;
+        }
+
         if (mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
             BlockPos pos = mc.objectMouseOver.getBlockPos();
             Block block = mc.theWorld.getBlockState(pos).getBlock();

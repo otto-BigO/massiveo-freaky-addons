@@ -94,7 +94,7 @@ public class GuiCelleHudMover extends GuiScreen {
             LiteHud.mover(this.fontRendererObj, this.width, this.height, dragging, snappedX, snappedY);
             return;
         }
-        drawDefaultBackground();
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
 
         // Draw Center Snap Grid Guides when dragging
         if (dragging) {

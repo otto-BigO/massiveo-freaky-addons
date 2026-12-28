@@ -142,13 +142,16 @@ public class GuiPlayerInfo extends GuiScreen {
         if (asked) {
             asked = false; // opened from the bubble: the answer is in already
             showCeller = PlayerInfo.getCelleCount() > 0;
-        } else {
+        } else if (!looked) {
             lookup();
         }
+        looked = true;
     }
 
     /** Set when it is opened again from its bubble, so it does not ask the server a second time. */
     private boolean asked;
+    /** initGui runs again at every resize; the server is only asked the first time. */
+    private boolean looked;
 
     /** This window again, from the bubble, with the answer already in. */
     GuiPlayerInfo reopened() {

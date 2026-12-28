@@ -18,7 +18,7 @@ import java.util.List;
  */
 public final class Toasts {
 
-    private static final Bubbles UP = new Bubbles();
+    static final Bubbles UP = new Bubbles();
     private final HubGl canvas = new HubGl();
     private static int heard;
 
@@ -96,6 +96,11 @@ public final class Toasts {
         UP.act(title, java.util.Collections.singletonList(text), action, 20000L, System.currentTimeMillis());
     }
 
+    /** A message from somebody, with their head beside it. Answered with a click. */
+    static void message(String title, Bubbles.Figure head, String text, Runnable action) {
+        UP.act(title, java.util.Collections.singletonList(text), head, action, null, 20000L, System.currentTimeMillis());
+    }
+
     /** A bubble with a figure that opens something when clicked in a menu. */
     static void act(String title, Bubbles.Figure figure, String[] texts, String hint, Runnable action) {
         if (!on()) {
@@ -113,7 +118,13 @@ public final class Toasts {
     public static void warn(String title, String... texts) {
         if (on()) {
             put(title, true, texts);
+            return;
         }
+        StringBuilder line = new StringBuilder("§c[" + Lang.t(title) + "]§r");
+        for (String s : texts) {
+            line.append(' ').append(Lang.t(s));
+        }
+        chat(line.toString());
     }
 
     private static void put(String title, boolean warn, String[] texts) {

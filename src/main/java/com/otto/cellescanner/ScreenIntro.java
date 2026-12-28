@@ -16,6 +16,10 @@ public final class ScreenIntro {
     private boolean pushed = false;
 
     public void restart() {
+        if (MassiveOsFreakyAddons.config != null && !MassiveOsFreakyAddons.config.hubMotion) {
+            anim.setValueInstant(1.0f);
+            return;
+        }
         anim.setValueInstant(0.0f);
         anim.animateTo(1.0f, DURATION_MS);
     }

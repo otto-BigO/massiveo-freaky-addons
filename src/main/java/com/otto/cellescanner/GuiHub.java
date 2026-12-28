@@ -213,12 +213,20 @@ public class GuiHub extends GuiScreen {
 
     @Override
     protected void keyTyped(char typed, int key) throws IOException {
+        if (isCtrlKeyDown() && key == org.lwjgl.input.Keyboard.KEY_F) {
+            UI.find();
+            return;
+        }
+        if (isCtrlKeyDown() && key == org.lwjgl.input.Keyboard.KEY_A && UI.writing()) {
+            UI.markAll();
+            return;
+        }
         if (UI.key(typed, key, isKeyComboCtrlV(key) ? getClipboardString() : null)) {
             return;
         }
         if (MassiveOsFreakyAddons.openMenuKey != null && key == MassiveOsFreakyAddons.openMenuKey.getKeyCode()) {
             this.mc.displayGuiScreen(null); // the key that opens it closes it
-        } else {
+        } else if (isCtrlKeyDown() || !UI.typeToFind(typed, key)) {
             super.keyTyped(typed, key); // Esc
         }
     }

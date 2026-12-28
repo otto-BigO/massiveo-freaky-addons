@@ -11,7 +11,16 @@ import net.minecraftforge.fml.common.gameevent.InputEvent;
 public class KeyHandler {
 
     @SubscribeEvent
+    public void onMouseKey(InputEvent.MouseInputEvent event) {
+        handle();
+    }
+
+    @SubscribeEvent
     public void onKeyInput(InputEvent.KeyInputEvent event) {
+        handle();
+    }
+
+    private void handle() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.currentScreen != null) {
             // Forget the presses too, or they all go off when the screen closes.
@@ -31,6 +40,9 @@ public class KeyHandler {
         }
         if (MassiveOsFreakyAddons.aimAssistKey != null && MassiveOsFreakyAddons.aimAssistKey.isPressed()) {
             AimAssist.toggle();
+        }
+        if (MassiveOsFreakyAddons.autoArmourKey != null && MassiveOsFreakyAddons.autoArmourKey.isPressed()) {
+            AutoArmour.INSTANCE.press();
         }
         if (MassiveOsFreakyAddons.debugOverlayKey != null && MassiveOsFreakyAddons.debugOverlayKey.isPressed()) {
             if (MassiveOsFreakyAddons.config != null) {

@@ -44,7 +44,7 @@ public class CelleConfig {
     public boolean enabled = true;
     public int minHours = 1;
     public int maxHours = 10;
-    public int maxHudEntries = 10;
+    public int maxHudEntries = 6;
     public boolean notify = true;
     public int hudX = 10;
     public int hudY = 10;
@@ -355,6 +355,9 @@ public class CelleConfig {
     /** Cards in the corner of the screen when something happens. */
     public boolean toastsEnabled = true;
 
+    /** Gentagne beskeder i chatten samles paa en linje med et tal. */
+    public Boolean compactChatEnabled = Boolean.TRUE;
+
     /** A sound and a desktop note when a bot stops while the game is in the background. */
     public boolean botStopAlert = true;
 
@@ -380,12 +383,23 @@ public class CelleConfig {
     public boolean aimAssistIgnoreFriends = true;
     /** Click assist: clicks along with you while the crosshair is on them. */
     public boolean aimAssistClicks = false;
-    /** Clicks a second, yours and its own together. */
+    /** Clicks a second, yours and its own together. As many as you like. */
     public int aimAssistCps = 12;
     /** A short let-go of W after a hit, so the next hit has sprint knockback again. */
     public boolean aimAssistWTap = false;
     /** 1.8.9 block-hit: a short block with the sword after each hit that counts. */
     public boolean aimAssistBlockHit = false;
+    /** With block-hit: also block when somebody swings at you. */
+    public boolean aimAssistBlockWhenHit = true;
+
+    /** Auto Armour: how fast, see AutoArmour.SPEEDS, and in which order, see AutoArmour.ORDERS. */
+    public int autoArmourSpeed = 1, autoArmourOrder = 0;
+    /** One piece for each press, instead of all of it. */
+    public boolean autoArmourOnOne = false, autoArmourOffOne = false;
+    /** Off into the bag, even with room in the hotbar. */
+    public boolean autoArmourToBag = false;
+    /** Back to what was held, and a bubble when it is done. */
+    public boolean autoArmourBack = true, autoArmourTell = true;
     /** Locks on to somebody behind a wall too, not only who can be seen. */
     public boolean aimAssistThroughWalls = false;
     /** How who it is locked on to is shown: 0 not, 1 figure, 2 outline, 3 pulsing outline. */
@@ -424,6 +438,11 @@ public class CelleConfig {
     public boolean hubFocus = true;
     /** A bubble for a private message, which can be clicked to answer. */
     public boolean privateMessages = true;
+    /** Player heads, diamond blocks, enchanted armour and the list are drawn this many times as large on the ground. */
+    public boolean bigItemsEnabled = false, bigItemsHeads = true, bigItemsDiamond = true, bigItemsArmour = true;
+    /** See {@link BigList}. */
+    public List<String> bigItemsList = new ArrayList<String>();
+    public int bigItemsSize = 3;
     /** How big the window and its text are: 0 small, 1 normal, 2 large. */
     public int hubSize = 0;
     /** "da" or "en". */
@@ -569,6 +588,24 @@ public class CelleConfig {
 
     // Chest Organizer Addon
     public boolean chestOrganizerEnabled = true;
+    /** How a chest gets its icon: 0 shift + left click, 1 left click, 2 not at all. */
+    public int chestPick = 0;
+    /** Bots that were on stay on after a restart or a new server. */
+    public boolean keepBots = true;
+
+    /** Switches the bots off, unless they are to carry on. */
+    void stopBotsUnlessKept() {
+        if (keepBots) {
+            return;
+        }
+        autoMineEnabled = false;
+        farmBotEnabled = false;
+        autoFishEnabled = false;
+        autoCrateEnabled = false;
+        antiAfkEnabled = false;
+        celleBuyerEnabled = false;
+        save();
+    }
 
     // Player Logger Addon
     public boolean playerLoggerEnabled = true;
@@ -700,6 +737,7 @@ public class CelleConfig {
         blockEspEnabled = false;
         chestAlarmEnabled = false;
         itemPickupEnabled = Boolean.FALSE;
+        bigItemsEnabled = false;
         armorSkinsEnabled = false;
         armorHudEnabled = false;
         autoUpdateEnabled = true;
@@ -920,6 +958,7 @@ public class CelleConfig {
                 this.themeAccentColor = Style.preset(loaded.themeAccentColor);
                 this.riskSeen = loaded.riskSeen;
                 this.toastsEnabled = loaded.toastsEnabled;
+                this.compactChatEnabled = loaded.compactChatEnabled == null ? Boolean.TRUE : loaded.compactChatEnabled;
                 this.botStopAlert = loaded.botStopAlert;
                 this.botHudEnabled = loaded.botHudEnabled;
                 this.botHudX = loaded.botHudX;
@@ -935,9 +974,17 @@ public class CelleConfig {
                 this.aimAssistMobs = loaded.aimAssistMobs;
                 this.aimAssistIgnoreFriends = loaded.aimAssistIgnoreFriends;
                 this.aimAssistClicks = loaded.aimAssistClicks;
-                this.aimAssistCps = clamp(loaded.aimAssistCps == 0 ? 12 : loaded.aimAssistCps, 6, 16);
+                this.aimAssistCps = loaded.aimAssistCps <= 0 ? 12 : loaded.aimAssistCps;
                 this.aimAssistWTap = loaded.aimAssistWTap;
                 this.aimAssistBlockHit = loaded.aimAssistBlockHit;
+                this.aimAssistBlockWhenHit = loaded.aimAssistBlockWhenHit;
+                this.autoArmourSpeed = clamp(loaded.autoArmourSpeed, 0, 2);
+                this.autoArmourOrder = clamp(loaded.autoArmourOrder, 0, 2);
+                this.autoArmourOnOne = loaded.autoArmourOnOne;
+                this.autoArmourOffOne = loaded.autoArmourOffOne;
+                this.autoArmourToBag = loaded.autoArmourToBag;
+                this.autoArmourBack = loaded.autoArmourBack;
+                this.autoArmourTell = loaded.autoArmourTell;
                 this.aimAssistThroughWalls = loaded.aimAssistThroughWalls;
                 this.aimAssistMark = clamp(loaded.aimAssistMark, 0, 3);
                 this.aimAssistRing = loaded.aimAssistRing;
@@ -968,6 +1015,13 @@ public class CelleConfig {
                 this.hubShowActive = loaded.hubShowActive;
                 this.hubFocus = loaded.hubFocus;
                 this.privateMessages = loaded.privateMessages;
+                this.bigItemsEnabled = loaded.bigItemsEnabled;
+                this.bigItemsHeads = loaded.bigItemsHeads;
+                this.bigItemsDiamond = loaded.bigItemsDiamond;
+                this.bigItemsArmour = loaded.bigItemsArmour;
+                this.bigItemsList = loaded.bigItemsList != null ? loaded.bigItemsList : new ArrayList<String>();
+                this.bigItemsList.removeAll(java.util.Collections.singleton(null));
+                this.bigItemsSize = Math.max(BigItems.LEAST, Math.min(BigItems.MOST, loaded.bigItemsSize));
                 this.language = "en".equals(loaded.language) ? "en" : "da";
                 this.alertSound = loaded.alertSound != null && !loaded.alertSound.isEmpty() ? loaded.alertSound : "note.pling";
                 this.gridPeriodMs = loaded.gridPeriodMs;
@@ -1046,6 +1100,8 @@ public class CelleConfig {
                 this.nameEspScaleDivisor = Math.max(2, Math.min(40,
                         loaded.nameEspScaleDivisor <= 0 ? 8 : loaded.nameEspScaleDivisor));
                 this.chestOrganizerEnabled = loaded.chestOrganizerEnabled;
+                this.chestPick = Math.max(0, Math.min(2, loaded.chestPick));
+                this.keepBots = loaded.keepBots;
                 this.playerLoggerEnabled = loaded.playerLoggerEnabled;
                 this.farmBotEnabled = loaded.farmBotEnabled;
                 this.farmWheat = loaded.farmWheat != null ? loaded.farmWheat : Boolean.TRUE;

@@ -35,7 +35,10 @@ public class ArmorSkins {
             register(net.minecraft.init.Items.iron_leggings, "iron", 2, 4, "leggings");
             register(net.minecraft.init.Items.iron_boots, "iron", 2, 4, "boots");
 
-            register(net.minecraft.init.Items.golden_helmet, "diamond", 4, 4, "helmet");
+            net.minecraft.client.resources.model.ModelBakery.registerItemVariants(net.minecraft.init.Items.golden_helmet,
+                    net.minecraft.item.Item.itemRegistry.getNameForObject(net.minecraft.init.Items.golden_helmet),
+                    new net.minecraft.util.ResourceLocation("cellescanner", PACKS[0] + "_gold_helmet"),
+                    new net.minecraft.util.ResourceLocation("cellescanner", PACKS[1] + "_gold_helmet"));
         } catch (Throwable t) {
             System.err.println("[CelleScanner] Failed to register item variants: " + t);
         }
@@ -71,6 +74,12 @@ public class ArmorSkins {
 
             int found = 0;
             for (String pack : PACKS) {
+                String gold = "cellescanner:" + pack + "_gold_helmet";
+                IBakedModel divan = event.modelRegistry.getObject(new ModelResourceLocation(gold, "inventory"));
+                if (divan != null) {
+                    CustomArmorItemModel.MODELS.put(gold, divan);
+                    found++;
+                }
                 for (String material : materials) {
                     int minLevel = "iron".equals(material) ? 2 : 1;
                     int maxLevel = 4;

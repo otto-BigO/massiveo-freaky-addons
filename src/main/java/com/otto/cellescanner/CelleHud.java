@@ -51,6 +51,9 @@ public class CelleHud {
         }
 
         boolean editing = mc.currentScreen instanceof GuiCelleHudMover;
+        if (mc.gameSettings.showDebugInfo) {
+            return;
+        }
         if (!MassiveOsFreakyAddons.config.enabled && !editing) {
             return;
         }

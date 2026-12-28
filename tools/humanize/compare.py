@@ -53,6 +53,8 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("--reference", default=DEFAULT_REF)
     ap.add_argument("--strict", action="store_true", help="treat n/a as FAIL")
+    ap.add_argument("--from-tick", type=int)
+    ap.add_argument("--to-tick", type=int)
     args = ap.parse_args()
 
     with open(args.reference, encoding="utf-8") as f:
@@ -60,7 +62,7 @@ def main():
     ref_m = profile["metrics"]
     rules = profile["rules"]
 
-    rec = recording.parse(args.csv)
+    rec = recording.cut(recording.parse(args.csv), args.from_tick, args.to_tick)
     bot_m = recording.compute(rec)
 
     rows = []

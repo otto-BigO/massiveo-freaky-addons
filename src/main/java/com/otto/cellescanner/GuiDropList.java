@@ -19,7 +19,7 @@ import java.util.List;
  * are the usual suspects and whatever else is on the list, for setting it up
  * without having the things at hand.
  */
-public class GuiDropList extends GuiScreen {
+public class GuiDropList extends FitScreen {
 
     private static final int ID_BACK = 1;
     private static final int COLS = 9;
@@ -122,8 +122,8 @@ public class GuiDropList extends GuiScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+    void drawFitted(int mouseX, int mouseY, float partialTicks) {
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         Style.card(this.width, this.height);
 
@@ -151,7 +151,7 @@ public class GuiDropList extends GuiScreen {
             cell(DropList.stackOf(e), e, left() + i % COLS * CELL, listTop() + i / COLS * CELL, mouseX, mouseY, false);
         }
 
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        buttons(mouseX, mouseY, partialTicks);
         screenIntro.end();
         tooltip(mouseX, mouseY, bag);
     }

@@ -17,9 +17,9 @@ import java.util.Map;
  * Swaps worn armor textures based on protection enchantment level & item type:
  * - Golden Helmet (enchanted) -> Divan helmet on head.
  * - Iron P2 -> Mineral armor (helmet from the SkyBlock Mineral Helmet skull).
- * - Iron P3 -> Unstable Dragon armor (helmet from the Unstable Dragon Helmet skull).
+ * - Iron P3 -> Vanguard armor.
  * - Iron P4 -> Tank Wither armor.
- * - Diamond P1 -> Vanguard armor.
+ * - Diamond P1 -> Unstable Dragon armor (helmet from the Unstable Dragon Helmet skull).
  * - Diamond P2 -> Rampart armor.
  * - Diamond P3 -> Speed Wither armor.
  * - Diamond P4 -> Shadow Assassin armor.
@@ -97,7 +97,7 @@ public class CustomArmorLayer extends LayerBipedArmor {
      * mean going through every line of text on it, which for a crowd in armour
      * was done hundreds of times a frame.
      */
-    private static long[] read(ItemStack stack) {
+    static long[] read(ItemStack stack) {
         long now = System.currentTimeMillis();
         long[] known = READ.get(stack);
         if (known == null || now - known[0] > 1000) {

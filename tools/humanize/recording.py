@@ -60,6 +60,14 @@ def parse(path):
     return {"box": box, "ticks": ticks, "breaks": breaks}
 
 
+def cut(rec, lo=None, hi=None):
+    """Only the ticks from lo up to, not with, hi. For keeping a part back as a check."""
+    def inside(x):
+        return (lo is None or x["tick"] >= lo) and (hi is None or x["tick"] < hi)
+    return {"box": rec["box"], "ticks": [t for t in rec["ticks"] if inside(t)],
+            "breaks": [b for b in rec["breaks"] if inside(b)]}
+
+
 def wrap(deg):
     while deg > 180.0:
         deg -= 360.0

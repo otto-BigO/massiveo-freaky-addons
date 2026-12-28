@@ -8,8 +8,12 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S33PacketUpdateSign;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldServer;
@@ -23,6 +27,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -127,9 +132,12 @@ public class BotGameTest {
         scenarios.add(new TrenchAcross());
         scenarios.add(new Iron(false));
         scenarios.add(new Iron(true));
+        scenarios.add(new SignSpam());
+        scenarios.add(new CompactChat());
         if (!Edition.LITE) {
             scenarios.add(new SettingsScreens());
             scenarios.add(new MovedAbout());
+            scenarios.add(new ArmourItemsMessages());
             scenarios.add(new IconsAndPictures());
             scenarios.add(new FromAFriend());
             scenarios.add(new OwnSky());
@@ -143,6 +151,7 @@ public class BotGameTest {
             scenarios.add(new AimFirstClick());
             scenarios.add(new AimBlockHit());
             scenarios.add(new AimReach());
+            scenarios.add(new Armour());
             scenarios.add(new FlyingWalk());
             scenarios.add(new FlyingMine());
             scenarios.add(new FigureEsp());
@@ -165,6 +174,9 @@ public class BotGameTest {
             }
             scenarios.add(0, new LiteWindow());
         }
+        // Last: they leave more behind than the next course would clear away.
+        scenarios.add(new InRealMine(RealMine.C));
+        scenarios.add(new InRealMine(RealMine.B));
         // CELLE_GAMETEST_ONLY=mine runs just the courses with that in their name;
         // several can be given with commas between.
         String only = System.getenv("CELLE_GAMETEST_ONLY");
@@ -1204,6 +1216,82 @@ public class BotGameTest {
         }
     }
 
+    /** The server's own mines: from the rim down the ladder, mine, and out to the bin with a full bag. */
+    private static final class InRealMine extends HoleScenario {
+        private final RealMine mine;
+        private final int layer;
+        private int mined, full = -1;
+
+        InRealMine(RealMine mine) {
+            this.mine = mine;
+            this.layer = mine.top - 6;
+        }
+
+        String name() {
+            return "mine: the server's " + mine.key + " mine";
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine.build(ws);
+            mine.fill(ws, layer);
+            place(mp, 0, 90, 0, false);
+            mine.rim(mp);
+        }
+
+        void begin(Minecraft mc) {
+            mine.profile(MassiveOsFreakyAddons.config.activeMineProfile());
+            AutoMine.invalidatePlan();
+            MassiveOsFreakyAddons.config.autoMineEnabled = true;
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MineProfile p = MassiveOsFreakyAddons.config.activeMineProfile();
+            p.areaSet = p.shopSet = p.depositSet = p.noDeposit = false;
+            AutoMine.invalidatePlan();
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            watchHoles(mc);
+            if (ticks == 5) {
+                net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "mine-" + mine.key + ".png",
+                        mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            }
+            if (full < 0) {
+                mined = air(mc, mine.from.getX(), layer, mine.from.getZ(), mine.to.getX(), layer, mine.to.getZ());
+                if (mined >= 30) {
+                    if (mine.bin == null) {
+                        return done(mc, ticks, "");
+                    }
+                    full = ticks;
+                    final String who = mc.thePlayer.getName();
+                    final MinecraftServer server = mc.getIntegratedServer();
+                    server.addScheduledTask(new Runnable() {
+                        public void run() {
+                            EntityPlayerMP mp = server.getConfigurationManager().getPlayerByUsername(who);
+                            for (int i = 1; i < 36; i++) {
+                                mp.inventory.mainInventory[i] = new ItemStack(Blocks.cobblestone, 64);
+                            }
+                            mp.sendContainerToPlayer(mp.inventoryContainer);
+                        }
+                    });
+                }
+            } else if (eyeDist(mc, mine.bin) <= 4.5) {
+                return done(mc, ticks, String.format(", at the bin %.1fs later", (ticks - full) / 20.0));
+            }
+            return ticks < timeout() - 1 ? null : "FAIL  " + mined + " blocks mined" + (full < 0 ? "" : ", never got to the bin") + ". " + where(mc);
+        }
+
+        private String done(Minecraft mc, int ticks, String more) {
+            return (mc.thePlayer.getHealth() < 20 ? "FAIL  hurt. " : "PASS  ") + mine.columns() + " columns, 30 blocks mined by "
+                    + String.format("%.1fs", (full < 0 ? ticks : full) / 20.0) + more + ". " + where(mc);
+        }
+
+        int timeout() {
+            return 20 * 120;
+        }
+    }
+
     /**
      * Plain mining, nothing in the way: a whole layer and the start of the next.
      * This is the bot's day job, and the number every other change is held against.
@@ -1363,7 +1451,8 @@ public class BotGameTest {
         }
 
         int timeout() {
-            return 20 * 100;
+            // The human movement digs 55 blocks a minute where the ordinary does 74.
+            return 20 * (HumanModel.isHumanized() ? 150 : 100);
         }
     }
 
@@ -2339,7 +2428,16 @@ public class BotGameTest {
      * with an axe, which cannot block.
      */
     public static final class AimBlockHit extends Scenario {
-        private static final int HALF = 200;
+        private static final int HALF = 200, FIGHT = 600, AXE = 100;
+        // The one you fight clicks as well: a hit of theirs lands ten ticks after the last, and up to three later.
+        private final java.util.Random theirs = new java.util.Random(11);
+        private int myRest, cps;
+        private volatile int clicks, clicksBefore; // with the axe: forty a second, two in each tick
+        private volatile int taken, blocked;
+        private final java.util.Set<Integer> starts = new java.util.TreeSet<Integer>();
+        private volatile int hitAt;
+        private final java.util.Set<Integer> lengths = new java.util.TreeSet<Integer>();
+        private int quietBlocks, quietHits, fightHits;
         private net.minecraft.client.entity.EntityOtherPlayerMP them;
         private String saved;
         private Minecraft mc;
@@ -2352,14 +2450,14 @@ public class BotGameTest {
         }
 
         int timeout() {
-            return HALF * 2 + 100;
+            return HALF + FIGHT + AXE + 100;
         }
 
         void build(WorldServer ws, EntityPlayerMP mp) {
             fill(ws, -4, 60, -4, 15, 60, 14, stone());
             fill(ws, -4, 61, -4, 15, 66, 14, air());
             place(mp, 5.5, 61, 3.5, false);
-            mp.inventory.mainInventory[0] = new net.minecraft.item.ItemStack(net.minecraft.init.Items.iron_sword);
+            mp.inventory.mainInventory[0] = new net.minecraft.item.ItemStack(net.minecraft.init.Items.diamond_sword); // an iron one breaks after 250 clicks
             mp.inventory.mainInventory[1] = new net.minecraft.item.ItemStack(net.minecraft.init.Items.iron_axe);
         }
 
@@ -2368,6 +2466,8 @@ public class BotGameTest {
             CelleConfig c = MassiveOsFreakyAddons.config;
             saved = new com.google.gson.Gson().toJson(new Object[] {c.aimAssistEnabled, c.aimAssistClicks, c.aimAssistWTap,
                     c.aimAssistBlockHit, c.aimAssistWeaponOnly, c.aimAssistOnlyClicking, c.aimAssistIgnoreFriends});
+            cps = c.aimAssistCps;
+            c.aimAssistCps = 12;
             c.aimAssistEnabled = c.aimAssistClicks = c.aimAssistBlockHit = true;
             c.aimAssistWTap = c.aimAssistWeaponOnly = c.aimAssistOnlyClicking = c.aimAssistIgnoreFriends = false;
             mc.thePlayer.inventory.currentItem = 0;
@@ -2383,16 +2483,21 @@ public class BotGameTest {
                         public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
                                           io.netty.channel.ChannelPromise promise) throws Exception {
                             if (msg instanceof net.minecraft.network.play.client.C02PacketUseEntity) {
+                                clicks++;
                                 if (((net.minecraft.network.play.client.C02PacketUseEntity) msg).getAction()
                                         == net.minecraft.network.play.client.C02PacketUseEntity.Action.ATTACK && hurt <= 0) {
                                     hurt = 10;
                                     hits++;
+                                    hitAt = t;
                                     answer = true;
                                 }
                                 return; // the server has nobody by that number
                             }
                             if (msg instanceof net.minecraft.network.play.client.C08PacketPlayerBlockPlacement) {
                                 blocks++;
+                                if (t < HALF) {
+                                    starts.add(t - hitAt);
+                                }
                                 blocking = true;
                                 since = t;
                             } else if (msg instanceof net.minecraft.network.play.client.C07PacketPlayerDigging
@@ -2401,6 +2506,7 @@ public class BotGameTest {
                                 releases++;
                                 blocking = false;
                                 longest = Math.max(longest, t - since);
+                                lengths.add(t - since);
                             }
                             super.write(ctx, msg, promise);
                         }
@@ -2417,6 +2523,7 @@ public class BotGameTest {
             mc.thePlayer.inventory.currentItem = 0;
             CelleConfig c = MassiveOsFreakyAddons.config;
             boolean[] b = new com.google.gson.Gson().fromJson(saved, boolean[].class);
+            c.aimAssistCps = cps;
             c.aimAssistEnabled = b[0];
             c.aimAssistClicks = b[1];
             c.aimAssistWTap = b[2];
@@ -2431,6 +2538,16 @@ public class BotGameTest {
             if (e.phase == TickEvent.Phase.START && started && mc.thePlayer != null) {
                 mc.inGameHasFocus = true;
                 hurt--;
+                if (t >= HALF && t % 3 == 0) {
+                    them.rotationYawHead = them.prevRotationYawHead = 180f; // a server sends this
+                    them.swingItem();
+                }
+                if (t >= HALF && t < HALF + FIGHT && --myRest <= 0) {
+                    myRest = 10 + theirs.nextInt(4);
+                    taken++;
+                    blocked += blocking ? 1 : 0;
+                    mc.thePlayer.handleStatusUpdate((byte) 2);
+                }
                 if (answer) {
                     answer = false;
                     them.handleStatusUpdate((byte) 2);
@@ -2443,19 +2560,337 @@ public class BotGameTest {
         String tick(Minecraft mc, int ticks) {
             t++;
             if (t == HALF) {
-                mc.thePlayer.inventory.currentItem = 1;
+                quietBlocks = blocks;
+                quietHits = hits;
+            } else if (mc.thePlayer.inventory.currentItem == 0 && t >= HALF + FIGHT && !blocking) {
+                mc.thePlayer.inventory.currentItem = 1; // not mid-block: a change of item ends one unsaid
                 axeBlocks = blocks;
+                clicksBefore = clicks;
+                MassiveOsFreakyAddons.config.aimAssistCps = 40;
+                fightHits = hits - quietHits;
             }
-            if (t < HALF * 2) {
+            if (t < HALF + FIGHT + AXE) {
                 return null;
             }
-            int withSword = axeBlocks, withAxe = blocks - axeBlocks;
+            int onSwings = axeBlocks - quietBlocks, withAxe = blocks - axeBlocks, fast = clicks - clicksBefore;
             stuck = blocking || mc.thePlayer.isUsingItem() ? 1 : 0;
-            boolean ok = hits >= 32 && withSword >= 14 && withSword <= 20 && withAxe <= 1 && releases == blocks
-                    && longest <= 3 && stuck == 0;
-            return (ok ? "PASS" : "FAIL") + String.format("  %d hits counted in 20 s, %d blocks with the sword, %d with the axe, "
-                    + "%d let go, longest %d ticks, %s", hits, withSword, withAxe, releases, longest,
-                    stuck == 0 ? "not stuck" : "still blocking");
+            boolean ok = quietHits >= 17 && quietBlocks >= 12 && quietBlocks <= 20 && fightHits >= 48 && blocked * 100 >= taken * 20
+                    && starts.size() >= 2
+                    && withAxe <= 1 && releases == blocks && longest <= 2 && lengths.size() >= 2 && fast >= 180 && fast <= 215 && stuck == 0;
+            return (ok ? "PASS" : "FAIL") + String.format("  quiet: %d hits, %d blocks. swung at: %d hits, %d blocks. "
+                    + "%d of their %d hits met a block. axe: %d blocks, %d clicks in 5 s at 40. %d let go, starts %s, lengths %s ticks, %s", quietHits, quietBlocks,
+                    fightHits, onSwings, blocked, taken, withAxe, fast, releases, starts, lengths, stuck == 0 ? "not stuck" : "still blocking");
+        }
+    }
+
+    /**
+     * Auto Armour with a real server: on and off again many times with the pieces back where
+     * they were, a full hotbar, a full bag, a chest under the crosshair, and a server that
+     * puts it back, as FreakyVille has done.
+     */
+    public static final class Armour extends Scenario {
+        private static final int CYCLES = 12; // four at each speed
+        private final long[] took = new long[6];
+        private int startedAt;
+        private String saved;
+        private Minecraft mc;
+        private int stage = -1, since, cycle, sent, piece;
+        private final StringBuilder wrong = new StringBuilder();
+        private final java.util.Set<Integer> gaps = new java.util.TreeSet<Integer>(), clickGaps = new java.util.TreeSet<Integer>();
+        private volatile int now, uses, clicks, lastUse, lastClick, opened;
+        private volatile boolean refuse;
+
+        String name() {
+            return "full: auto armour";
+        }
+
+        int timeout() {
+            return 4000;
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        private EntityPlayerMP server() {
+            return mc.getIntegratedServer().getConfigurationManager().playerEntityList.get(0);
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            ws.setBlockState(new BlockPos(5, 62, 5), Blocks.chest.getDefaultState(), 2);
+            place(mp, 5.5, 61, 3.5, false);
+            pack(mp, false, false);
+        }
+
+        /** Sword first, the armour in 3 to 6, and the rest as asked. */
+        private static void pack(EntityPlayerMP mp, boolean fullBar, boolean fullBag) {
+            mp.inventory.clear();
+            mp.inventory.mainInventory[0] = new ItemStack(Items.diamond_sword);
+            mp.inventory.mainInventory[2] = new ItemStack(Items.iron_chestplate); // the worse of two
+            mp.inventory.mainInventory[3] = new ItemStack(Items.diamond_helmet);
+            mp.inventory.mainInventory[4] = new ItemStack(Items.diamond_chestplate);
+            mp.inventory.mainInventory[5] = new ItemStack(Items.diamond_leggings);
+            mp.inventory.mainInventory[6] = new ItemStack(Items.diamond_boots);
+            if (fullBar || fullBag) {
+                wear(mp);
+                for (int i = 1; i < (fullBag ? 35 : 9); i++) {
+                    mp.inventory.mainInventory[i] = new ItemStack(Blocks.cobblestone, 64);
+                }
+            }
+            mp.sendContainerToPlayer(mp.inventoryContainer);
+        }
+
+        private static void wear(EntityPlayerMP mp) {
+            for (int t = 0; t < 4; t++) {
+                mp.inventory.armorInventory[t] = mp.inventory.mainInventory[6 - t];
+                mp.inventory.mainInventory[6 - t] = null;
+            }
+        }
+
+        private void onServer(final Runnable r) {
+            mc.getIntegratedServer().addScheduledTask(r);
+        }
+
+        void begin(Minecraft mc) {
+            this.mc = mc;
+            mc.thePlayer.rotationYaw = 0f;
+            mc.thePlayer.rotationPitch = -80f;
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            saved = new com.google.gson.Gson().toJson(new int[] {c.autoArmourSpeed, c.autoArmourOrder, c.autoArmourOnOne ? 1 : 0,
+                    c.autoArmourOffOne ? 1 : 0, c.autoArmourToBag ? 1 : 0, c.autoArmourBack ? 1 : 0, c.autoArmourTell ? 1 : 0});
+            set(0, 0, false, false, false);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().addBefore("packet_handler", "armour",
+                    new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                        @Override
+                        public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
+                                          io.netty.channel.ChannelPromise promise) throws Exception {
+                            if (msg instanceof net.minecraft.network.play.client.C08PacketPlayerBlockPlacement) {
+                                if (uses++ % 4 != 0 && stage <= 1) {
+                                    gaps.add(now - lastUse);
+                                }
+                                lastUse = now;
+                            } else if (msg instanceof net.minecraft.network.play.client.C0EPacketClickWindow) {
+                                if (now - lastClick < 25) {
+                                    clickGaps.add(now - lastClick);
+                                }
+                                clicks++;
+                                lastClick = now;
+                            } else if (msg instanceof net.minecraft.network.play.client.C16PacketClientStatus) {
+                                opened++;
+                            }
+                            super.write(ctx, msg, promise);
+                        }
+                    });
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            mc.getNetHandler().getNetworkManager().channel().pipeline().remove("armour");
+            int[] v = new com.google.gson.Gson().fromJson(saved, int[].class);
+            set(v[0], v[1], v[2] == 1, v[3] == 1, v[4] == 1);
+            MassiveOsFreakyAddons.config.autoArmourBack = v[5] == 1;
+            MassiveOsFreakyAddons.config.autoArmourTell = v[6] == 1;
+            if (mc.currentScreen != null) {
+                mc.displayGuiScreen(null);
+            }
+        }
+
+        private static void set(int speed, int order, boolean onOne, boolean offOne, boolean bag) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.autoArmourSpeed = speed;
+            c.autoArmourOrder = order;
+            c.autoArmourOnOne = onOne;
+            c.autoArmourOffOne = offOne;
+            c.autoArmourToBag = bag;
+            c.autoArmourBack = c.autoArmourTell = true;
+        }
+
+        private void press() {
+            startedAt = now;
+            AutoArmour.INSTANCE.press();
+        }
+
+        private void expect(String what, boolean ok) {
+            if (!ok) {
+                wrong.append(' ').append(what).append(';');
+            }
+        }
+
+        private static int worn(net.minecraft.entity.player.EntityPlayer p) {
+            int n = 0;
+            for (ItemStack s : p.inventory.armorInventory) {
+                n += s == null ? 0 : 1;
+            }
+            return n;
+        }
+
+        private static int armourIn(net.minecraft.entity.player.EntityPlayer p, int from, int to) {
+            int n = 0;
+            for (int i = from; i < to; i++) {
+                ItemStack s = p.inventory.mainInventory[i];
+                n += s != null && s.getItem() instanceof net.minecraft.item.ItemArmor ? 1 : 0;
+            }
+            return n;
+        }
+
+        private boolean both(int worn, int bar, int bag) {
+            return worn(server()) == worn && worn(mc.thePlayer) == worn && armourIn(server(), 0, 9) == bar
+                    && armourIn(mc.thePlayer, 0, 9) == bar && armourIn(server(), 9, 36) == bag;
+        }
+
+        private void go(int next) {
+            stage = next;
+            since = 0;
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            now = ticks;
+            since++;
+            mc.inGameHasFocus = mc.currentScreen == null;
+            if (ticks < 20 || AutoArmour.INSTANCE.busy() || since < 8) {
+                if (refuse && stage == 7) {
+                    onServer(new Runnable() {
+                        public void run() {
+                            EntityPlayerMP mp = server();
+                            for (int t = 0; t < 4; t++) {
+                                if (mp.inventory.armorInventory[t] != null) {
+                                    mp.inventory.mainInventory[6 - t] = mp.inventory.armorInventory[t];
+                                    mp.inventory.armorInventory[t] = null;
+                                    mp.sendContainerToPlayer(mp.inventoryContainer);
+                                }
+                            }
+                        }
+                    });
+                }
+                return null;
+            }
+            switch (stage) {
+                case -1:
+                    expect("start " + worn(server()), both(0, 5, 0));
+                    press();
+                    go(0);
+                    return null;
+                case 0: // on
+                    took[cycle / 4] += lastUse - startedAt;
+                    expect("on " + cycle + " worn " + worn(server()) + "/" + worn(mc.thePlayer), both(4, 1, 0));
+                    expect("best chest", server().inventory.armorInventory[2] != null
+                            && server().inventory.armorInventory[2].getItem() == Items.diamond_chestplate);
+                    expect("hand back", server().inventory.currentItem == 0 && mc.thePlayer.inventory.currentItem == 0);
+                    expect("screen", mc.currentScreen == null && opened == cycle);
+                    press();
+                    go(1);
+                    return null;
+                case 1: // off
+                    took[3 + cycle / 4] += lastClick - startedAt;
+                    expect("off " + cycle + " worn " + worn(server()) + "/" + worn(mc.thePlayer), both(0, 5, 0));
+                    expect("places", server().inventory.mainInventory[3] != null
+                            && server().inventory.mainInventory[3].getItem() == Items.diamond_helmet
+                            && server().inventory.mainInventory[6] != null
+                            && server().inventory.mainInventory[6].getItem() == Items.diamond_boots);
+                    expect("closed", mc.currentScreen == null);
+                    if (++cycle < CYCLES) {
+                        set(cycle / 4, 0, false, false, false);
+                        press();
+                        go(0);
+                        return null;
+                    }
+                    expect("packets " + uses + "/" + clicks, uses == CYCLES * 4 && clicks == CYCLES * 4);
+                    onServer(new Runnable() {
+                        public void run() {
+                            pack(server(), true, false);
+                        }
+                    });
+                    go(2);
+                    return null;
+                case 2:
+                    AutoArmour.INSTANCE.press();
+                    go(3);
+                    return null;
+                case 3:
+                    expect("full hotbar " + worn(server()) + " " + armourIn(server(), 9, 36), both(0, 0, 4));
+                    onServer(new Runnable() {
+                        public void run() {
+                            pack(server(), false, true);
+                        }
+                    });
+                    go(4);
+                    return null;
+                case 4: // one free place in the whole bag
+                    AutoArmour.INSTANCE.press();
+                    go(5);
+                    return null;
+                case 5:
+                    expect("full bag " + worn(server()) + " " + armourIn(server(), 9, 36), both(3, 0, 1) && mc.currentScreen == null);
+                    onServer(new Runnable() {
+                        public void run() {
+                            pack(server(), false, false);
+                        }
+                    });
+                    refuse = true;
+                    go(6);
+                    return null;
+                case 6:
+                    sent = uses;
+                    AutoArmour.INSTANCE.press();
+                    go(7);
+                    return null;
+                case 7:
+                    expect("refused, uses " + (uses - sent), uses - sent >= 1 && uses - sent <= 4 && both(0, 5, 0));
+                    refuse = false;
+                    set(1, 1, true, true, false);
+                    press(); // now one piece a press, the helmet first
+                    piece = 1;
+                    go(20);
+                    return null;
+                case 20:
+                    expect("one on " + piece + " worn " + worn(server()) + " bar " + armourIn(server(), 0, 9) + " bag " + armourIn(server(), 9, 36) + " hand " + server().inventory.currentItem + "/" + mc.thePlayer.inventory.currentItem, both(piece, 5 - piece, 0)
+                            && server().inventory.armorInventory[4 - piece] != null && server().inventory.currentItem == 0);
+                    press();
+                    piece++;
+                    go(piece <= 4 ? 20 : 21);
+                    return null;
+                case 21:
+                    expect("one off " + (piece - 4) + " worn " + worn(server()), both(8 - piece, piece - 3, 0)
+                            && server().inventory.armorInventory[8 - piece] == null && mc.currentScreen == null);
+                    if (++piece <= 8) {
+                        press();
+                        go(21);
+                        return null;
+                    }
+                    set(2, 2, false, false, true);
+                    press();
+                    go(22);
+                    return null;
+                case 22:
+                    expect("on again", both(4, 1, 0));
+                    press();
+                    go(23);
+                    return null;
+                case 23:
+                    expect("into the bag " + armourIn(server(), 9, 36), both(0, 1, 4));
+                    onServer(new Runnable() {
+                        public void run() {
+                            pack(server(), false, false);
+                        }
+                    });
+                    mc.thePlayer.rotationPitch = 0f; // at the chest
+                    sent = uses;
+                    go(8);
+                    return null;
+                case 8:
+                    AutoArmour.INSTANCE.press();
+                    go(9);
+                    return null;
+                default:
+                    expect("chest, uses " + (uses - sent) + " screen " + mc.currentScreen, uses == sent && mc.currentScreen == null && both(0, 5, 0));
+                    expect("no spread", gaps.size() >= 4 && clickGaps.size() >= 4);
+                    expect("too quick", !clickGaps.contains(1) && !gaps.contains(1) && !gaps.contains(2));
+                    return (wrong.length() == 0 ? "PASS" : "FAIL") + "  " + cycle + " times on and off, ticks between pieces on "
+                            + gaps + ", off " + clickGaps + String.format(". seconds on %.2f %.2f %.2f, off %.2f %.2f %.2f (calm, normal, fast)",
+                            took[0] / 80.0, took[1] / 80.0, took[2] / 80.0, took[3] / 80.0, took[4] / 80.0, took[5] / 80.0) + wrong;
+            }
         }
     }
 
@@ -2689,6 +3124,12 @@ public class BotGameTest {
             } else if (ticks < 180 + ROUND * PINGS.length) {
                 round = (ticks - 180) / ROUND;
                 ping = PINGS[round];
+                try { // the tab list says so too, as on a server
+                    field(net.minecraft.client.network.NetworkPlayerInfo.class, "responseTime")
+                            .setInt(mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID()), ping);
+                } catch (Exception e) {
+                    return "FAIL  " + e;
+                }
                 stand(mc.thePlayer.posZ + 2.5);
             } else if (!opened && ticks < 260 + ROUND * PINGS.length) {
                 stand(mc.thePlayer.posZ + 2.5);
@@ -2708,7 +3149,7 @@ public class BotGameTest {
                 boolean tapped = true;
                 for (int i = 0; i < PINGS.length; i++) {
                     taps += " " + PINGS[i] + "ms " + sprints[i] + "/" + strong[i];
-                    tapped &= strong[i] >= 10 && sprints[i] >= strong[i] * 0.85;
+                    tapped &= strong[i] >= 10 && sprints[i] >= strong[i] * 0.75; // a hand misses one now and then, on purpose
                 }
                 boolean ok = locked > 30 && far == 0 && wall == 0 && near >= 20 && near <= 40 && strayed == 0
                         && uses.get() == hits && tapped && opened && stuck == 0;
@@ -4962,6 +5403,319 @@ public class BotGameTest {
         }
     }
 
+    /** The armour's own icons, heads and diamond blocks drawn large, and a message answered from its bubble. */
+    private static final class ArmourItemsMessages extends Scenario {
+        private boolean skins, big, toasts, messages;
+        private int size;
+        private String pack, wrong;
+        private volatile String answered;
+        private final Object ear = new Object() {
+            @SubscribeEvent
+            public void heard(net.minecraftforge.client.event.ClientChatReceivedEvent e) {
+                if (e.message.getUnformattedText().contains("private message to yourself")) {
+                    answered = e.message.getUnformattedText();
+                }
+            }
+        };
+
+        String name() {
+            return "full: armour, big items, messages";
+        }
+
+        boolean opensScreens() {
+            return true;
+        }
+
+        private static ItemStack armour(net.minecraft.item.Item item, int protection) {
+            ItemStack s = new ItemStack(item);
+            if (protection > 0) {
+                s.addEnchantment(net.minecraft.enchantment.Enchantment.protection, protection);
+            }
+            return s;
+        }
+
+        /** Twenty eight pieces: the last one has to lie on the hotbar. */
+        private static int slot(int i) {
+            return i > 35 ? 4 : i;
+        }
+
+        private java.util.List<String> list;
+
+        private static ItemStack sword(int sharp, int fire, String name) {
+            ItemStack s = new ItemStack(Items.diamond_sword);
+            s.addEnchantment(net.minecraft.enchantment.Enchantment.sharpness, sharp);
+            if (fire > 0) {
+                s.addEnchantment(net.minecraft.enchantment.Enchantment.fireAspect, fire);
+            }
+            if (name != null) {
+                s.setStackDisplayName("\u00a7c" + name);
+            }
+            return s;
+        }
+
+        /** The list itself, without a window. */
+        private void lists() {
+            ItemStack good = sword(5, 2, "Dragen"), poor = sword(1, 0, null), plain = new ItemStack(Items.diamond_sword);
+            String e = BigList.exact(good);
+            need("minecraft:diamond_sword|fire_aspect=2,sharpness=5|Dragen".equals(e), "the sword is written as " + e);
+            need(BigList.matches(e, good) && !BigList.matches(e, poor) && !BigList.matches(e, plain)
+                    && !BigList.matches(e, sword(5, 2, null)), "the wrong swords are on the list");
+            need(ItemStack.areItemStackTagsEqual(BigList.stackOf(e), BigList.stackOf(BigList.exact(BigList.stackOf(e)))), "an entry does not survive");
+            need(BigList.matches("minecraft:diamond_sword|sharpness=5", good) && !BigList.matches("minecraft:diamond_sword|sharpness=5", poor), "typed sword");
+            ItemStack lore = new ItemStack(Items.iron_sword);
+            net.minecraft.nbt.NBTTagCompound d = new net.minecraft.nbt.NBTTagCompound();
+            net.minecraft.nbt.NBTTagList l = new net.minecraft.nbt.NBTTagList();
+            l.appendTag(new net.minecraft.nbt.NBTTagString("\u00a77Sharpness IV, K\u00f8bt af: Muni_Jr"));
+            d.setTag("Lore", l);
+            lore.setTagInfo("display", d);
+            need("minecraft:iron_sword|sharpness=4".equals(BigList.exact(lore)), "lore is read as " + BigList.exact(lore));
+            String any = "minecraft:diamond_sword|any=1";
+            need(BigList.matches(any, poor) && BigList.matches(any, good) && !BigList.matches(any, plain)
+                    && BigList.stackOf(any).isItemEnchanted(), "any enchantment");
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            boolean on = c.bigItemsEnabled;
+            c.bigItemsEnabled = true;
+            need(BigItems.big(armour(Items.diamond_chestplate, 1)) && !BigItems.big(armour(Items.diamond_chestplate, 0)) && !BigItems.big(good), "which are large");
+            c.bigItemsList.add(e);
+            need(BigItems.big(good) && !BigItems.big(poor), "the list makes the wrong ones large");
+            c.bigItemsList.clear();
+            c.bigItemsEnabled = on;
+        }
+
+        private static Object of(Object g, String name, Object... with) throws Exception {
+            for (java.lang.reflect.Method m : GuiBigItems.class.getDeclaredMethods()) {
+                if (m.getName().equals(name) && m.getParameterTypes().length == with.length) {
+                    m.setAccessible(true);
+                    return m.invoke(g, with);
+                }
+            }
+            throw new NoSuchMethodException(name);
+        }
+
+        private static void click(Minecraft mc, int x, int y) throws Exception {
+            of(mc.currentScreen, "mouseClicked", x, y, 0);
+        }
+
+        private static void cell(Minecraft mc, int i) throws Exception {
+            Object g = mc.currentScreen;
+            click(mc, (Integer) of(g, "left") + i % 9 * 20 + 10, (Integer) of(g, "gridTop") + i / 9 * 20 + 10);
+        }
+
+        /** The two buttons below: 0 the left, 1 the right. */
+        private static void press(Minecraft mc, int which) throws Exception {
+            Object g = mc.currentScreen;
+            click(mc, (Integer) of(g, "side") + 10 + which * 70, (Integer) of(g, "bottom") - 9);
+        }
+
+        private static void line(Minecraft mc, int i, boolean setting) throws Exception {
+            Object g = mc.currentScreen;
+            click(mc, (Integer) of(g, "side") + 122, (Integer) of(g, "sideTop") + (setting ? 20 : 0) + i * 15 + 7);
+        }
+
+        private static void type(Minecraft mc, String s) throws Exception {
+            for (char ch : s.toCharArray()) {
+                of(mc.currentScreen, "keyTyped", ch, 0);
+            }
+        }
+
+        private static int count(Minecraft mc, String list) throws Exception {
+            java.lang.reflect.Field f = GuiBigItems.class.getDeclaredField(list);
+            f.setAccessible(true);
+            return ((java.util.List<?>) f.get(mc.currentScreen)).size();
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            mine(ws, 60);
+            place(mp, 45.5, 61, -695.5, false);
+            net.minecraft.item.Item[] iron = {Items.iron_helmet, Items.iron_chestplate, Items.iron_leggings, Items.iron_boots};
+            net.minecraft.item.Item[] diamond = {Items.diamond_helmet, Items.diamond_chestplate, Items.diamond_leggings, Items.diamond_boots};
+            for (int i = 0; i < 4; i++) {
+                for (int p = 2; p <= 4; p++) {
+                    mp.inventory.mainInventory[slot(9 + (p - 2) + i * 7)] = armour(iron[i], p);
+                }
+                for (int p = 1; p <= 4; p++) {
+                    mp.inventory.mainInventory[slot(12 + (p - 1) + i * 7)] = armour(diamond[i], p);
+                }
+                mp.inventory.armorInventory[3 - i] = armour(diamond[i], 4);
+            }
+            mp.inventory.armorInventory[3] = armour(Items.golden_helmet, 4);
+            mp.inventory.mainInventory[1] = armour(Items.golden_helmet, 4);
+            mp.inventory.mainInventory[2] = armour(Items.golden_helmet, 0);
+            mp.inventory.mainInventory[3] = armour(Items.iron_chestplate, 0);
+            mp.inventory.mainInventory[5] = sword(5, 2, "Dragen");
+            mp.sendContainerToPlayer(mp.inventoryContainer);
+            ItemStack[] drops = {new ItemStack(Items.skull, 1, 3), new ItemStack(Blocks.diamond_block, 12),
+                    new ItemStack(Items.skull, 1, 0), new ItemStack(Blocks.emerald_block), new ItemStack(Items.iron_ingot),
+                    armour(Items.golden_helmet, 4), armour(Items.diamond_chestplate, 3), armour(Items.diamond_chestplate, 0),
+                    sword(5, 2, "Dragen"), sword(1, 0, null)};
+            for (int i = 0; i < drops.length; i++) {
+                net.minecraft.entity.item.EntityItem e = new net.minecraft.entity.item.EntityItem(ws, 49.5 - i % 5 * 2, 61.1, i < 5 ? -690.5 : -687.5, drops[i]);
+                e.motionX = e.motionY = e.motionZ = 0;
+                e.setInfinitePickupDelay();
+                ws.spawnEntityInWorld(e);
+            }
+        }
+
+        void begin(Minecraft mc) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            skins = c.armorSkinsEnabled;
+            pack = c.armorSkinPack;
+            big = c.bigItemsEnabled;
+            size = c.bigItemsSize;
+            toasts = c.toastsEnabled;
+            messages = c.privateMessages;
+            c.armorSkinsEnabled = c.toastsEnabled = c.privateMessages = true;
+            c.bigItemsEnabled = false;
+            list = c.bigItemsList;
+            c.bigItemsList = new java.util.ArrayList<String>();
+            c.bigItemsSize = 3;
+            MinecraftForge.EVENT_BUS.register(ear);
+        }
+
+        void end(Minecraft mc) {
+            super.end(mc);
+            MinecraftForge.EVENT_BUS.unregister(ear);
+            mc.displayGuiScreen(null);
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            c.armorSkinsEnabled = skins;
+            c.armorSkinPack = pack;
+            c.bigItemsEnabled = big;
+            c.bigItemsList = list;
+            c.bigItemsSize = size;
+            c.toastsEnabled = toasts;
+            c.privateMessages = messages;
+        }
+
+        int timeout() {
+            return 600;
+        }
+
+        private void need(boolean ok, String what) {
+            if (!ok && wrong == null) {
+                wrong = what;
+            }
+        }
+
+        private static void shot(Minecraft mc, String name) {
+            net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "ting-" + name + ".png",
+                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        }
+
+        private void icons(Minecraft mc, String of) {
+            MassiveOsFreakyAddons.config.armorSkinPack = of;
+            java.util.Set<String> seen = new java.util.HashSet<String>();
+            for (ItemStack s : mc.thePlayer.inventory.mainInventory) {
+                if (s == null || !(s.getItem() instanceof net.minecraft.item.ItemArmor)) {
+                    continue;
+                }
+                String sprite = mc.getRenderItem().getItemModelMesher().getItemModel(s).getParticleTexture().getIconName();
+                boolean own = sprite.startsWith("cellescanner:items/" + of);
+                need(own == s.isItemEnchanted(), s.getDisplayName() + " is drawn with " + sprite);
+                if (own) {
+                    seen.add(sprite);
+                }
+            }
+            need(seen.size() == 29, of + ": " + seen.size() + " different icons, not 29");
+        }
+
+        String tick(Minecraft mc, int t) {
+            CelleConfig c = MassiveOsFreakyAddons.config;
+            String me = mc.thePlayer.getName();
+            if (t < 210) {
+                mc.thePlayer.rotationYaw = 0f;
+                mc.thePlayer.rotationPitch = 22f;
+            }
+            if (t == 20) {
+                need(CustomArmorItemModel.MODELS.size() == 58, CustomArmorItemModel.MODELS.size() + " icons loaded, not 58");
+                lists();
+                need(CustomArmorItemModel.MODELS.get("cellescanner:mesterholm_gold_helmet").isGui3d()
+                        && CustomArmorItemModel.MODELS.get("cellescanner:hypixel_diamond_p4_helmet").isGui3d(), "the helmets are flat");
+                icons(mc, "hypixel");
+                icons(mc, "mesterholm");
+                shot(mc, "1-smaa");
+                c.bigItemsEnabled = true;
+            } else if (t == 24) {
+                mc.displayGuiScreen(new GuiBigItems());
+            } else if (t == 30) {
+                try {
+                    int items = count(mc, "all");
+                    System.out.println("[Big Items] " + items + " items");
+                    need(items > 500, "only " + items + " items in the window");
+                    type(mc, "diamond sword");
+                    need(count(mc, "found") == 10, "a search for diamond sword finds " + count(mc, "found"));
+                    cell(mc, 0); // the one in the bag, as it is
+                    press(mc, 0);
+                    String own = BigList.exact(mc.thePlayer.inventory.mainInventory[5]);
+                    need(c.bigItemsList.toString().equals("[" + own + "]"), "from the bag: " + c.bigItemsList);
+                    cell(mc, 9); // a plain one, which is to have Sharpness 5
+                    line(mc, 1, true);
+                    for (int i = 0; i < 4; i++) {
+                        line(mc, 1, true);
+                    }
+                    press(mc, 0);
+                    need(c.bigItemsList.toString().equals("[" + own + ", minecraft:diamond_sword|sharpness=5]"), "with a level: " + c.bigItemsList);
+                    line(mc, 0, false); // the first of the list, and away with it
+                    press(mc, 1);
+                    need(c.bigItemsList.toString().equals("[minecraft:diamond_sword|sharpness=5]"), "after removing: " + c.bigItemsList);
+                    need(BigItems.big(sword(5, 2, "Dragen")) && !BigItems.big(sword(1, 0, null)), "Sharpness 5 makes the wrong ones large");
+                } catch (Exception e) {
+                    need(false, "using the window: " + (e.getCause() == null ? e : e.getCause()));
+                }
+            } else if (t == 44) {
+                shot(mc, "2a-soeg");
+                try {
+                    line(mc, 0, false);
+                } catch (Exception e) {
+                    need(false, "opening one from the list: " + e.getCause());
+                }
+            } else if (t == 58) {
+                shot(mc, "2b-egenskaber");
+                mc.displayGuiScreen(new GuiBigItems());
+            } else if (t == 72) {
+                shot(mc, "2c-alle");
+                mc.displayGuiScreen(null);
+            } else if (t == 85) {
+                shot(mc, "2-store");
+                mc.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(mc.thePlayer));
+            } else if (t == 115) {
+                shot(mc, "3-mesterholm");
+                c.armorSkinPack = "hypixel";
+            } else if (t == 145) {
+                shot(mc, "4-hypixel");
+                mc.displayGuiScreen(null);
+                MinecraftForge.EVENT_BUS.post(new net.minecraftforge.client.event.ClientChatReceivedEvent((byte) 0,
+                        new ChatComponentText("[[C] " + me + " -> mig]: hej, vil du bytte en diamantblok?")));
+            } else if (t == 170) {
+                shot(mc, "5-boble");
+                mc.displayGuiScreen(new net.minecraft.client.gui.GuiChat());
+            } else if (t == 176) {
+                net.minecraft.client.gui.ScaledResolution r = new net.minecraft.client.gui.ScaledResolution(mc);
+                for (int y = 0; y < r.getScaledHeight() && !(mc.currentScreen instanceof GuiReply); y += 4) {
+                    for (int x = 0; x < r.getScaledWidth() && !(mc.currentScreen instanceof GuiReply); x += 8) {
+                        Toasts.UP.click(x, y, System.currentTimeMillis());
+                    }
+                }
+                need(mc.currentScreen instanceof GuiReply, "a click on the bubble opens nothing");
+            } else if (t == 180 && mc.currentScreen instanceof GuiReply) {
+                try {
+                    java.lang.reflect.Method key = GuiReply.class.getDeclaredMethod("keyTyped", char.class, int.class);
+                    key.setAccessible(true);
+                    for (char ch : "ja tak".toCharArray()) {
+                        key.invoke(mc.currentScreen, ch, 0);
+                    }
+                    shot(mc, "6-svar");
+                    key.invoke(mc.currentScreen, '\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+                } catch (Exception e) {
+                    need(false, "typing an answer: " + e);
+                }
+            } else if (t == 205) {
+                need(answered != null, "the server never got the answer");
+                return wrong == null ? "PASS  58 icons, 6 pictures in run/screenshots" : "FAIL  " + wrong;
+            }
+            return null;
+        }
+    }
+
     /** An icon drawn with the mouse and a photo from a file, in the menu, and then away again. */
     private static final class IconsAndPictures extends Scenario {
         private String was, made, wrong;
@@ -5529,6 +6283,132 @@ public class BotGameTest {
 
         int timeout() {
             return 20 * (wide ? 260 : 130);
+        }
+    }
+
+    private static final class SignSpam extends Scenario {
+        String name() {
+            return "chat: sign spam hidden";
+        }
+
+        int timeout() {
+            return 100;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            place(mp, 5.5, 61, 3.5, false);
+        }
+
+        void begin(final Minecraft mc) {
+            mc.ingameGUI.getChatGUI().clearChatMessages();
+            mc.getIntegratedServer().addScheduledTask(new Runnable() {
+                public void run() {
+                    MinecraftServer server = mc.getIntegratedServer();
+                    EntityPlayerMP mp = server.getConfigurationManager().getPlayerByUsername(mc.thePlayer.getName());
+                    WorldServer ws = server.worldServerForDimension(0);
+                    IChatComponent[] lines = new IChatComponent[] {new ChatComponentText(""),
+                            new ChatComponentText(""), new ChatComponentText(""), new ChatComponentText("")};
+                    BlockPos pos = new BlockPos((int) Math.floor(mp.posX), (int) Math.floor(mp.posY) + 3,
+                            (int) Math.floor(mp.posZ));
+                    mp.playerNetServerHandler.sendPacket(new S33PacketUpdateSign(ws, pos, lines));
+                    mp.playerNetServerHandler.sendPacket(new S02PacketChat(
+                            new ChatComponentText("chatclean probe ok"), (byte) 1));
+                }
+            });
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            if (ticks < 20) {
+                return null;
+            }
+            try {
+                if (mc.ingameGUI.getChatGUI().getClass() == net.minecraft.client.gui.GuiNewChat.class) {
+                    return "FAIL  ChatClean did not replace the chat gui";
+                }
+                Field f = net.minecraft.client.gui.GuiNewChat.class.getDeclaredField("chatLines");
+                f.setAccessible(true);
+                List<?> lines = (List<?>) f.get(mc.ingameGUI.getChatGUI());
+                boolean bad = false, probe = false;
+                for (Object o : lines) {
+                    String text = ((net.minecraft.client.gui.ChatLine) o).getChatComponent().getUnformattedText();
+                    if (text.contains("Unable to locate sign at ")) {
+                        bad = true;
+                    }
+                    if (text.equals("chatclean probe ok")) {
+                        probe = true;
+                    }
+                }
+                if (bad) {
+                    return "FAIL  sign error still in chat";
+                }
+                if (!probe) {
+                    return "FAIL  normal chat did not arrive";
+                }
+                return "PASS  sign spam hidden, normal chat shown";
+            } catch (Exception e) {
+                return "FAIL  " + e;
+            }
+        }
+    }
+
+    private static final class CompactChat extends Scenario {
+        String name() {
+            return "chat: compact repeats";
+        }
+
+        int timeout() {
+            return 100;
+        }
+
+        void build(WorldServer ws, EntityPlayerMP mp) {
+            fill(ws, -4, 60, -4, 15, 60, 14, stone());
+            fill(ws, -4, 61, -4, 15, 66, 14, air());
+            place(mp, 5.5, 61, 3.5, false);
+        }
+
+        void begin(final Minecraft mc) {
+            MassiveOsFreakyAddons.config.compactChatEnabled = Boolean.TRUE;
+            mc.ingameGUI.getChatGUI().clearChatMessages();
+            mc.getIntegratedServer().addScheduledTask(new Runnable() {
+                public void run() {
+                    MinecraftServer server = mc.getIntegratedServer();
+                    EntityPlayerMP mp = server.getConfigurationManager().getPlayerByUsername(mc.thePlayer.getName());
+                    mp.playerNetServerHandler.sendPacket(new S02PacketChat(new ChatComponentText("Du kan ikke slaa her!"), (byte) 1));
+                    mp.playerNetServerHandler.sendPacket(new S02PacketChat(new ChatComponentText("Du kan ikke slaa her!"), (byte) 1));
+                    mp.playerNetServerHandler.sendPacket(new S02PacketChat(new ChatComponentText("Noget andet"), (byte) 1));
+                    mp.playerNetServerHandler.sendPacket(new S02PacketChat(new ChatComponentText("Du kan ikke slaa her!"), (byte) 1));
+                }
+            });
+        }
+
+        String tick(Minecraft mc, int ticks) {
+            if (ticks < 20) {
+                return null;
+            }
+            try {
+                Field f = net.minecraft.client.gui.GuiNewChat.class.getDeclaredField("chatLines");
+                f.setAccessible(true);
+                List<?> lines = (List<?>) f.get(mc.ingameGUI.getChatGUI());
+                int doubled = 0, single = 0, other = 0;
+                for (Object o : lines) {
+                    String text = ((net.minecraft.client.gui.ChatLine) o).getChatComponent().getUnformattedText();
+                    if (text.equals("Du kan ikke slaa her! (2)")) {
+                        doubled++;
+                    } else if (text.equals("Du kan ikke slaa her!")) {
+                        single++;
+                    } else if (text.equals("Noget andet")) {
+                        other++;
+                    }
+                }
+                if (doubled != 1 || single != 1 || other != 1) {
+                    return "FAIL  doubled=" + doubled + " single=" + single + " other=" + other;
+                }
+                return "PASS  repeat collapsed to (2) and a later run started fresh";
+            } catch (Exception e) {
+                return "FAIL  " + e;
+            }
         }
     }
 }

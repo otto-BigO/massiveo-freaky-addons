@@ -62,6 +62,8 @@ final class HubList {
                 .tab("Mine")
                 .with(whichMine())
                 .with(new Hub.Field("Navn", 24, () -> mine().displayName(), HubList::renameMine))
+                .with(new Hub.Button("Ny mine", () -> "Opret", HubList::newMine, true)
+                        .hint("Guiden hjælper dig med at sætte den op."))
                 .with(new Hub.Button("Guide", () -> "Start", MineGuide::start, true)
                         .hint("Viser dig de fire steder herunder, et ad gangen."))
                 .with(pick("Område", () -> mine().areaSet, AutoMine::beginSetArea, HubList::clearArea)
@@ -74,19 +76,11 @@ final class HubList {
                         () -> AutoMine.beginPick(AutoMine.PICK_DEPOSIT, "skraldespanden"),
                         () -> mine().clearDeposit())
                         .hint("Ingen? Tryk x, så ryger skraldet på jorden."))
-                .with(new Hub.Button("Smides ud", () -> c().dropList == null ? "Vælg" : c().dropList.size() + " ting",
-                        () -> show(new GuiDropList()), false)
-                        .hint("Samme liste som Auto Drop."))
                 .with(pick("Jern-sted", () -> mine().ironSet,
                         () -> AutoMine.beginPick(AutoMine.PICK_IRON, "stedet hvor jern afleveres"),
                         () -> mine().clearIron())
                         .hint("Er det en kiste, lægger den selv jernet i."))
-                .with(new Hub.Choice("Fuld af jern", () -> on(c().autoMineFullLogOff) ? "Log af" : "Stop",
-                        d -> save(() -> c().autoMineFullLogOff = !on(c().autoMineFullLogOff)))
-                        .hint("Når der ikke er plads til mere, og ingen kiste."))
-                .with(new Hub.Button("Ny mine", () -> "Opret", HubList::newMine, true)
-                        .hint("Guiden hjælper dig med at sætte den op."))
-                .with(button("Slet denne mine", "Slet", HubList::deleteMine).when(() -> c().mineProfiles.size() > 1))
+                .with(sure("mine", "Slet denne mine", "Slet", HubList::deleteMine).when(() -> c().mineProfiles.size() > 1))
 
                 .tab("Gravning")
                 .with(new Hub.Choice("Saml jern", () -> IRON[iron()], d -> {
@@ -109,6 +103,9 @@ final class HubList {
                         .hint("Helt op ad blokken med shift, så det hele samles op."))
                 .with(flag("Crazy mode", () -> c().autoMineCrazy, v -> c().autoMineCrazy = v)
                         .hint("Så hurtigt den kan. Ligner ikke et menneske."))
+                .with(new Hub.Button("Smides ud", () -> c().dropList == null ? "Vælg" : c().dropList.size() + " ting",
+                        () -> show(new GuiDropList()), false)
+                        .hint("Samme liste som Auto Drop."))
 
                 .tab("Hakke")
                 .with(new Hub.Choice("Skift hakke", () -> percent() == 0 ? "Aldrig" : "Ved " + percent() + "%",
@@ -129,11 +126,12 @@ final class HubList {
                 }))
                 .with(flag("Små pauser", () -> c().autoMineHumanizedDelays, v -> c().autoMineHumanizedDelays = v))
                 .with(flag("Roligt sigte", () -> c().autoMineAimJitter, v -> c().autoMineAimJitter = v))
-
-                .tab("Stop")
                 .with(minutes(() -> c().autoMineStopMinutes, v -> c().autoMineStopMinutes = v))
                 .with(amount("Stop ved jern", () -> c().autoMineStopIron, v -> c().autoMineStopIron = v)
                         .hint("Jern den har samlet, siden den blev tændt."))
+                .with(new Hub.Choice("Fuld af jern", () -> on(c().autoMineFullLogOff) ? "Log af" : "Stop",
+                        d -> save(() -> c().autoMineFullLogOff = !on(c().autoMineFullLogOff)))
+                        .hint("Når der ikke er plads til mere, og ingen kiste."))
 
                 .tab("Omrids")
                 .with(new Hub.Choice("Vis", () -> OUTLINES[outline()],
@@ -156,6 +154,7 @@ final class HubList {
         l.add(new Hub.Entry(AUTO, "Auto Fish", () -> c().autoFishEnabled,
                 () -> save(() -> c().autoFishEnabled = !c().autoFishEnabled))
                 .also("fisker fiskestang")
+                .status(() -> BotHud.live("Auto Fish"))
                 .tab("Fiskeri")
                 .with(new Hub.Choice("Kast igen efter", () -> seconds(c().autoFishCastTicks),
                         d -> save(() -> c().autoFishCastTicks = between(c().autoFishCastTicks + d * 5, 5, 100)))
@@ -173,6 +172,7 @@ final class HubList {
         l.add(new Hub.Entry(AUTO, "Auto Crate", () -> c().autoCrateEnabled,
                 () -> save(() -> c().autoCrateEnabled = !c().autoCrateEnabled))
                 .also("kasser nøgler")
+                .status(() -> BotHud.live("Auto Crate"))
                 .with(new Hub.Choice("Pause mellem kasser", () -> seconds(c().autoCratePauseTicks),
                         d -> save(() -> c().autoCratePauseTicks = between(c().autoCratePauseTicks + d * 10, 0, 200))))
                 .with(amount("Stop ved kasser", () -> c().autoCrateStopCount, v -> c().autoCrateStopCount = v))
@@ -180,6 +180,7 @@ final class HubList {
         l.add(new Hub.Entry(AUTO, "Farm Bot", () -> c().farmBotEnabled,
                 () -> save(() -> c().farmBotEnabled = !c().farmBotEnabled))
                 .also("høst hvede marker")
+                .status(() -> BotHud.live("Farm Bot"))
                 .tab("Høst")
                 .with(flag("Hvede", () -> c().farmWheat, v -> c().farmWheat = v))
                 .with(flag("Gulerødder", () -> c().farmCarrots, v -> c().farmCarrots = v))
@@ -223,11 +224,14 @@ final class HubList {
         l.add(new Hub.Entry(AUTO, "Auto Drop", () -> c().autoTrashEnabled,
                 () -> save(() -> c().autoTrashEnabled = !c().autoTrashEnabled))
                 .also("skrald smid")
+                .status(() -> !c().autoTrashEnabled ? ""
+                        : c().dropList != null && c().dropList.isEmpty() ? "Listen er tom, så intet smides ud." : "Holder øje med tasken.")
                 .with(new Hub.Button("Smides ud", () -> c().dropList == null ? "Vælg" : c().dropList.size() + " ting",
                         () -> show(new GuiDropList()), false)
                         .hint("Hakker bliver aldrig smidt.")));
 
         l.add(new Hub.Entry(AUTO, "Anti AFK", () -> c().antiAfkEnabled, CelleActions::toggleAntiAfk)
+                .status(() -> BotHud.live("Anti AFK"))
                 .with(new Hub.Choice("Hvert", () -> c().antiAfkIntervalSeconds + " s",
                         d -> CelleActions.adjustAntiAfkInterval(d * 5)))
                 .with(new Hub.Toggle("Slå", () -> c().antiAfkSwing, CelleActions::toggleAntiAfkSwing))
@@ -243,34 +247,30 @@ final class HubList {
                 .also("finder alarm special bot mine celler")
 
                 .tab("Liste")
-                .with(new Hub.Choice("Mindst", () -> hours(c().minHours), d -> CelleActions.adjustMinHours(d * five())))
-                .with(new Hub.Choice("Højst", () -> hours(c().maxHours), d -> CelleActions.adjustMaxHours(d * five())))
+                .with(new Hub.Choice("Tid fra", () -> hours(c().minHours), d -> CelleActions.adjustMinHours(d * five())))
+                .with(new Hub.Choice("Tid til", () -> hours(c().maxHours), d -> CelleActions.adjustMaxHours(d * five())))
                 .with(new Hub.Choice("Blok", () -> c().celleBlock.isEmpty() ? "Alle" : c().celleBlock, d -> save(() -> {
                     List<String> all = new ArrayList<String>(CellePositions.blocks());
                     all.add(0, "");
                     c().celleBlock = all.get(wrap(Math.max(0, all.indexOf(c().celleBlock)) + d, all.size()));
                 })))
-                .with(new Hub.Choice("Tid", () -> TIMES[c().celleTime], d -> save(() -> c().celleTime = wrap(c().celleTime + d, 3))))
-                .with(new Hub.Choice("Linjer", () -> String.valueOf(c().maxHudEntries), CelleActions::adjustMaxHudEntries))
                 .with(flag("Skjul ledige", () -> c().hideBuyableCeller, v -> c().hideBuyableCeller = v))
+                .with(new Hub.Choice("Linjer", () -> String.valueOf(c().maxHudEntries), CelleActions::adjustMaxHudEntries))
+                .with(button("Placering", "Flyt", CelleActions::openMover))
+                .with(sure("forget", "Glem alle celler", "Glem", CelleActions::clearCache)
+                        .hint("Alt den har fundet og gemt. Dine egne lister bliver."))
+
+                .tab("Visning")
                 .with(flag("Vis ejer", () -> c().showOwner, v -> c().showOwner = v))
                 .with(flag("Vis status", () -> c().showStatusTag, v -> c().showStatusTag = v))
                 .with(flag("Vis afstand", () -> c().showDistance, v -> c().showDistance = v))
                 .with(flag("Vis sekunder", () -> c().showSeconds, v -> c().showSeconds = v))
-                .with(button("Placering", "Flyt", CelleActions::openMover))
-                .with(new Hub.Button("Glem alle celler", () -> System.currentTimeMillis() < forgetUntil ? "Sikker?" : "Glem", () -> {
-                    boolean sure = System.currentTimeMillis() < forgetUntil;
-                    forgetUntil = sure ? 0 : System.currentTimeMillis() + 4000;
-                    if (sure) {
-                        CelleActions.clearCache();
-                    }
-                }, false).hint("Alt den har fundet og gemt. Dine egne lister bliver."))
-
-                .tab("Kasser")
-                .with(flag("Kasser gennem vægge", () -> c().espEnabled, v -> c().espEnabled = v))
-                .with(flag("Navn over kassen", () -> c().espLabels, v -> c().espLabels = v))
+                .with(new Hub.Choice("Vis tid som", () -> TIMES[c().celleTime], d -> save(() -> c().celleTime = wrap(c().celleTime + d, 3))))
+                .with(flag("Vis kasser", () -> c().espEnabled, v -> c().espEnabled = v))
+                .with(flag("Navn over kassen", () -> c().espLabels, v -> c().espLabels = v).when(() -> c().espEnabled))
                 .with(new Hub.Choice("Afstand", () -> Math.round(c().espMaxDistance) + " m",
-                        d -> save(() -> c().espMaxDistance = Math.max(16, Math.min(512, c().espMaxDistance + d * 16)))))
+                        d -> save(() -> c().espMaxDistance = Math.max(16, Math.min(512, c().espMaxDistance + d * 16))))
+                        .when(() -> c().espEnabled))
 
                 .tab("Alarm")
                 .with(flag("Alarm før den er ledig", () -> c().celleExpiryAlertsEnabled,
@@ -304,7 +304,7 @@ final class HubList {
                         .hint("24 og 3 timer før. Så du når at betale."))
                 .with(button("Hent fra serveren", "Hent", CelleActions::fetchMyCeller).hint("Skriver /ce find for dig."))
                 .with(new Hub.Field("Tilføj", 64, null, CelleActions::addMyCelle))
-                .with(button("Ryd listen", "Ryd", CelleActions::clearMyCeller).when(() -> !c().myCelleIds.isEmpty()))
+                .with(sure("mine-celler", "Ryd listen", "Ryd", CelleActions::clearMyCeller).when(() -> !c().myCelleIds.isEmpty()))
                 .with(new Hub.Items("Ingen celler endnu.", () -> c().myCelleIds, HubList::mine, "Find",
                         CelleActions::setFinderTarget)));
 
@@ -319,7 +319,7 @@ final class HubList {
                         CelleActions.message(CelleBuyer.normalizeId(id) + " er allerede på listen.");
                     }
                 }))
-                .with(button("Ryd listen", "Ryd", () -> save(() -> picks().clear())).when(() -> !picks().isEmpty()))
+                .with(sure("buyer", "Ryd listen", "Ryd", () -> save(() -> picks().clear())).when(() -> !picks().isEmpty()))
                 .with(new Hub.Items("Listen er tom.", HubList::picks, HubList::unseen, "Fjern",
                         id -> CelleBuyer.removeFromWhitelist(c(), id)))
 
@@ -349,12 +349,13 @@ final class HubList {
     private static void spillere(List<Hub.Entry> l) {
         l.add(new Hub.Entry(SPILLERE, "ESP", () -> c().espAddonEnabled, CelleActions::toggleEspAddon)
                 .also("navne nametag venner vagt")
+                .status(() -> c().espAddonEnabled && !c().espAllPlayers ? "Viser kun venner og vagter." : "")
 
                 .tab("Spillere")
-                .with(new Hub.Choice("Form", () -> ESP_NAMES[espMode()],
-                        d -> save(() -> c().espMode = ESP_MODES[wrap(espMode() + d, ESP_MODES.length)])))
                 .with(flag("Alle spillere", () -> c().espAllPlayers, v -> c().espAllPlayers = v)
                         .hint("Ellers kun dine venner og vagter."))
+                .with(new Hub.Choice("Form", () -> ESP_NAMES[espMode()],
+                        d -> save(() -> c().espMode = ESP_MODES[wrap(espMode() + d, ESP_MODES.length)])))
                 .with(flag("Fyld", () -> c().espFill, v -> c().espFill = v)
                         .hint("Farve inden i formen. Fra: kun stregen.").when(() -> espMode() < 4))
                 .with(glowColour().when(() -> espMode() == 4))
@@ -395,15 +396,16 @@ final class HubList {
 
                 .tab("Venner")
                 .with(new Hub.Field("Tilføj ven", 32, null, CelleActions::addBandeMember))
-                .with(button("Ryd listen", "Ryd", CelleActions::clearBandeMembers).when(() -> !c().bandeMembers.isEmpty()))
+                .with(sure("venner", "Ryd listen", "Ryd", CelleActions::clearBandeMembers).when(() -> !c().bandeMembers.isEmpty()))
                 .with(new Hub.Items("Ingen på listen.", () -> c().bandeMembers, n -> "", "Fjern",
                         CelleActions::removeBandeMember)));
 
         l.add(new Hub.Entry(SPILLERE, "Spiller Info", () -> on(c().playerInfoEnabled), CelleActions::togglePlayerInfo)
-                .with(new Hub.Field("Søg", 16, null, HubList::playerInfo))
+                .with(new Hub.Field("Spillernavn", 16, null, HubList::playerInfo))
                 .with(flag("Kun boble", () -> c().playerInfoBubble, v -> c().playerInfoBubble = v)
                         .hint("En boble i hjørnet i stedet for det store vindue.").when(() -> c().toastsEnabled))
-                .with(new Hub.Note(() -> "Eller shift + højreklik en spiller.")));
+                .with(new Hub.Note(() -> on(c().playerInfoEnabled) ? "Eller shift + højreklik en spiller."
+                        : "Slå til for at bruge shift + højreklik.")));
 
         l.add(new Hub.Entry(SPILLERE, "Staff", null, null)
                 .also("vagt vagter officer moderator admin guards")
@@ -432,8 +434,7 @@ final class HubList {
                 .with(flag("Når nogen logger af", () -> c().loggerLeft, v -> c().loggerLeft = v)
                         .hint("En boble med navn og afstand."))
                 .with(new Hub.Items("Ingen har logget af.", PlayerLogger::names, PlayerLogger::note, "Fjern", PlayerLogger::forget))
-                .with(new Hub.Button("Alle", () -> PlayerLogger.markerCount() == 0 ? "Ingen"
-                        : "Ryd " + PlayerLogger.markerCount(), PlayerLogger::clearLogouts, false)));
+                .with(sure("logouts", "Ryd listen", "Ryd", PlayerLogger::clearLogouts).when(() -> PlayerLogger.markerCount() > 0)));
 
         l.add(new Hub.Entry(SPILLERE, "Mod-brugere", () -> c().modSignalFind,
                 () -> save(() -> c().modSignalFind = !c().modSignalFind))
@@ -484,19 +485,38 @@ final class HubList {
                 .with(flag("Spillere", () -> c().aimAssistPlayers, v -> c().aimAssistPlayers = v))
                 .with(flag("Monstre", () -> c().aimAssistMobs, v -> c().aimAssistMobs = v))
                 .with(flag("Aldrig venner", () -> c().aimAssistIgnoreFriends, v -> c().aimAssistIgnoreFriends = v)
-                        .hint("Skriv deres navn herunder. Samme liste som ESP."))
-                .with(new Hub.Field("Tilføj ven", 32, null, CelleActions::addBandeMember)
-                        .when(() -> c().aimAssistIgnoreFriends))
-                .with(new Hub.Items("Ingen venner endnu.", () -> c().bandeMembers, n -> "", "Fjern",
-                        CelleActions::removeBandeMember).when(() -> c().aimAssistIgnoreFriends))
+                        .hint("Listen står under ESP, Venner."))
                 .tab("Klik")
-                .with(new Hub.Note(() -> "Klikker med når du klikker og sigtet er på dem. Et klik lige før du rammer venter et øjeblik."))
-                .with(flag("Click assist", () -> c().aimAssistClicks, v -> c().aimAssistClicks = v))
+                .with(flag("Click assist", () -> c().aimAssistClicks, v -> c().aimAssistClicks = v)
+                        .hint("Klikker med, når du klikker og sigtet er på dem."))
                 .with(new Hub.Choice("Klik i sekundet", () -> String.valueOf(c().aimAssistCps),
-                        d -> save(() -> c().aimAssistCps = between(c().aimAssistCps + d, 6, 16))))
+                        d -> save(() -> c().aimAssistCps = Math.max(1, c().aimAssistCps + d
+                                * (c().aimAssistCps + Math.min(d, 0) < 20 ? 1 : c().aimAssistCps + Math.min(d, 0) < 100 ? 5 : 20))))
+                        .when(() -> c().aimAssistClicks))
                 .with(flag("W-tap efter et hit", () -> c().aimAssistWTap, v -> c().aimAssistWTap = v))
                 .with(flag("Block-hit", () -> c().aimAssistBlockHit, v -> c().aimAssistBlockHit = v)
-                        .hint("Blokerer kort med sværdet efter et hit.")));
+                        .hint("Blokerer kort med sværdet efter et hit."))
+                .with(flag("Block når de slår", () -> c().aimAssistBlockWhenHit, v -> c().aimAssistBlockWhenHit = v)
+                        .when(() -> c().aimAssistBlockHit)));
+
+        l.add(new Hub.Entry(SPILLERE, "Auto Armour", null, null)
+                .also("armor rustning tag af på")
+                .with(key(() -> MassiveOsFreakyAddons.autoArmourKey))
+                .with(new Hub.Choice("Fart", () -> AutoArmour.SPEEDS[c().autoArmourSpeed],
+                        d -> save(() -> c().autoArmourSpeed = between(c().autoArmourSpeed + d, 0, AutoArmour.SPEEDS.length - 1))))
+                .with(new Hub.Choice("Tag på", () -> c().autoArmourOnOne ? "Én del" : "Alt",
+                        d -> save(() -> c().autoArmourOnOne = !c().autoArmourOnOne)))
+                .with(new Hub.Choice("Tag af", () -> c().autoArmourOffOne ? "Én del" : "Alt",
+                        d -> save(() -> c().autoArmourOffOne = !c().autoArmourOffOne))
+                        .hint("Én del: tryk igen for den næste."))
+                .with(new Hub.Choice("Start med", () -> AutoArmour.ORDERS[c().autoArmourOrder],
+                        d -> save(() -> c().autoArmourOrder = wrap(c().autoArmourOrder + d, AutoArmour.ORDERS.length))))
+                .with(new Hub.Choice("Læg den i", () -> c().autoArmourToBag ? "Inventory" : "Hotbar",
+                        d -> save(() -> c().autoArmourToBag = !c().autoArmourToBag))
+                        .hint("Er hotbaren fuld, ryger den i inventory."))
+                .with(flag("Tilbage til det du holdt", () -> c().autoArmourBack, v -> c().autoArmourBack = v))
+                .with(flag("Vis besked", () -> c().autoArmourTell, v -> c().autoArmourTell = v))
+                .with(new Hub.Note(() -> "Samme tast tager den på og af.")));
 
         l.add(new Hub.Entry(SPILLERE, "Kill effekter", () -> c().killFxEnabled,
                 () -> save(() -> c().killFxEnabled = !c().killFxEnabled))
@@ -513,6 +533,7 @@ final class HubList {
 
     // ------------------------------------------------------------ Skærm
 
+    private static final String[] PICKS = {"Shift + klik", "Klik", "Intet"};
     private static final String[] GLIDES = {"Fra", "Lidt", "Meget"};
 
     private static void skaerm(List<Hub.Entry> l) {
@@ -542,7 +563,9 @@ final class HubList {
         l.add(new Hub.Entry(SKAERM, "Kister", () -> c().chestOrganizerEnabled,
                 () -> save(() -> c().chestOrganizerEnabled = !c().chestOrganizerEnabled))
                 .also("kiste organisering ikon")
-                .about("Venstreklik en kiste for at sætte et ikon på den."));
+                .with(new Hub.Choice("Vælg ikon med", () -> PICKS[c().chestPick],
+                        d -> save(() -> c().chestPick = wrap(c().chestPick + d, PICKS.length)))
+                        .hint("Ikonerne vises altid. Andre klik virker som normalt.")));
 
         l.add(new Hub.Entry(SKAERM, "Chest Alarm", () -> c().chestAlarmEnabled, CelleActions::toggleChestAlarm)
                 .with(flag("Besked", () -> c().chestAlarmToast, v -> c().chestAlarmToast = v))
@@ -552,6 +575,19 @@ final class HubList {
 
         l.add(new Hub.Entry(SKAERM, "Item Log", () -> on(c().itemPickupEnabled), CelleActions::toggleItemPickup)
                 .about("Viser hvad du samler op og smider."));
+
+        l.add(new Hub.Entry(SKAERM, "Big Items", () -> c().bigItemsEnabled,
+                () -> save(() -> c().bigItemsEnabled = !c().bigItemsEnabled))
+                .also("store items drops hoveder diamant kæmpe rustning armour sværd liste")
+                .about("Det gode på jorden vises større, så du ikke går forbi det.")
+                .with(new Hub.Choice("Størrelse", () -> c().bigItemsSize + "x",
+                        d -> save(() -> c().bigItemsSize = between(c().bigItemsSize + d, BigItems.LEAST, BigItems.MOST))))
+                .with(flag("Spillerhoveder", () -> c().bigItemsHeads, v -> c().bigItemsHeads = v))
+                .with(flag("Diamantblokke", () -> c().bigItemsDiamond, v -> c().bigItemsDiamond = v))
+                .with(flag("Enchanted rustning", () -> c().bigItemsArmour, v -> c().bigItemsArmour = v))
+                .with(new Hub.Button("Dine egne", () -> c().bigItemsList.isEmpty() ? "Vælg" : c().bigItemsList.size() + " ting",
+                        () -> show(new GuiBigItems()), false)
+                        .hint("Alle items i spillet, også med bestemte enchants.")));
 
         l.add(new Hub.Entry(SKAERM, "Bot-HUD", () -> c().botHudEnabled,
                 () -> save(() -> c().botHudEnabled = !c().botHudEnabled))
@@ -638,7 +674,7 @@ final class HubList {
                 .with(button("Gem ændringer", "Gem", () -> Profiles.save(c().profile)).when(() -> !c().profile.isEmpty()))
                 .with(new Hub.Items("Ingen profiler endnu.", Profiles::names, n -> n.equals(c().profile) ? "i brug" : "", "Brug",
                         Profiles::use))
-                .with(button("Slet profilen", "Slet", () -> Profiles.delete(c().profile)).when(() -> !c().profile.isEmpty())
+                .with(sure("profil", "Slet profilen", "Slet", () -> Profiles.delete(c().profile)).when(() -> !c().profile.isEmpty())
                         .hint("Bots som Auto Mine bliver aldrig slået til af en profil.")));
 
         l.add(new Hub.Entry(GEAR, "Beskeder", () -> c().toastsEnabled,
@@ -656,6 +692,8 @@ final class HubList {
                         .when(() -> c().botStopAlert))
                 .with(flag("Private beskeder", () -> c().privateMessages, v -> c().privateMessages = v)
                         .hint("En boble du kan klikke på for at svare."))
+                .with(flag("Kompakt chat", () -> Boolean.TRUE.equals(c().compactChatEnabled), v -> c().compactChatEnabled = v)
+                        .hint("Gentagne beskeder samles med et tal."))
                 .with(new Hub.Button("Prøv en besked", () -> "Vis",
                         () -> PrivateMessages.received("Freaky", "Hej, sådan ser en besked ud."), true)));
 
@@ -671,6 +709,11 @@ final class HubList {
                 .with(button("Ny version", "Tjek nu", CelleActions::checkForUpdateNow))
                 .with(button("Hent den nyeste igen", "Hent", CelleActions::forceUpdateNow)
                         .hint("Hvis filen er gået i stykker.")));
+
+        l.add(new Hub.Entry(GEAR, "Bots", null, null)
+                .also("genstart server stop")
+                .with(flag("Fortsæt efter genstart", () -> c().keepBots, v -> c().keepBots = v)
+                        .hint("Fra: alle bots slukkes, når du forlader serveren.")));
 
         l.add(new Hub.Entry(GEAR, "Debug", () -> c().debugEnabled,
                 () -> save(() -> c().debugEnabled = !c().debugEnabled))
@@ -711,6 +754,27 @@ final class HubList {
 
     private static Hub.Row button(String label, String text, Runnable press) {
         return new Hub.Button(label, () -> text, press, false);
+    }
+
+    /** A button for what cannot be taken back: the first click asks, the second does it. */
+    private static Hub.Button sure(String key, String label, String text, Runnable press) {
+        return sure(key, label, () -> text, press);
+    }
+
+    private static Hub.Button sure(String key, String label, Supplier<String> text, Runnable press) {
+        return new Hub.Button(label, () -> asking(key) ? "Sikker?" : text.get(), () -> {
+            if (asking(key)) {
+                ASKED.remove(key);
+                press.run();
+            } else {
+                ASKED.put(key, System.currentTimeMillis() + 4000);
+            }
+        }, false);
+    }
+
+    private static boolean asking(String key) {
+        Long until = ASKED.get(key);
+        return until != null && System.currentTimeMillis() < until;
     }
 
     /** Somewhere in the world to point at. */
@@ -772,7 +836,8 @@ final class HubList {
     }
 
     /** Until when a second click on "Glem" means it. */
-    private static long forgetUntil;
+    /** Buttons that have asked "Sikker?", and until when a second click counts. */
+    private static final java.util.Map<String, Long> ASKED = new java.util.HashMap<String, Long>();
 
     private static String mine(String id) {
         Celle c = CelleScanner.lookup(id, System.currentTimeMillis());

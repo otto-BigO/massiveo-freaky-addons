@@ -97,7 +97,7 @@ public final class ArmorProtection {
     }
 
     /** Roman numerals, enough for the levels that actually appear on armor. */
-    private static int roman(String s) {
+    static int roman(String s) {
         String v = s.toUpperCase();
         int total = 0;
         int prev = 0;

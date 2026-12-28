@@ -26,6 +26,10 @@ public final class CelleActions {
         c.pvpMineY = null;
         c.itemPickupX = null;
         c.itemPickupY = null;
+        c.botHudX = null;
+        c.botHudY = null;
+        c.debugX = 6;
+        c.debugY = 6;
         c.save();
         message("Alle bokse er tilbage på deres plads.");
     }

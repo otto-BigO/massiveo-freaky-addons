@@ -123,9 +123,9 @@ public class GuiHudEditor extends GuiScreen {
             int cfgX() { return cfg.armorHudX; }
             int cfgY() { return cfg.armorHudY; }
             void setPos(int x, int y) { cfg.armorHudX = x; cfg.armorHudY = y; }
-            void resetPosAndScale() { cfg.armorHudX = 5; cfg.armorHudY = 180; cfg.armorHudScale = 1.0f; }
+            void resetPosAndScale() { cfg.armorHudX = 5; cfg.armorHudY = 140; cfg.armorHudScale = 1.0f; }
             int defX(int sw) { return 5; }
-            int defY(int sh) { return 180; }
+            int defY(int sh) { return 140; }
 
             void drawContent(int x, int y) {
                 for (int i = 0; i < worn.length; i++) {
@@ -166,6 +166,25 @@ public class GuiHudEditor extends GuiScreen {
             void resetPosAndScale() { cfg.pvpMineX = null; cfg.pvpMineY = null; cfg.pvpMineScale = 1.0f; }
             int defX(int sw) { return 4; }
             int defY(int sh) { return sh - h() - 4; }
+        });
+
+        // The running bots
+        huds.add(new Hud("Bots") {
+            private final List<BotHud.Row> made = Arrays.asList(
+                    new BotHud.Row("Auto Mine", "42 min", Lang.t("kører")),
+                    new BotHud.Row("Farm Bot", "7 min", Lang.t("kører")));
+            Sheet sample() { return null; } // drawn by BotHud itself
+            int baseW() { return BotHud.size(canvas, made)[0]; }
+            int baseH() { return BotHud.size(canvas, made)[1]; }
+            float getScale() { return 1f; }
+            void setScale(float s) { } // the bot box has one size
+            int cfgX() { return cfg.botHudX != null ? cfg.botHudX : -1; }
+            int cfgY() { return cfg.botHudY != null ? cfg.botHudY : -1; }
+            void setPos(int x, int y) { cfg.botHudX = x; cfg.botHudY = y; }
+            void resetPosAndScale() { cfg.botHudX = null; cfg.botHudY = null; }
+            int defX(int sw) { return sw - w() - 8; }
+            int defY(int sh) { return 8; }
+            void drawContent(int x, int y) { BotHud.draw(canvas, made, x, y); }
         });
 
         // 6. Debug Overlay (F12)
@@ -291,7 +310,7 @@ public class GuiHudEditor extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
 
         // Handle active corner resizing drag (Corrected scale direction for all 4 corners)
         if (resizingHud >= 0 && Mouse.isButtonDown(0)) {
@@ -377,6 +396,8 @@ public class GuiHudEditor extends GuiScreen {
             int hh = hud.h();
             Style.drawOutline(hx, hy, hx + hw, hy + hh, active ? accent : 0x55000000 | ThemeKey.GUIDE.get());
             drawCornerBracket(hx, hy, hx + hw, hy + hh, active ? 0xFF000000 | ThemeKey.GUIDE.get() : 0xDD000000 | ThemeKey.GUIDE.get(), hoveredCorner);
+
+            FontGl.now().drawStringWithShadow(Lang.t(hud.name), hx + 2, Math.max(2, hy - 10), ThemeKey.HUD_DIM.get());
 
             // Small scale badge at top-right
             String scaleStr = String.format("%.1fx", scale);

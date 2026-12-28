@@ -144,7 +144,7 @@ public class PvpMine {
 
     private void render() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null) {
+        if (mc.thePlayer == null || mc.gameSettings.showDebugInfo) {
             return;
         }
         FontRenderer fr = FontGl.now();

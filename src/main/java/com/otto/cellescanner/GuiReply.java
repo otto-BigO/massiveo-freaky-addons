@@ -24,6 +24,10 @@ public class GuiReply extends GuiScreen {
         this.name = name;
     }
 
+    boolean isWith(String other) {
+        return name.equalsIgnoreCase(other);
+    }
+
     /** Something new was said: an open window shows it at once. */
     static void refresh() {
         // It reads the conversation every frame, so there is nothing to do; kept
@@ -44,7 +48,8 @@ public class GuiReply extends GuiScreen {
         openedAt = Minecraft.getSystemTime();
         String was = field == null ? "" : field.getText();
         field = new GuiTextField(0, FontGl.now(), left() + PAD + 2, top() + H - PAD - 14, W - PAD * 2 - 4, 12);
-        field.setMaxStringLength(200);
+        // The game sends at most 100 characters, "/msg name " included.
+        field.setMaxStringLength(100 - ("/msg " + name + " ").length());
         field.setEnableBackgroundDrawing(false);
         field.setFocused(true);
         field.setText(was);
@@ -65,7 +70,8 @@ public class GuiReply extends GuiScreen {
         Style.drawOutline(x, y, x + W, y + H, line);
 
         int accent = 0xFF000000 | Style.getAccentColor();
-        FontGl.now().drawString(Lang.t("Besked med") + " " + name, x + PAD, y + PAD, ThemeKey.TEXT.get());
+        FontGl.now().drawString(Lang.t("Besked med") + " " + name, x + PAD + 14, y + PAD, ThemeKey.TEXT.get());
+        Heads.draw(name, x + PAD, y + PAD - 1, 10);
         String close = Lang.t("Esc lukker");
         FontGl.now().drawString(close, x + W - PAD - FontGl.now().getStringWidth(close), y + PAD, ThemeKey.TEXT_DIM.get());
         drawRect(x + 1, y + PAD + 12, x + W - 1, y + PAD + 13, line);

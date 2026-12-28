@@ -20,18 +20,21 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 public class BotHud {
 
     /** When each bot was switched on, and its counter at that moment. */
-    private final Map<String, Long> since = new HashMap<String, Long>();
-    private final Map<String, Integer> base = new HashMap<String, Integer>();
+    private static final Map<String, Long> since = new HashMap<String, Long>();
+    private static final Map<String, Integer> base = new HashMap<String, Integer>();
 
     private static boolean errorLogged = false;
 
     @SubscribeEvent
     public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
-        if (event.type != RenderGameOverlayEvent.ElementType.ALL || MassiveOsFreakyAddons.config == null
-                || !MassiveOsFreakyAddons.config.botHudEnabled) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || MassiveOsFreakyAddons.config == null) {
             return;
         }
         try {
+            if (!MassiveOsFreakyAddons.config.botHudEnabled) {
+                rows(); // still noting when each bot was switched on
+                return;
+            }
             render();
         } catch (Throwable t) {
             if (!errorLogged) {
@@ -60,7 +63,7 @@ public class BotHud {
         return -1;
     }
 
-    private String status(String bot, int count) {
+    private static String status(String bot, int count) {
         if ("Auto Mine".equals(bot)) {
             int left = AutoMine.pickaxeLeft();
             return Lang.t(AutoMine.statusLine()) + ", " + AutoMine.ironInBag() + " " + Lang.t("jern")
@@ -87,7 +90,7 @@ public class BotHud {
         return m < 60 ? m + " min" : (m / 60) + " t " + (m % 60) + " min";
     }
 
-    private List<Row> rows() {
+    private static List<Row> rows() {
         List<Row> rows = new ArrayList<Row>();
         long now = System.currentTimeMillis();
         for (Map.Entry<String, Boolean> e : Background.bots().entrySet()) {
@@ -105,6 +108,19 @@ public class BotHud {
             rows.add(new Row(Lang.t(bot), minutes(now - since.get(bot)), status(bot, count)));
         }
         return rows;
+    }
+
+    /** What a running bot is doing and for how long, for its page in the window. "" when it is off. */
+    static String live(String bot) {
+        for (Row r : rows()) {
+            if (r.name.equals(Lang.t(bot))) {
+                String missing = "Farm Bot".equals(bot) && FarmRound.names().size() < 2
+                        && !Boolean.FALSE.equals(MassiveOsFreakyAddons.config.farmTravel)
+                        ? ", " + Lang.t("tilføj to steder for at gå videre") : "";
+                return r.status + ", " + r.time + missing;
+            }
+        }
+        return "";
     }
 
     private final HubGl canvas = new HubGl();

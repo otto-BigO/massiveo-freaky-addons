@@ -13,7 +13,7 @@ import java.io.IOException;
  * Visual selection menu for Armor Skins featuring side-by-side 3D player previews
  * of the MesterHolm and Hypixel+ skin packs.
  */
-public class GuiArmorSkins extends GuiScreen {
+public class GuiArmorSkins extends FitScreen {
 
     private final ScreenIntro screenIntro = new ScreenIntro();
 
@@ -33,19 +33,24 @@ public class GuiArmorSkins extends GuiScreen {
     private String currentMaterial = "diamond";
     private int currentLevel = 3;
 
+    /** The middle of what is drawn: it has to fit in a window 240 high. */
+    private int middle() {
+        return this.height / 2 - 2;
+    }
+
     @Override
     public void initGui() {
         screenIntro.restart();
         this.buttonList.clear();
         int cx = this.width / 2;
-        int cy = this.height / 2;
+        int cy = middle();
 
         // Top selectors
         this.buttonList.add(materialButton = new StyledButton(ID_MATERIAL, cx - 115, cy - 98, 105, 18, materialLabel()));
         this.buttonList.add(levelButton = new StyledButton(ID_LEVEL, cx + 10, cy - 98, 105, 18, levelLabel()));
 
-        this.buttonList.add(toggleButton = new StyledButton(ID_TOGGLE, cx - BTN_W / 2, cy + 96, BTN_W, BTN_H, toggleLabel()));
-        this.buttonList.add(new StyledButton(ID_BACK, cx - BTN_W / 2, cy + 120, BTN_W, BTN_H, "Tilbage"));
+        this.buttonList.add(toggleButton = new StyledButton(ID_TOGGLE, cx - 115, cy + 96, BTN_W, BTN_H, toggleLabel()));
+        this.buttonList.add(new StyledButton(ID_BACK, cx + 40, cy + 96, 75, BTN_H, "Tilbage"));
     }
 
     private String toggleLabel() {
@@ -94,7 +99,7 @@ public class GuiArmorSkins extends GuiScreen {
 
         if (mouseButton == 0) {
             int cx = this.width / 2;
-            int cy = this.height / 2;
+            int cy = middle();
 
             // Card boundaries (y: cy - 75 to cy + 85, w: 105)
             // Left Card: MesterHolm
@@ -136,13 +141,13 @@ public class GuiArmorSkins extends GuiScreen {
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+    void drawFitted(int mouseX, int mouseY, float partialTicks) {
+        drawRect(0, 0, this.width, this.height, ThemeKey.REPLY_SHADE.get());
         screenIntro.begin(this.width, this.height, mouseX, mouseY);
         setupPreviewEntity();
 
         int cx = this.width / 2;
-        int cy = this.height / 2;
+        int cy = middle();
 
         // Title
         drawCenteredString(FontGl.now(), Lang.t("Vælg hvordan rustning ser ud"), cx, cy - 112, ThemeKey.TEXT.get());
@@ -184,7 +189,7 @@ public class GuiArmorSkins extends GuiScreen {
         drawCenteredString(FontGl.now(), Lang.t("Hypixel+"), cx + 62, cy + 60, ThemeKey.CARD_TEXT.get());
         drawCenteredString(FontGl.now(), Lang.t("Farveret"), cx + 62, cy + 72, ThemeKey.CARD_FAINT.get());
 
-        super.drawScreen(mouseX, mouseY, partialTicks);
+        buttons(mouseX, mouseY, partialTicks);
             screenIntro.end();
     }
 

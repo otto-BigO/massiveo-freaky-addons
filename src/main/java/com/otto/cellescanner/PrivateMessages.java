@@ -112,8 +112,9 @@ public final class PrivateMessages {
         if (c == null || !c.privateMessages) {
             return;
         }
-        if (Minecraft.getMinecraft().currentScreen instanceof GuiReply) {
-            return; // it is already open in front of you
+        net.minecraft.client.gui.GuiScreen open = Minecraft.getMinecraft().currentScreen;
+        if (open instanceof GuiReply && ((GuiReply) open).isWith(pm[0])) {
+            return; // that talk is already open in front of you
         }
         bubble(pm[0], pm[1]);
         MassiveOsFreakyAddons.playAlert(0.6f, 1.4f);
@@ -129,7 +130,10 @@ public final class PrivateMessages {
     }
 
     private static void bubble(final String name, String text) {
-        Toasts.act(Lang.t("Besked fra") + " " + name, text, () -> open(name));
+        Toasts.message(Lang.t("Besked fra") + " " + name, (x, y, w, h) -> {
+            int size = Math.min(24, Math.min(w, h));
+            Heads.draw(name, x + (w - size) / 2, y + (h - size) / 2, size);
+        }, text, () -> open(name));
     }
 
     static void open(String name) {
